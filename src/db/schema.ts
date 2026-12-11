@@ -3,8 +3,8 @@ import { pgTable, serial, text, real, integer, timestamp, uniqueIndex, index } f
 export const apiTokens = pgTable("api_tokens", {
   id: integer("id").primaryKey(), // selalu 1
   token: text("token").notNull(),
-  issuedAt: timestamp("issued_at", { withTimezone: true }).notNull(),
-  expiredAt: timestamp("expired_at", { withTimezone: true }).notNull(),
+  issuedAt: timestamp("issued_at", { withTimezone: true }),
+  expiredAt: timestamp("expired_at", { withTimezone: true }),
 });
 
 export const magmaReleases = pgTable("magma_releases", {

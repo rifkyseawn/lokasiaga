@@ -1,0 +1,356 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <id>urn:magma:cap:feed</id>
+  <title>MAGMA Indonesia — Volcano Alerts (CAP)</title>
+  <updated>2026-12-11T21:24:22+07:00</updated>
+  <entry>
+    <id>urn:magma:vona:2026SMR2330</id>
+    <title>Semeru — Volcanic Ash — ORANGE</title>
+    <updated>2026-12-11T19:30:52+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/vona/2026SMR2330"/>
+    <summary>Eruption with volcanic ash cloud at 1230 UTC (1930 local). Best estimate of ash-cloud top is around 13683 FT (4276 M) above sea level or 1920 FT (600 M) above summit. May be higher than what can be observed clearly. Source of height data: ground observer. Ash cloud moving to south.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:ven:c6de966c-71fc-463b-92f2-2845bd72d437</id>
+    <title>Semeru — Volcanic Eruption — Level III (Siaga)</title>
+    <updated>2026-12-11T19:30:00+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/ven/c6de966c-71fc-463b-92f2-2845bd72d437"/>
+    <summary>Erupsi ini terekam di seismograf dengan amplitudo maksimum 22.0 mm dan durasi 120.0 detik.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:vona:2026SMR2329</id>
+    <title>Semeru — Volcanic Ash — ORANGE</title>
+    <updated>2026-12-11T19:03:04+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/vona/2026SMR2329"/>
+    <summary>Eruption with volcanic ash cloud at 1203 UTC (1903 local). Best estimate of ash-cloud top is around 14323 FT (4476 M) above sea level or 2560 FT (800 M) above summit. May be higher than what can be observed clearly. Source of height data: ground observer. Ash cloud moving to southwest.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:ven:05a8fce1-3584-47ad-9e5e-601ae9a6d5d0</id>
+    <title>Semeru — Volcanic Eruption — Level III (Siaga)</title>
+    <updated>2026-12-11T19:03:00+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/ven/05a8fce1-3584-47ad-9e5e-601ae9a6d5d0"/>
+    <summary>Erupsi ini terekam di seismograf dengan amplitudo maksimum 22.0 mm dan durasi 126.0 detik.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:vona:2026SMR2328</id>
+    <title>Semeru — Volcanic Ash — ORANGE</title>
+    <updated>2026-12-11T18:29:41+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/vona/2026SMR2328"/>
+    <summary>Eruption at 1129 UTC (1829 local). Ash-cloud is not observed. </summary>
+  </entry>
+  <entry>
+    <id>urn:magma:ven:16b76cc9-897e-4e38-8b04-e3f2bba60651</id>
+    <title>Semeru — Volcanic Eruption — Level III (Siaga)</title>
+    <updated>2026-12-11T18:29:00+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/ven/16b76cc9-897e-4e38-8b04-e3f2bba60651"/>
+    <summary>Erupsi ini terekam di seismograf dengan amplitudo maksimum 22.0 mm dan durasi 110.0 detik.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:vona:2026IBU319</id>
+    <title>Ibu — Volcanic Ash — ORANGE</title>
+    <updated>2026-12-11T16:10:36+09:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/vona/2026IBU319"/>
+    <summary>Eruption with volcanic ash cloud at 0710 UTC (1610 local). Best estimate of ash-cloud top is around 6160 FT (1925 M) above sea level or 1920 FT (600 M) above summit. May be higher than what can be observed clearly. Source of height data: ground observer. Ash cloud moving to southwest.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:ven:53a94152-5c52-4fcc-8883-4d65c6a57b8f</id>
+    <title>Ibu — Volcanic Eruption — Level II (Waspada)</title>
+    <updated>2026-12-11T16:10:00+09:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/ven/53a94152-5c52-4fcc-8883-4d65c6a57b8f"/>
+    <summary>Erupsi ini terekam di seismograf dengan amplitudo maksimum 28.0 mm dan durasi 59.0 detik.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:vona:2026SMR2327</id>
+    <title>Semeru — Volcanic Ash — ORANGE</title>
+    <updated>2026-12-11T15:17:00+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/vona/2026SMR2327"/>
+    <summary>Eruption at 0817 UTC (1517 local). Ash-cloud is not observed. </summary>
+  </entry>
+  <entry>
+    <id>urn:magma:ven:2a78c2f4-6dd9-46b3-9091-88c50507eac1</id>
+    <title>Semeru — Volcanic Eruption — Level III (Siaga)</title>
+    <updated>2026-12-11T15:17:00+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/ven/2a78c2f4-6dd9-46b3-9091-88c50507eac1"/>
+    <summary>Erupsi ini terekam di seismograf dengan amplitudo maksimum 25.0 mm dan durasi 97.0 detik.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:ven:bc4cfb88-61f1-4bc1-98f6-74e9956d6f4d</id>
+    <title>Ibu — Volcanic Eruption — Level II (Waspada)</title>
+    <updated>2026-12-11T13:22:00+09:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/ven/bc4cfb88-61f1-4bc1-98f6-74e9956d6f4d"/>
+    <summary>Erupsi ini terekam di seismograf dengan amplitudo maksimum 28.0 mm dan durasi 48.0 detik.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:ven:ab88177a-1318-456f-b4b1-d0b693f13d27</id>
+    <title>Ibu — Volcanic Eruption — Level II (Waspada)</title>
+    <updated>2026-12-11T12:01:00+09:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/ven/ab88177a-1318-456f-b4b1-d0b693f13d27"/>
+    <summary>Erupsi ini terekam di seismograf dengan amplitudo maksimum 28.0 mm dan durasi 52.0 detik.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:ven:d54b76b9-a66a-45ae-bd8b-be1eda1410a8</id>
+    <title>Ibu — Volcanic Eruption — Level II (Waspada)</title>
+    <updated>2026-12-11T10:44:00+09:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/ven/d54b76b9-a66a-45ae-bd8b-be1eda1410a8"/>
+    <summary>Erupsi ini terekam di seismograf dengan amplitudo maksimum 28.0 mm dan durasi 70.0 detik.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:ven:ced67339-ea0a-42cf-84b5-5a9f2843cb50</id>
+    <title>Ibu — Volcanic Eruption — Level II (Waspada)</title>
+    <updated>2026-12-11T09:57:00+09:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/ven/ced67339-ea0a-42cf-84b5-5a9f2843cb50"/>
+    <summary>Erupsi ini terekam di seismograf dengan amplitudo maksimum 28.0 mm dan durasi 35.0 detik.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:ven:5872534b-e510-452d-8703-f019c4c4c218</id>
+    <title>Semeru — Volcanic Eruption — Level III (Siaga)</title>
+    <updated>2026-12-11T06:34:00+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/ven/5872534b-e510-452d-8703-f019c4c4c218"/>
+    <summary>Erupsi ini terekam di seismograf dengan amplitudo maksimum 25.0 mm dan durasi 90.0 detik.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:ven:92ea7a09-32b5-4846-9ab7-647373e800c2</id>
+    <title>Ibu — Volcanic Eruption — Level II (Waspada)</title>
+    <updated>2026-12-11T06:18:00+09:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/ven/92ea7a09-32b5-4846-9ab7-647373e800c2"/>
+    <summary>Erupsi ini terekam di seismograf dengan amplitudo maksimum 28.0 mm dan durasi 53.0 detik.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:vona:2026SMR2326</id>
+    <title>Semeru — Volcanic Ash — ORANGE</title>
+    <updated>2026-12-11T06:18:00+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/vona/2026SMR2326"/>
+    <summary>Eruption with volcanic ash cloud at 2318 UTC (0618 local). Best estimate of ash-cloud top is around 13683 FT (4276 M) above sea level or 1920 FT (600 M) above summit. May be higher than what can be observed clearly. Source of height data: ground observer. Ash cloud moving to southwest.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:vona:2026SMR2325</id>
+    <title>Semeru — Volcanic Ash — ORANGE</title>
+    <updated>2026-12-11T01:28:48+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/vona/2026SMR2325"/>
+    <summary>Eruption at 1828 UTC (0128 local). Ash-cloud is not observed. </summary>
+  </entry>
+  <entry>
+    <id>urn:magma:ven:51facedb-4349-43c9-b569-a8858192be61</id>
+    <title>Semeru — Volcanic Eruption — Level III (Siaga)</title>
+    <updated>2026-12-11T01:28:00+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/ven/51facedb-4349-43c9-b569-a8858192be61"/>
+    <summary>Erupsi ini terekam di seismograf dengan amplitudo maksimum 23.0 mm dan durasi 125.0 detik.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:vona:2026SMR2324</id>
+    <title>Semeru — Volcanic Ash — ORANGE</title>
+    <updated>2026-12-11T01:00:58+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/vona/2026SMR2324"/>
+    <summary>Eruption at 1800 UTC (0100 local). Ash-cloud is not observed. </summary>
+  </entry>
+  <entry>
+    <id>urn:magma:ven:1c0303ba-b650-4279-9353-5cde042f77b3</id>
+    <title>Semeru — Volcanic Eruption — Level III (Siaga)</title>
+    <updated>2026-12-11T01:00:00+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/ven/1c0303ba-b650-4279-9353-5cde042f77b3"/>
+    <summary>Erupsi ini terekam di seismograf dengan amplitudo maksimum 23.0 mm dan durasi 126.0 detik.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:vona:2026SMR2323</id>
+    <title>Semeru — Volcanic Ash — ORANGE</title>
+    <updated>2026-12-11T00:53:16+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/vona/2026SMR2323"/>
+    <summary>Eruption at 1753 UTC (0053 local). Ash-cloud is not observed. </summary>
+  </entry>
+  <entry>
+    <id>urn:magma:ven:a74d10b5-f27f-43b3-8e36-e9ada7121119</id>
+    <title>Semeru — Volcanic Eruption — Level III (Siaga)</title>
+    <updated>2026-12-11T00:53:00+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/ven/a74d10b5-f27f-43b3-8e36-e9ada7121119"/>
+    <summary>Erupsi ini terekam di seismograf dengan amplitudo maksimum 23.0 mm dan durasi 134.0 detik.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:ven:f99f4ce7-b9dc-4d92-b56d-aa308d44ac67</id>
+    <title>Ibu — Volcanic Eruption — Level II (Waspada)</title>
+    <updated>2026-12-11T00:13:00+09:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/ven/f99f4ce7-b9dc-4d92-b56d-aa308d44ac67"/>
+    <summary>Erupsi ini terekam di seismograf dengan amplitudo maksimum 28.0 mm dan durasi 71.0 detik.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:vona:2026SMR2322</id>
+    <title>Semeru — Volcanic Ash — ORANGE</title>
+    <updated>2026-12-10T23:16:00+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/vona/2026SMR2322"/>
+    <summary>Eruption at 1616 UTC (2316 local). Ash-cloud is not observed. </summary>
+  </entry>
+  <entry>
+    <id>urn:magma:ven:f072dec7-74be-4afb-bf92-9e4f7be11836</id>
+    <title>Semeru — Volcanic Eruption — Level III (Siaga)</title>
+    <updated>2026-12-10T23:16:00+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/ven/f072dec7-74be-4afb-bf92-9e4f7be11836"/>
+    <summary>*Erupsi berupa Letusan disertai Awan Panas Guguran dengan jarak luncur tidak teramati dikarenakan gunung tertutup kabut.* Erupsi ini terekam di seismograf dengan amplitudo maksimum 25.0 mm dan durasi 304.0 detik.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:ven:15bb41f0-a32e-4b0b-b246-3b611fcea446</id>
+    <title>Ibu — Volcanic Eruption — Level II (Waspada)</title>
+    <updated>2026-12-10T22:18:00+09:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/ven/15bb41f0-a32e-4b0b-b246-3b611fcea446"/>
+    <summary>Erupsi ini terekam di seismograf dengan amplitudo maksimum 28.0 mm dan durasi 65.0 detik.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:ven:3acd6e72-76e0-43b9-8c43-b0d720f75835</id>
+    <title>Ibu — Volcanic Eruption — Level II (Waspada)</title>
+    <updated>2026-12-10T20:17:00+09:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/ven/3acd6e72-76e0-43b9-8c43-b0d720f75835"/>
+    <summary>Erupsi ini terekam di seismograf dengan amplitudo maksimum 28.0 mm dan durasi 47.0 detik.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:vona:2026SMR2320</id>
+    <title>Semeru — Volcanic Ash — ORANGE</title>
+    <updated>2026-12-10T18:40:00+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/vona/2026SMR2320"/>
+    <summary>Eruption at 1140 UTC (1840 local). Ash-cloud is not observed. </summary>
+  </entry>
+  <entry>
+    <id>urn:magma:ven:5bfdb6ac-8199-43cd-a4ea-c55f30e4d647</id>
+    <title>Semeru — Volcanic Eruption — Level III (Siaga)</title>
+    <updated>2026-12-10T18:40:00+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/ven/5bfdb6ac-8199-43cd-a4ea-c55f30e4d647"/>
+    <summary>Erupsi ini terekam di seismograf dengan amplitudo maksimum 16.0 mm dan durasi 116.0 detik.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:ven:37c2e6fd-45aa-49da-93fe-e1071a70cec0</id>
+    <title>Ibu — Volcanic Eruption — Level II (Waspada)</title>
+    <updated>2026-12-10T17:23:00+09:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/ven/37c2e6fd-45aa-49da-93fe-e1071a70cec0"/>
+    <summary>Erupsi ini terekam di seismograf dengan amplitudo maksimum 28.0 mm dan durasi 65.0 detik.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:vona:2026SMR2319</id>
+    <title>Semeru — Volcanic Ash — ORANGE</title>
+    <updated>2026-12-10T17:21:47+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/vona/2026SMR2319"/>
+    <summary>Eruption at 1021 UTC (1721 local). Ash-cloud is not observed. </summary>
+  </entry>
+  <entry>
+    <id>urn:magma:ven:fa7a768a-6d2b-46ce-b942-07707b40dca9</id>
+    <title>Semeru — Volcanic Eruption — Level III (Siaga)</title>
+    <updated>2026-12-10T17:21:00+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/ven/fa7a768a-6d2b-46ce-b942-07707b40dca9"/>
+    <summary>Erupsi ini terekam di seismograf dengan amplitudo maksimum 22.0 mm dan durasi 98.0 detik.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:vona:2026SMR2318</id>
+    <title>Semeru — Volcanic Ash — ORANGE</title>
+    <updated>2026-12-10T15:56:51+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/vona/2026SMR2318"/>
+    <summary>Eruption at 0856 UTC (1556 local). Ash-cloud is not observed. </summary>
+  </entry>
+  <entry>
+    <id>urn:magma:ven:a1fdb675-23ce-4230-931d-1e98de47c916</id>
+    <title>Semeru — Volcanic Eruption — Level III (Siaga)</title>
+    <updated>2026-12-10T15:56:00+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/ven/a1fdb675-23ce-4230-931d-1e98de47c916"/>
+    <summary>Erupsi ini terekam di seismograf dengan amplitudo maksimum 22.0 mm dan durasi 125.0 detik.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:vona:2026SMR2317</id>
+    <title>Semeru — Volcanic Ash — ORANGE</title>
+    <updated>2026-12-10T15:46:19+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/vona/2026SMR2317"/>
+    <summary>Eruption at 0846 UTC (1546 local). Ash-cloud is not observed. </summary>
+  </entry>
+  <entry>
+    <id>urn:magma:ven:e08216de-4deb-4c53-8db7-a612554a9ea5</id>
+    <title>Semeru — Volcanic Eruption — Level III (Siaga)</title>
+    <updated>2026-12-10T15:46:00+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/ven/e08216de-4deb-4c53-8db7-a612554a9ea5"/>
+    <summary>Erupsi ini terekam di seismograf dengan amplitudo maksimum 22.0 mm dan durasi 114.0 detik.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:ven:ce3ec005-4832-44d9-81a0-e28448839893</id>
+    <title>Ibu — Volcanic Eruption — Level II (Waspada)</title>
+    <updated>2026-12-10T12:18:00+09:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/ven/ce3ec005-4832-44d9-81a0-e28448839893"/>
+    <summary>Erupsi ini terekam di seismograf dengan amplitudo maksimum 28.0 mm dan durasi 55.0 detik.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:ven:da59fb9e-0674-4ff2-b154-e2bbd803cf23</id>
+    <title>Ibu — Volcanic Eruption — Level II (Waspada)</title>
+    <updated>2026-12-10T10:33:00+09:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/ven/da59fb9e-0674-4ff2-b154-e2bbd803cf23"/>
+    <summary>Erupsi ini terekam di seismograf dengan amplitudo maksimum 28.0 mm dan durasi 63.0 detik.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:vona:2026SMR2316</id>
+    <title>Semeru — Volcanic Ash — ORANGE</title>
+    <updated>2026-12-10T09:11:00+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/vona/2026SMR2316"/>
+    <summary>Eruption with volcanic ash cloud at 0211 UTC (0911 local). Best estimate of ash-cloud top is around 13683 FT (4276 M) above sea level or 1920 FT (600 M) above summit. May be higher than what can be observed clearly. Source of height data: ground observer. Ash cloud moving to north.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:vona:2026SMR2314</id>
+    <title>Semeru — Volcanic Ash — ORANGE</title>
+    <updated>2026-12-10T08:37:00+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/vona/2026SMR2314"/>
+    <summary>Eruption with volcanic ash cloud at 0137 UTC (0837 local). Best estimate of ash-cloud top is around 13683 FT (4276 M) above sea level or 1920 FT (600 M) above summit. May be higher than what can be observed clearly. Source of height data: ground observer. Ash cloud moving from north to northwest.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:vona:2026SMR2315</id>
+    <title>Semeru — Volcanic Ash — ORANGE</title>
+    <updated>2026-12-10T08:26:10+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/vona/2026SMR2315"/>
+    <summary>Eruption with volcanic ash cloud at 0126 UTC (0826 local). Best estimate of ash-cloud top is around 13683 FT (4276 M) above sea level or 1920 FT (600 M) above summit. May be higher than what can be observed clearly. Source of height data: ground observer. Ash cloud moving from north to northwest.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:vona:2026SMR2313</id>
+    <title>Semeru — Volcanic Ash — ORANGE</title>
+    <updated>2026-12-10T07:56:19+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/vona/2026SMR2313"/>
+    <summary>Eruption with volcanic ash cloud at 0056 UTC (0756 local). Best estimate of ash-cloud top is around 13683 FT (4276 M) above sea level or 1920 FT (600 M) above summit. May be higher than what can be observed clearly. Source of height data: ground observer. Ash cloud moving from west to northwest.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:vona:2026SMR2312</id>
+    <title>Semeru — Volcanic Ash — ORANGE</title>
+    <updated>2026-12-10T05:05:00+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/vona/2026SMR2312"/>
+    <summary>Eruption with volcanic ash cloud at 2205 UTC (0505 local). Best estimate of ash-cloud top is around 13363 FT (4176 M) above sea level or 1600 FT (500 M) above summit. May be higher than what can be observed clearly. Source of height data: ground observer. Ash cloud moving from southwest to northwest.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:vona:2026SMR2311</id>
+    <title>Semeru — Volcanic Ash — ORANGE</title>
+    <updated>2026-12-10T00:18:00+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/vona/2026SMR2311"/>
+    <summary>Eruption at 1718 UTC (0018 local). Ash-cloud is not observed. </summary>
+  </entry>
+  <entry>
+    <id>urn:magma:vona:2026SMR2310</id>
+    <title>Semeru — Volcanic Ash — ORANGE</title>
+    <updated>2026-12-09T23:53:50+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/vona/2026SMR2310"/>
+    <summary>Eruption at 1653 UTC (2353 local). Ash-cloud is not observed. </summary>
+  </entry>
+  <entry>
+    <id>urn:magma:vona:2026IBU318</id>
+    <title>Ibu — Volcanic Ash — ORANGE</title>
+    <updated>2026-12-09T21:06:00+09:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/vona/2026IBU318"/>
+    <summary>Eruption with volcanic ash cloud at 1206 UTC (2106 local). Best estimate of ash-cloud top is around 5840 FT (1825 M) above sea level or 1600 FT (500 M) above summit. May be higher than what can be observed clearly. Source of height data: ground observer. Ash cloud moving to southeast.</summary>
+  </entry>
+  <entry>
+    <id>urn:magma:vona:2026SMR2309</id>
+    <title>Semeru — Volcanic Ash — ORANGE</title>
+    <updated>2026-12-09T20:21:46+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/vona/2026SMR2309"/>
+    <summary>Eruption at 1321 UTC (2021 local). Ash-cloud is not observed. </summary>
+  </entry>
+  <entry>
+    <id>urn:magma:vona:2026SMR2308</id>
+    <title>Semeru — Volcanic Ash — ORANGE</title>
+    <updated>2026-12-09T13:40:00+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/vona/2026SMR2308"/>
+    <summary>Eruption at 0640 UTC (1340 local). Ash-cloud is not observed. </summary>
+  </entry>
+  <entry>
+    <id>urn:magma:vona:2026SMR2307</id>
+    <title>Semeru — Volcanic Ash — ORANGE</title>
+    <updated>2026-12-09T06:26:00+07:00</updated>
+    <link rel="alternate" type="application/xml" href="https://vsi.esdm.go.id/data/api/public/cap/vona/2026SMR2307"/>
+    <summary>Eruption with volcanic ash cloud at 2326 UTC (0626 local). Best estimate of ash-cloud top is around 12403 FT (3876 M) above sea level or 640 FT (200 M) above summit. May be higher than what can be observed clearly. Source of height data: ground observer. Ash cloud moving to southwest.</summary>
+  </entry>
+</feed>
