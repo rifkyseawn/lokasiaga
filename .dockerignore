@@ -1,0 +1,14 @@
+.git
+node_modules
+.next
+out
+coverage
+*.tsbuildinfo
+next-env.d.ts
+.env*
+uploads
+graphify-out
+__pycache__
+.venv
+.vercel
+npm-debug.log*

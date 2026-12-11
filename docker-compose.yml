@@ -1,0 +1,26 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: lokasiaga
+      POSTGRES_PASSWORD: lokasiaga_local_dev
+      POSTGRES_DB: lokasiaga
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+  web:
+    build: .
+    ports:
+      - "3000:3000"
+    depends_on:
+      - db
+    environment:
+      DATABASE_URL: postgres://lokasiaga:lokasiaga_local_dev@db:5432/lokasiaga
+      STORAGE_MODE: local
+      USE_FIXTURES_FALLBACK: "true"
+      SESSION_SECRET: dev_local_only_change_in_prod
+      CRON_SECRET: dev_cron_secret
+      COOKIE_SECURE: "false"
+volumes:
+  pgdata:
