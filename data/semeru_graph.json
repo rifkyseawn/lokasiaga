@@ -1,0 +1,2500 @@
+{
+  "generatedAt": "2026-12-11T15:33:03.463017+00:00",
+  "corridor": "Gunung Semeru - Lumajang - Malang (Jawa Timur)",
+  "primaryHubNode": "asset_rsud_haryoto_lumajang",
+  "primaryHubName": "RSUD dr. Haryoto Lumajang",
+  "detourIsolationDeltaKm": 35.0,
+  "detourIsolationRatio": 1.8,
+  "nodeCount": 59,
+  "edgeCount": 63,
+  "nodes": {
+    "village_pronojiwo": {
+      "lat": -8.215,
+      "lng": 112.938,
+      "name": "Pronojiwo",
+      "nodeType": "village",
+      "district": "Kec. Pronojiwo, Kab. Lumajang",
+      "population": 9450
+    },
+    "village_supiturang": {
+      "lat": -8.1965,
+      "lng": 112.952,
+      "name": "Supiturang",
+      "nodeType": "village",
+      "district": "Kec. Pronojiwo, Kab. Lumajang",
+      "population": 6820
+    },
+    "village_oro_oro_ombo": {
+      "lat": -8.2035,
+      "lng": 112.9315,
+      "name": "Oro-Oro Ombo",
+      "nodeType": "village",
+      "district": "Kec. Pronojiwo, Kab. Lumajang",
+      "population": 5680
+    },
+    "village_tempursari": {
+      "lat": -8.288,
+      "lng": 112.976,
+      "name": "Tempursari",
+      "nodeType": "village",
+      "district": "Kec. Tempursari, Kab. Lumajang",
+      "population": 6340
+    },
+    "village_sumberwuluh": {
+      "lat": -8.2345,
+      "lng": 113.0055,
+      "name": "Sumberwuluh",
+      "nodeType": "village",
+      "district": "Kec. Candipuro, Kab. Lumajang",
+      "population": 8950
+    },
+    "village_jugosari": {
+      "lat": -8.248,
+      "lng": 113.021,
+      "name": "Jugosari",
+      "nodeType": "village",
+      "district": "Kec. Candipuro, Kab. Lumajang",
+      "population": 4910
+    },
+    "village_penanggal": {
+      "lat": -8.198,
+      "lng": 113.0365,
+      "name": "Penanggal",
+      "nodeType": "village",
+      "district": "Kec. Candipuro, Kab. Lumajang",
+      "population": 7420
+    },
+    "village_candipuro": {
+      "lat": -8.214,
+      "lng": 113.06,
+      "name": "Candipuro",
+      "nodeType": "village",
+      "district": "Kec. Candipuro, Kab. Lumajang",
+      "population": 10180
+    },
+    "village_pasirian": {
+      "lat": -8.211,
+      "lng": 113.114,
+      "name": "Pasirian",
+      "nodeType": "village",
+      "district": "Kec. Pasirian, Kab. Lumajang",
+      "population": 14650
+    },
+    "village_pasrujambe": {
+      "lat": -8.152,
+      "lng": 113.048,
+      "name": "Pasrujambe",
+      "nodeType": "village",
+      "district": "Kec. Pasrujambe, Kab. Lumajang",
+      "population": 7850
+    },
+    "asset_bridge_gladak_perak": {
+      "lat": -8.2573,
+      "lng": 112.9779,
+      "name": "Jembatan Gladak Perak (Besuk Kobokan / Piket Nol)",
+      "nodeType": "asset",
+      "sector": "pu_bridge",
+      "assetId": "bridge_gladak_perak",
+      "district": "Candipuro - Pronojiwo, Lumajang",
+      "isSafeHub": false
+    },
+    "asset_bridge_besuk_kobokan": {
+      "lat": -8.1872,
+      "lng": 112.9778,
+      "name": "Perlintasan & Jembatan Curah Kobokan (Jalur Lahar)",
+      "nodeType": "asset",
+      "sector": "pu_bridge",
+      "assetId": "bridge_besuk_kobokan",
+      "district": "Supiturang - Sumberwuluh, Lumajang",
+      "isSafeHub": false
+    },
+    "asset_road_piket_nol": {
+      "lat": -8.2485,
+      "lng": 112.9742,
+      "name": "Ruas Jalan Nasional Piket Nol KM 57-59",
+      "nodeType": "asset",
+      "sector": "pu_bridge",
+      "assetId": "road_piket_nol",
+      "district": "Sumberwuluh - Pronojiwo, Lumajang",
+      "isSafeHub": false
+    },
+    "asset_bridge_besuk_lanang": {
+      "lat": -8.2298,
+      "lng": 113.0255,
+      "name": "Jembatan Besuk Lanang (Sumberwuluh - Candipuro)",
+      "nodeType": "asset",
+      "sector": "pu_bridge",
+      "assetId": "bridge_besuk_lanang",
+      "district": "Candipuro, Lumajang",
+      "isSafeHub": false
+    },
+    "asset_bridge_mujur": {
+      "lat": -8.221,
+      "lng": 113.0815,
+      "name": "Jembatan Mujur (Kali Mujur, Kloposawit - Pasirian)",
+      "nodeType": "asset",
+      "sector": "pu_bridge",
+      "assetId": "bridge_mujur",
+      "district": "Candipuro - Pasirian, Lumajang",
+      "isSafeHub": false
+    },
+    "asset_bridge_regoyo": {
+      "lat": -8.2512,
+      "lng": 113.0128,
+      "name": "Jembatan Kali Regoyo (Sumberwuluh - Jugosari)",
+      "nodeType": "asset",
+      "sector": "pu_bridge",
+      "assetId": "bridge_regoyo",
+      "district": "Candipuro, Lumajang",
+      "isSafeHub": false
+    },
+    "asset_bridge_besuk_sat": {
+      "lat": -8.165,
+      "lng": 113.058,
+      "name": "Jembatan Besuk Sat (Pasrujambe - Penanggal)",
+      "nodeType": "asset",
+      "sector": "pu_bridge",
+      "assetId": "bridge_besuk_sat",
+      "district": "Pasrujambe, Lumajang",
+      "isSafeHub": false
+    },
+    "asset_bridge_tempursari": {
+      "lat": -8.2768,
+      "lng": 112.9182,
+      "name": "Jembatan Kali Glidik II (Perbatasan Lumajang - Malang)",
+      "nodeType": "asset",
+      "sector": "pu_bridge",
+      "assetId": "bridge_tempursari",
+      "district": "Pronojiwo - Ampelgading",
+      "isSafeHub": false
+    },
+    "asset_bridge_ampelgading": {
+      "lat": -8.2435,
+      "lng": 112.866,
+      "name": "Jembatan Ampelgading (Ruas Nasional Malang Selatan)",
+      "nodeType": "asset",
+      "sector": "pu_bridge",
+      "assetId": "bridge_ampelgading",
+      "district": "Ampelgading, Malang",
+      "isSafeHub": false
+    },
+    "asset_bridge_dampit": {
+      "lat": -8.2125,
+      "lng": 112.752,
+      "name": "Jembatan Pamotan / Ruas Nasional Dampit - Turen",
+      "nodeType": "asset",
+      "sector": "pu_bridge",
+      "assetId": "bridge_dampit",
+      "district": "Dampit, Malang",
+      "isSafeHub": false
+    },
+    "asset_corridor_north_probolinggo": {
+      "lat": -7.959,
+      "lng": 113.237,
+      "name": "Ruas Arteri Utara Ranuyoso - Leces (Probolinggo)",
+      "nodeType": "asset",
+      "sector": "pu_bridge",
+      "assetId": "corridor_north_probolinggo",
+      "district": "Ranuyoso - Leces, Probolinggo",
+      "isSafeHub": false
+    },
+    "asset_corridor_north_pasuruan": {
+      "lat": -7.752,
+      "lng": 112.758,
+      "name": "Simpul Arteri Utara Pasuruan - Purwosari (Bypass Malang)",
+      "nodeType": "asset",
+      "sector": "pu_bridge",
+      "assetId": "corridor_north_pasuruan",
+      "district": "Pasuruan - Purwosari",
+      "isSafeHub": false
+    },
+    "asset_bridge_kaliasem_lumajang": {
+      "lat": -8.1745,
+      "lng": 113.192,
+      "name": "Jembatan Kali Asem (Arteri Tempeh - Kota Lumajang)",
+      "nodeType": "asset",
+      "sector": "pu_bridge",
+      "assetId": "bridge_kaliasem_lumajang",
+      "district": "Tempeh - Lumajang",
+      "isSafeHub": false
+    },
+    "asset_bridge_gondoruso": {
+      "lat": -8.2735,
+      "lng": 113.063,
+      "name": "Jembatan Gondoruso (Akses Pesisir Pasirian - Bago)",
+      "nodeType": "asset",
+      "sector": "pu_bridge",
+      "assetId": "bridge_gondoruso",
+      "district": "Pasirian, Lumajang",
+      "isSafeHub": false
+    },
+    "asset_rsud_haryoto_lumajang": {
+      "lat": -8.1268,
+      "lng": 113.2255,
+      "name": "RSUD dr. Haryoto Lumajang",
+      "nodeType": "asset",
+      "sector": "health_facility",
+      "assetId": "rsud_haryoto_lumajang",
+      "district": "Kota Lumajang",
+      "isSafeHub": true
+    },
+    "asset_rs_bhayangkara_lumajang": {
+      "lat": -8.1332,
+      "lng": 113.2228,
+      "name": "RS Bhayangkara Lumajang",
+      "nodeType": "asset",
+      "sector": "health_facility",
+      "assetId": "rs_bhayangkara_lumajang",
+      "district": "Kota Lumajang",
+      "isSafeHub": true
+    },
+    "asset_rsud_pasirian": {
+      "lat": -8.2134,
+      "lng": 113.118,
+      "name": "RSUD Pasirian Lumajang",
+      "nodeType": "asset",
+      "sector": "health_facility",
+      "assetId": "rsud_pasirian",
+      "district": "Pasirian, Lumajang",
+      "isSafeHub": true
+    },
+    "asset_puskesmas_pronojiwo": {
+      "lat": -8.2165,
+      "lng": 112.9395,
+      "name": "Puskesmas Pronojiwo",
+      "nodeType": "asset",
+      "sector": "health_facility",
+      "assetId": "puskesmas_pronojiwo",
+      "district": "Pronojiwo, Lumajang",
+      "isSafeHub": true
+    },
+    "asset_puskesmas_candipuro": {
+      "lat": -8.213,
+      "lng": 113.0585,
+      "name": "Puskesmas Candipuro",
+      "nodeType": "asset",
+      "sector": "health_facility",
+      "assetId": "puskesmas_candipuro",
+      "district": "Candipuro, Lumajang",
+      "isSafeHub": true
+    },
+    "asset_puskesmas_pasirian": {
+      "lat": -8.2102,
+      "lng": 113.1125,
+      "name": "Puskesmas Pasirian",
+      "nodeType": "asset",
+      "sector": "health_facility",
+      "assetId": "puskesmas_pasirian",
+      "district": "Pasirian, Lumajang",
+      "isSafeHub": true
+    },
+    "asset_puskesmas_penanggal": {
+      "lat": -8.1985,
+      "lng": 113.0355,
+      "name": "Puskesmas Penanggal (Candipuro Utara)",
+      "nodeType": "asset",
+      "sector": "health_facility",
+      "assetId": "puskesmas_penanggal",
+      "district": "Candipuro, Lumajang",
+      "isSafeHub": true
+    },
+    "asset_puskesmas_tempursari": {
+      "lat": -8.2885,
+      "lng": 112.9765,
+      "name": "Puskesmas Tempursari",
+      "nodeType": "asset",
+      "sector": "health_facility",
+      "assetId": "puskesmas_tempursari",
+      "district": "Tempursari, Lumajang",
+      "isSafeHub": true
+    },
+    "asset_puskesmas_ampelgading": {
+      "lat": -8.2288,
+      "lng": 112.8745,
+      "name": "Puskesmas Ampelgading (Malang)",
+      "nodeType": "asset",
+      "sector": "health_facility",
+      "assetId": "puskesmas_ampelgading",
+      "district": "Ampelgading, Malang",
+      "isSafeHub": true
+    },
+    "asset_rs_pindad_turen": {
+      "lat": -8.1705,
+      "lng": 112.6955,
+      "name": "RSU Pindad Turen (Malang)",
+      "nodeType": "asset",
+      "sector": "health_facility",
+      "assetId": "rs_pindad_turen",
+      "district": "Turen, Malang",
+      "isSafeHub": true
+    },
+    "asset_rsud_kanjuruhan_kepanjen": {
+      "lat": -8.1286,
+      "lng": 112.5736,
+      "name": "RSUD Kanjuruhan Kepanjen (Malang)",
+      "nodeType": "asset",
+      "sector": "health_facility",
+      "assetId": "rsud_kanjuruhan_kepanjen",
+      "district": "Kepanjen, Malang",
+      "isSafeHub": true
+    },
+    "asset_gi_pln_lumajang": {
+      "lat": -8.117,
+      "lng": 113.214,
+      "name": "Gardu Induk PLN 150 kV Lumajang",
+      "nodeType": "asset",
+      "sector": "pln_substation",
+      "assetId": "gi_pln_lumajang",
+      "district": "Kota Lumajang",
+      "isSafeHub": false
+    },
+    "asset_gi_pln_turen": {
+      "lat": -8.1655,
+      "lng": 112.691,
+      "name": "Gardu Induk PLN 150 kV Turen (Malang)",
+      "nodeType": "asset",
+      "sector": "pln_substation",
+      "assetId": "gi_pln_turen",
+      "district": "Turen, Malang",
+      "isSafeHub": false
+    },
+    "asset_gi_pln_probolinggo": {
+      "lat": -7.7755,
+      "lng": 113.216,
+      "name": "Gardu Induk PLN 150 kV Probolinggo",
+      "nodeType": "asset",
+      "sector": "pln_substation",
+      "assetId": "gi_pln_probolinggo",
+      "district": "Probolinggo",
+      "isSafeHub": false
+    },
+    "asset_gi_pln_pasirian": {
+      "lat": -8.2085,
+      "lng": 113.1055,
+      "name": "Gardu Hubung PLN Pasirian - Candipuro",
+      "nodeType": "asset",
+      "sector": "pln_substation",
+      "assetId": "gi_pln_pasirian",
+      "district": "Pasirian, Lumajang",
+      "isSafeHub": false
+    },
+    "asset_gi_pln_gondanglegi": {
+      "lat": -8.1765,
+      "lng": 112.634,
+      "name": "Gardu Induk PLN 150 kV Gondanglegi (Malang)",
+      "nodeType": "asset",
+      "sector": "pln_substation",
+      "assetId": "gi_pln_gondanglegi",
+      "district": "Gondanglegi, Malang",
+      "isSafeHub": false
+    },
+    "asset_gi_pln_pakis_malang": {
+      "lat": -7.968,
+      "lng": 112.712,
+      "name": "Gardu Induk PLN 150 kV Pakis (Malang Timur)",
+      "nodeType": "asset",
+      "sector": "pln_substation",
+      "assetId": "gi_pln_pakis_malang",
+      "district": "Pakis, Malang",
+      "isSafeHub": false
+    },
+    "asset_gi_pln_klakah": {
+      "lat": -7.9945,
+      "lng": 113.241,
+      "name": "Gardu Hubung PLN Klakah - Ranuyoso",
+      "nodeType": "asset",
+      "sector": "pln_substation",
+      "assetId": "gi_pln_klakah",
+      "district": "Klakah, Lumajang",
+      "isSafeHub": false
+    },
+    "asset_gi_pln_ampelgading": {
+      "lat": -8.2345,
+      "lng": 112.885,
+      "name": "Gardu Hubung PLN Ampelgading - Pronojiwo",
+      "nodeType": "asset",
+      "sector": "pln_substation",
+      "assetId": "gi_pln_ampelgading",
+      "district": "Ampelgading, Malang",
+      "isSafeHub": false
+    },
+    "asset_bandara_abdulrachman_saleh": {
+      "lat": -7.9266,
+      "lng": 112.7145,
+      "name": "Bandara Abdulrachman Saleh Malang (MLG)",
+      "nodeType": "asset",
+      "sector": "rail_airport",
+      "assetId": "bandara_abdulrachman_saleh",
+      "district": "Pakis, Malang",
+      "isSafeHub": false
+    },
+    "asset_stasiun_kai_klakah": {
+      "lat": -7.9922,
+      "lng": 113.2439,
+      "name": "Stasiun KAI Klakah (Lumajang)",
+      "nodeType": "asset",
+      "sector": "rail_airport",
+      "assetId": "stasiun_kai_klakah",
+      "district": "Klakah, Lumajang",
+      "isSafeHub": false
+    },
+    "asset_stasiun_kai_malang": {
+      "lat": -7.9775,
+      "lng": 112.637,
+      "name": "Stasiun KAI Malang Kotabaru",
+      "nodeType": "asset",
+      "sector": "rail_airport",
+      "assetId": "stasiun_kai_malang",
+      "district": "Kota Malang",
+      "isSafeHub": false
+    },
+    "asset_stasiun_kai_malang_kotalama": {
+      "lat": -7.9951,
+      "lng": 112.6327,
+      "name": "Stasiun KAI Malang Kotalama",
+      "nodeType": "asset",
+      "sector": "rail_airport",
+      "assetId": "stasiun_kai_malang_kotalama",
+      "district": "Kota Malang",
+      "isSafeHub": false
+    },
+    "asset_stasiun_kai_probolinggo": {
+      "lat": -7.7453,
+      "lng": 113.2155,
+      "name": "Stasiun KAI Probolinggo",
+      "nodeType": "asset",
+      "sector": "rail_airport",
+      "assetId": "stasiun_kai_probolinggo",
+      "district": "Kota Probolinggo",
+      "isSafeHub": false
+    },
+    "asset_stasiun_kai_jatiroto": {
+      "lat": -8.118,
+      "lng": 113.3442,
+      "name": "Stasiun KAI Jatiroto (Lumajang Timur)",
+      "nodeType": "asset",
+      "sector": "rail_airport",
+      "assetId": "stasiun_kai_jatiroto",
+      "district": "Jatiroto, Lumajang",
+      "isSafeHub": false
+    },
+    "asset_stasiun_kai_kepanjen": {
+      "lat": -8.131,
+      "lng": 112.5742,
+      "name": "Stasiun KAI Kepanjen (Malang Selatan)",
+      "nodeType": "asset",
+      "sector": "rail_airport",
+      "assetId": "stasiun_kai_kepanjen",
+      "district": "Kepanjen, Malang",
+      "isSafeHub": false
+    },
+    "jct_lumajang_center": {
+      "lat": -8.1335,
+      "lng": 113.2248,
+      "name": "Simpang Kota Lumajang",
+      "nodeType": "junction"
+    },
+    "jct_tempeh": {
+      "lat": -8.192,
+      "lng": 113.175,
+      "name": "Simpang Tempeh",
+      "nodeType": "junction"
+    },
+    "jct_klakah": {
+      "lat": -7.9935,
+      "lng": 113.2425,
+      "name": "Simpang Klakah (Arteri Utara)",
+      "nodeType": "junction"
+    },
+    "jct_probolinggo": {
+      "lat": -7.756,
+      "lng": 113.2158,
+      "name": "Simpang Kota Probolinggo",
+      "nodeType": "junction"
+    },
+    "jct_malang_east": {
+      "lat": -7.962,
+      "lng": 112.695,
+      "name": "Simpang Pakis - Malang Timur",
+      "nodeType": "junction"
+    },
+    "jct_turen": {
+      "lat": -8.168,
+      "lng": 112.693,
+      "name": "Simpang Turen (Malang)",
+      "nodeType": "junction"
+    },
+    "jct_ampelgading": {
+      "lat": -8.2315,
+      "lng": 112.878,
+      "name": "Simpang Ampelgading",
+      "nodeType": "junction"
+    },
+    "jct_kalibening_pronojiwo": {
+      "lat": -8.234,
+      "lng": 112.948,
+      "name": "Simpang Kalibening - Pronojiwo",
+      "nodeType": "junction"
+    },
+    "jct_bago_pesisir": {
+      "lat": -8.282,
+      "lng": 113.079,
+      "name": "Simpang Pesisir Bago - Dampar",
+      "nodeType": "junction"
+    }
+  },
+  "adjacency": {
+    "village_pronojiwo": [
+      {
+        "to": "jct_kalibening_pronojiwo",
+        "weightKm": 2.6,
+        "roadName": "Jl. Raya Pronojiwo",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah"
+      },
+      {
+        "to": "asset_puskesmas_pronojiwo",
+        "weightKm": 0.4,
+        "roadName": "Akses Puskesmas Pronojiwo",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah"
+      },
+      {
+        "to": "village_oro_oro_ombo",
+        "weightKm": 2.1,
+        "roadName": "Jl. Pronojiwo - Oro-Oro Ombo",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah"
+      },
+      {
+        "to": "village_supiturang",
+        "weightKm": 3.4,
+        "roadName": "Jl. Pronojiwo - Supiturang",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah"
+      }
+    ],
+    "village_supiturang": [
+      {
+        "to": "village_pronojiwo",
+        "weightKm": 3.4,
+        "roadName": "Jl. Pronojiwo - Supiturang",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah"
+      },
+      {
+        "to": "village_oro_oro_ombo",
+        "weightKm": 2.8,
+        "roadName": "Jl. Lereng Oro-Oro Ombo - Supiturang",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah"
+      },
+      {
+        "to": "asset_bridge_besuk_kobokan",
+        "weightKm": 5.8,
+        "roadName": "Jalur Tambang / Lahar Curah Kobokan Barat",
+        "isLaharPath": true,
+        "indga": 3,
+        "landslideRisk": "tinggi",
+        "assetId": "bridge_besuk_kobokan"
+      }
+    ],
+    "village_oro_oro_ombo": [
+      {
+        "to": "village_pronojiwo",
+        "weightKm": 2.1,
+        "roadName": "Jl. Pronojiwo - Oro-Oro Ombo",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah"
+      },
+      {
+        "to": "village_supiturang",
+        "weightKm": 2.8,
+        "roadName": "Jl. Lereng Oro-Oro Ombo - Supiturang",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah"
+      }
+    ],
+    "village_tempursari": [
+      {
+        "to": "jct_kalibening_pronojiwo",
+        "weightKm": 8.4,
+        "roadName": "Jl. Kalibening - Tempursari",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "menengah"
+      },
+      {
+        "to": "asset_puskesmas_tempursari",
+        "weightKm": 0.4,
+        "roadName": "Akses Puskesmas Tempursari",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "menengah"
+      }
+    ],
+    "village_sumberwuluh": [
+      {
+        "to": "asset_bridge_besuk_kobokan",
+        "weightKm": 3.6,
+        "roadName": "Jalur Tambang / Lahar Curah Kobokan Timur",
+        "isLaharPath": true,
+        "indga": 3,
+        "landslideRisk": "tinggi",
+        "assetId": "bridge_besuk_kobokan"
+      },
+      {
+        "to": "asset_bridge_gladak_perak",
+        "weightKm": 4.6,
+        "roadName": "Jembatan Gladak Perak - Sumberwuluh",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "tinggi",
+        "assetId": "bridge_gladak_perak"
+      },
+      {
+        "to": "asset_bridge_regoyo",
+        "weightKm": 2.3,
+        "roadName": "Jl. Sumberwuluh - Jembatan Kali Regoyo",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah",
+        "assetId": "bridge_regoyo"
+      },
+      {
+        "to": "asset_bridge_besuk_lanang",
+        "weightKm": 2.5,
+        "roadName": "Jl. Nasional Sumberwuluh - Besuk Lanang",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah",
+        "assetId": "bridge_besuk_lanang"
+      }
+    ],
+    "village_jugosari": [
+      {
+        "to": "asset_bridge_regoyo",
+        "weightKm": 1.8,
+        "roadName": "Jembatan Kali Regoyo - Desa Jugosari",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah",
+        "assetId": "bridge_regoyo"
+      }
+    ],
+    "village_penanggal": [
+      {
+        "to": "village_candipuro",
+        "weightKm": 3.8,
+        "roadName": "Jl. Candipuro - Penanggal",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah"
+      },
+      {
+        "to": "asset_puskesmas_penanggal",
+        "weightKm": 0.4,
+        "roadName": "Akses Puskesmas Penanggal",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah"
+      },
+      {
+        "to": "asset_bridge_besuk_sat",
+        "weightKm": 4.7,
+        "roadName": "Jl. Penanggal - Jembatan Besuk Sat",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah",
+        "assetId": "bridge_besuk_sat"
+      }
+    ],
+    "village_candipuro": [
+      {
+        "to": "asset_bridge_besuk_lanang",
+        "weightKm": 4.4,
+        "roadName": "Jl. Nasional Besuk Lanang - Candipuro",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah",
+        "assetId": "bridge_besuk_lanang"
+      },
+      {
+        "to": "asset_puskesmas_candipuro",
+        "weightKm": 0.5,
+        "roadName": "Akses Puskesmas Candipuro",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah"
+      },
+      {
+        "to": "village_penanggal",
+        "weightKm": 3.8,
+        "roadName": "Jl. Candipuro - Penanggal",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah"
+      },
+      {
+        "to": "asset_bridge_mujur",
+        "weightKm": 2.8,
+        "roadName": "Jl. Nasional Candipuro - Jembatan Mujur",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah",
+        "assetId": "bridge_mujur"
+      }
+    ],
+    "village_pasirian": [
+      {
+        "to": "asset_bridge_mujur",
+        "weightKm": 4.1,
+        "roadName": "Jembatan Mujur - Pasirian",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah",
+        "assetId": "bridge_mujur"
+      },
+      {
+        "to": "asset_puskesmas_pasirian",
+        "weightKm": 0.5,
+        "roadName": "Akses Puskesmas Pasirian",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "rendah"
+      },
+      {
+        "to": "asset_rsud_pasirian",
+        "weightKm": 0.9,
+        "roadName": "Jl. Raya Pasirian - RSUD Pasirian",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "rendah"
+      },
+      {
+        "to": "asset_gi_pln_pasirian",
+        "weightKm": 1.2,
+        "roadName": "Akses Gardu Hubung PLN Pasirian",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "rendah"
+      },
+      {
+        "to": "asset_bridge_gondoruso",
+        "weightKm": 8.9,
+        "roadName": "Jl. Pasirian - Jembatan Gondoruso",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "rendah",
+        "assetId": "bridge_gondoruso"
+      },
+      {
+        "to": "jct_tempeh",
+        "weightKm": 7.8,
+        "roadName": "Jl. Nasional Pasirian - Tempeh",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "rendah"
+      }
+    ],
+    "village_pasrujambe": [
+      {
+        "to": "asset_bridge_besuk_sat",
+        "weightKm": 2.9,
+        "roadName": "Jembatan Besuk Sat - Pasrujambe",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah",
+        "assetId": "bridge_besuk_sat"
+      },
+      {
+        "to": "jct_lumajang_center",
+        "weightKm": 21.5,
+        "roadName": "Jl. Pasrujambe - Senduro - Lumajang",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "rendah"
+      }
+    ],
+    "asset_bridge_gladak_perak": [
+      {
+        "to": "asset_road_piket_nol",
+        "weightKm": 1.5,
+        "roadName": "Pendekat Barat Jembatan Gladak Perak",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "tinggi",
+        "assetId": "bridge_gladak_perak"
+      },
+      {
+        "to": "village_sumberwuluh",
+        "weightKm": 4.6,
+        "roadName": "Jembatan Gladak Perak - Sumberwuluh",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "tinggi",
+        "assetId": "bridge_gladak_perak"
+      }
+    ],
+    "asset_bridge_besuk_kobokan": [
+      {
+        "to": "village_supiturang",
+        "weightKm": 5.8,
+        "roadName": "Jalur Tambang / Lahar Curah Kobokan Barat",
+        "isLaharPath": true,
+        "indga": 3,
+        "landslideRisk": "tinggi",
+        "assetId": "bridge_besuk_kobokan"
+      },
+      {
+        "to": "village_sumberwuluh",
+        "weightKm": 3.6,
+        "roadName": "Jalur Tambang / Lahar Curah Kobokan Timur",
+        "isLaharPath": true,
+        "indga": 3,
+        "landslideRisk": "tinggi",
+        "assetId": "bridge_besuk_kobokan"
+      }
+    ],
+    "asset_road_piket_nol": [
+      {
+        "to": "jct_kalibening_pronojiwo",
+        "weightKm": 3.9,
+        "roadName": "Ruas Nasional Piket Nol KM 57-59 Barat",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "tinggi",
+        "assetId": "road_piket_nol"
+      },
+      {
+        "to": "asset_bridge_gladak_perak",
+        "weightKm": 1.5,
+        "roadName": "Pendekat Barat Jembatan Gladak Perak",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "tinggi",
+        "assetId": "bridge_gladak_perak"
+      }
+    ],
+    "asset_bridge_besuk_lanang": [
+      {
+        "to": "village_sumberwuluh",
+        "weightKm": 2.5,
+        "roadName": "Jl. Nasional Sumberwuluh - Besuk Lanang",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah",
+        "assetId": "bridge_besuk_lanang"
+      },
+      {
+        "to": "village_candipuro",
+        "weightKm": 4.4,
+        "roadName": "Jl. Nasional Besuk Lanang - Candipuro",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah",
+        "assetId": "bridge_besuk_lanang"
+      }
+    ],
+    "asset_bridge_mujur": [
+      {
+        "to": "village_candipuro",
+        "weightKm": 2.8,
+        "roadName": "Jl. Nasional Candipuro - Jembatan Mujur",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah",
+        "assetId": "bridge_mujur"
+      },
+      {
+        "to": "village_pasirian",
+        "weightKm": 4.1,
+        "roadName": "Jembatan Mujur - Pasirian",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah",
+        "assetId": "bridge_mujur"
+      }
+    ],
+    "asset_bridge_regoyo": [
+      {
+        "to": "village_sumberwuluh",
+        "weightKm": 2.3,
+        "roadName": "Jl. Sumberwuluh - Jembatan Kali Regoyo",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah",
+        "assetId": "bridge_regoyo"
+      },
+      {
+        "to": "village_jugosari",
+        "weightKm": 1.8,
+        "roadName": "Jembatan Kali Regoyo - Desa Jugosari",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah",
+        "assetId": "bridge_regoyo"
+      }
+    ],
+    "asset_bridge_besuk_sat": [
+      {
+        "to": "village_penanggal",
+        "weightKm": 4.7,
+        "roadName": "Jl. Penanggal - Jembatan Besuk Sat",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah",
+        "assetId": "bridge_besuk_sat"
+      },
+      {
+        "to": "village_pasrujambe",
+        "weightKm": 2.9,
+        "roadName": "Jembatan Besuk Sat - Pasrujambe",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah",
+        "assetId": "bridge_besuk_sat"
+      }
+    ],
+    "asset_bridge_tempursari": [
+      {
+        "to": "jct_ampelgading",
+        "weightKm": 7.1,
+        "roadName": "Jl. Nasional Ampelgading - Kali Glidik II",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "tinggi",
+        "assetId": "bridge_tempursari"
+      },
+      {
+        "to": "jct_kalibening_pronojiwo",
+        "weightKm": 6.2,
+        "roadName": "Jl. Nasional Kali Glidik II - Pronojiwo",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "tinggi",
+        "assetId": "bridge_tempursari"
+      }
+    ],
+    "asset_bridge_ampelgading": [
+      {
+        "to": "asset_bridge_dampit",
+        "weightKm": 13.6,
+        "roadName": "Jl. Nasional Dampit - Tirtoyudo - Ampelgading",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "tinggi",
+        "assetId": "bridge_ampelgading"
+      },
+      {
+        "to": "jct_ampelgading",
+        "weightKm": 2.4,
+        "roadName": "Jl. Nasional Ampelgading",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "tinggi",
+        "assetId": "bridge_ampelgading"
+      }
+    ],
+    "asset_bridge_dampit": [
+      {
+        "to": "jct_turen",
+        "weightKm": 7.8,
+        "roadName": "Jl. Nasional Turen - Dampit",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "menengah",
+        "assetId": "bridge_dampit"
+      },
+      {
+        "to": "asset_bridge_ampelgading",
+        "weightKm": 13.6,
+        "roadName": "Jl. Nasional Dampit - Tirtoyudo - Ampelgading",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "tinggi",
+        "assetId": "bridge_ampelgading"
+      }
+    ],
+    "asset_corridor_north_probolinggo": [
+      {
+        "to": "jct_klakah",
+        "weightKm": 5.2,
+        "roadName": "Arteri Utara Klakah - Ranuyoso",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah",
+        "assetId": "corridor_north_probolinggo"
+      },
+      {
+        "to": "jct_probolinggo",
+        "weightKm": 24.8,
+        "roadName": "Arteri Utara Ranuyoso - Leces - Probolinggo",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah",
+        "assetId": "corridor_north_probolinggo"
+      }
+    ],
+    "asset_corridor_north_pasuruan": [
+      {
+        "to": "jct_probolinggo",
+        "weightKm": 52.4,
+        "roadName": "Jl. Pantura Probolinggo - Pasuruan",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah",
+        "assetId": "corridor_north_pasuruan"
+      },
+      {
+        "to": "jct_malang_east",
+        "weightKm": 28.6,
+        "roadName": "Arteri Purwosari - Singosari - Malang Timur",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah",
+        "assetId": "corridor_north_pasuruan"
+      }
+    ],
+    "asset_bridge_kaliasem_lumajang": [
+      {
+        "to": "jct_tempeh",
+        "weightKm": 3.1,
+        "roadName": "Jl. Nasional Tempeh - Jembatan Kali Asem",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "rendah",
+        "assetId": "bridge_kaliasem_lumajang"
+      },
+      {
+        "to": "jct_lumajang_center",
+        "weightKm": 6.5,
+        "roadName": "Jembatan Kali Asem - Kota Lumajang",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "rendah",
+        "assetId": "bridge_kaliasem_lumajang"
+      }
+    ],
+    "asset_bridge_gondoruso": [
+      {
+        "to": "village_pasirian",
+        "weightKm": 8.9,
+        "roadName": "Jl. Pasirian - Jembatan Gondoruso",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "rendah",
+        "assetId": "bridge_gondoruso"
+      },
+      {
+        "to": "jct_bago_pesisir",
+        "weightKm": 3.4,
+        "roadName": "Jembatan Gondoruso - Pesisir Bago",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "rendah",
+        "assetId": "bridge_gondoruso"
+      }
+    ],
+    "asset_rsud_haryoto_lumajang": [
+      {
+        "to": "jct_lumajang_center",
+        "weightKm": 0.9,
+        "roadName": "Jl. Basuki Rahmat (RSUD dr. Haryoto)",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      }
+    ],
+    "asset_rs_bhayangkara_lumajang": [
+      {
+        "to": "jct_lumajang_center",
+        "weightKm": 0.4,
+        "roadName": "Jl. Kyai Ilyas (RS Bhayangkara)",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      }
+    ],
+    "asset_rsud_pasirian": [
+      {
+        "to": "village_pasirian",
+        "weightKm": 0.9,
+        "roadName": "Jl. Raya Pasirian - RSUD Pasirian",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "rendah"
+      }
+    ],
+    "asset_puskesmas_pronojiwo": [
+      {
+        "to": "village_pronojiwo",
+        "weightKm": 0.4,
+        "roadName": "Akses Puskesmas Pronojiwo",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah"
+      }
+    ],
+    "asset_puskesmas_candipuro": [
+      {
+        "to": "village_candipuro",
+        "weightKm": 0.5,
+        "roadName": "Akses Puskesmas Candipuro",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah"
+      }
+    ],
+    "asset_puskesmas_pasirian": [
+      {
+        "to": "village_pasirian",
+        "weightKm": 0.5,
+        "roadName": "Akses Puskesmas Pasirian",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "rendah"
+      }
+    ],
+    "asset_puskesmas_penanggal": [
+      {
+        "to": "village_penanggal",
+        "weightKm": 0.4,
+        "roadName": "Akses Puskesmas Penanggal",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah"
+      }
+    ],
+    "asset_puskesmas_tempursari": [
+      {
+        "to": "village_tempursari",
+        "weightKm": 0.4,
+        "roadName": "Akses Puskesmas Tempursari",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "menengah"
+      }
+    ],
+    "asset_puskesmas_ampelgading": [
+      {
+        "to": "jct_ampelgading",
+        "weightKm": 0.7,
+        "roadName": "Akses Puskesmas Ampelgading",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "menengah"
+      }
+    ],
+    "asset_rs_pindad_turen": [
+      {
+        "to": "jct_turen",
+        "weightKm": 0.6,
+        "roadName": "Jl. Semeru Turen",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      }
+    ],
+    "asset_rsud_kanjuruhan_kepanjen": [
+      {
+        "to": "asset_stasiun_kai_kepanjen",
+        "weightKm": 0.5,
+        "roadName": "Jl. Panji Kepanjen",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      },
+      {
+        "to": "asset_gi_pln_gondanglegi",
+        "weightKm": 8.8,
+        "roadName": "Jl. Raya Kepanjen - Gondanglegi",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      },
+      {
+        "to": "asset_stasiun_kai_malang_kotalama",
+        "weightKm": 18.4,
+        "roadName": "Jl. Nasional Malang - Pakisaji - Kepanjen",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      }
+    ],
+    "asset_gi_pln_lumajang": [
+      {
+        "to": "jct_lumajang_center",
+        "weightKm": 2.4,
+        "roadName": "Jl. Raya Sukodono (GI PLN Lumajang)",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      }
+    ],
+    "asset_gi_pln_turen": [
+      {
+        "to": "jct_turen",
+        "weightKm": 0.5,
+        "roadName": "Akses GI PLN Turen",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      }
+    ],
+    "asset_gi_pln_probolinggo": [
+      {
+        "to": "jct_probolinggo",
+        "weightKm": 2.5,
+        "roadName": "Akses GI PLN Probolinggo",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      }
+    ],
+    "asset_gi_pln_pasirian": [
+      {
+        "to": "village_pasirian",
+        "weightKm": 1.2,
+        "roadName": "Akses Gardu Hubung PLN Pasirian",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "rendah"
+      }
+    ],
+    "asset_gi_pln_gondanglegi": [
+      {
+        "to": "asset_rsud_kanjuruhan_kepanjen",
+        "weightKm": 8.8,
+        "roadName": "Jl. Raya Kepanjen - Gondanglegi",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      },
+      {
+        "to": "jct_turen",
+        "weightKm": 7.2,
+        "roadName": "Jl. Raya Gondanglegi - Turen",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      }
+    ],
+    "asset_gi_pln_pakis_malang": [
+      {
+        "to": "jct_malang_east",
+        "weightKm": 2.1,
+        "roadName": "Akses GI PLN Pakis Malang",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      }
+    ],
+    "asset_gi_pln_klakah": [
+      {
+        "to": "jct_klakah",
+        "weightKm": 0.5,
+        "roadName": "Akses Gardu Hubung PLN Klakah",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      }
+    ],
+    "asset_gi_pln_ampelgading": [
+      {
+        "to": "jct_ampelgading",
+        "weightKm": 1.1,
+        "roadName": "Akses Gardu Hubung PLN Ampelgading",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "tinggi"
+      }
+    ],
+    "asset_bandara_abdulrachman_saleh": [
+      {
+        "to": "jct_malang_east",
+        "weightKm": 5.4,
+        "roadName": "Jl. Komodor Udara Abdulrachman Saleh",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "rendah"
+      }
+    ],
+    "asset_stasiun_kai_klakah": [
+      {
+        "to": "jct_klakah",
+        "weightKm": 0.4,
+        "roadName": "Akses Stasiun KAI Klakah",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      }
+    ],
+    "asset_stasiun_kai_malang": [
+      {
+        "to": "jct_malang_east",
+        "weightKm": 7.8,
+        "roadName": "Jl. Trunojoyo - Stasiun Malang Kotabaru",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      },
+      {
+        "to": "asset_stasiun_kai_malang_kotalama",
+        "weightKm": 2.3,
+        "roadName": "Jl. Kolonel Sugiono - Stasiun Kotalama",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      }
+    ],
+    "asset_stasiun_kai_malang_kotalama": [
+      {
+        "to": "asset_stasiun_kai_malang",
+        "weightKm": 2.3,
+        "roadName": "Jl. Kolonel Sugiono - Stasiun Kotalama",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      },
+      {
+        "to": "jct_turen",
+        "weightKm": 22.8,
+        "roadName": "Jl. Nasional Malang - Bululawang - Turen",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      },
+      {
+        "to": "asset_rsud_kanjuruhan_kepanjen",
+        "weightKm": 18.4,
+        "roadName": "Jl. Nasional Malang - Pakisaji - Kepanjen",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      }
+    ],
+    "asset_stasiun_kai_probolinggo": [
+      {
+        "to": "jct_probolinggo",
+        "weightKm": 1.3,
+        "roadName": "Jl. KH Mas Mansyur Probolinggo",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      }
+    ],
+    "asset_stasiun_kai_jatiroto": [
+      {
+        "to": "jct_lumajang_center",
+        "weightKm": 16.2,
+        "roadName": "Jl. Nasional Lumajang - Jatiroto",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      }
+    ],
+    "asset_stasiun_kai_kepanjen": [
+      {
+        "to": "asset_rsud_kanjuruhan_kepanjen",
+        "weightKm": 0.5,
+        "roadName": "Jl. Panji Kepanjen",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      }
+    ],
+    "jct_lumajang_center": [
+      {
+        "to": "village_pasrujambe",
+        "weightKm": 21.5,
+        "roadName": "Jl. Pasrujambe - Senduro - Lumajang",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "rendah"
+      },
+      {
+        "to": "asset_bridge_kaliasem_lumajang",
+        "weightKm": 6.5,
+        "roadName": "Jembatan Kali Asem - Kota Lumajang",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "rendah",
+        "assetId": "bridge_kaliasem_lumajang"
+      },
+      {
+        "to": "asset_rsud_haryoto_lumajang",
+        "weightKm": 0.9,
+        "roadName": "Jl. Basuki Rahmat (RSUD dr. Haryoto)",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      },
+      {
+        "to": "asset_rs_bhayangkara_lumajang",
+        "weightKm": 0.4,
+        "roadName": "Jl. Kyai Ilyas (RS Bhayangkara)",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      },
+      {
+        "to": "asset_gi_pln_lumajang",
+        "weightKm": 2.4,
+        "roadName": "Jl. Raya Sukodono (GI PLN Lumajang)",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      },
+      {
+        "to": "asset_stasiun_kai_jatiroto",
+        "weightKm": 16.2,
+        "roadName": "Jl. Nasional Lumajang - Jatiroto",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      },
+      {
+        "to": "jct_klakah",
+        "weightKm": 17.8,
+        "roadName": "Jl. Nasional Lumajang - Klakah",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      }
+    ],
+    "jct_tempeh": [
+      {
+        "to": "village_pasirian",
+        "weightKm": 7.8,
+        "roadName": "Jl. Nasional Pasirian - Tempeh",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "rendah"
+      },
+      {
+        "to": "asset_bridge_kaliasem_lumajang",
+        "weightKm": 3.1,
+        "roadName": "Jl. Nasional Tempeh - Jembatan Kali Asem",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "rendah",
+        "assetId": "bridge_kaliasem_lumajang"
+      }
+    ],
+    "jct_klakah": [
+      {
+        "to": "jct_lumajang_center",
+        "weightKm": 17.8,
+        "roadName": "Jl. Nasional Lumajang - Klakah",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      },
+      {
+        "to": "asset_stasiun_kai_klakah",
+        "weightKm": 0.4,
+        "roadName": "Akses Stasiun KAI Klakah",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      },
+      {
+        "to": "asset_gi_pln_klakah",
+        "weightKm": 0.5,
+        "roadName": "Akses Gardu Hubung PLN Klakah",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      },
+      {
+        "to": "asset_corridor_north_probolinggo",
+        "weightKm": 5.2,
+        "roadName": "Arteri Utara Klakah - Ranuyoso",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah",
+        "assetId": "corridor_north_probolinggo"
+      }
+    ],
+    "jct_probolinggo": [
+      {
+        "to": "asset_corridor_north_probolinggo",
+        "weightKm": 24.8,
+        "roadName": "Arteri Utara Ranuyoso - Leces - Probolinggo",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah",
+        "assetId": "corridor_north_probolinggo"
+      },
+      {
+        "to": "asset_stasiun_kai_probolinggo",
+        "weightKm": 1.3,
+        "roadName": "Jl. KH Mas Mansyur Probolinggo",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      },
+      {
+        "to": "asset_gi_pln_probolinggo",
+        "weightKm": 2.5,
+        "roadName": "Akses GI PLN Probolinggo",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      },
+      {
+        "to": "asset_corridor_north_pasuruan",
+        "weightKm": 52.4,
+        "roadName": "Jl. Pantura Probolinggo - Pasuruan",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah",
+        "assetId": "corridor_north_pasuruan"
+      }
+    ],
+    "jct_malang_east": [
+      {
+        "to": "asset_corridor_north_pasuruan",
+        "weightKm": 28.6,
+        "roadName": "Arteri Purwosari - Singosari - Malang Timur",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah",
+        "assetId": "corridor_north_pasuruan"
+      },
+      {
+        "to": "asset_bandara_abdulrachman_saleh",
+        "weightKm": 5.4,
+        "roadName": "Jl. Komodor Udara Abdulrachman Saleh",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "rendah"
+      },
+      {
+        "to": "asset_gi_pln_pakis_malang",
+        "weightKm": 2.1,
+        "roadName": "Akses GI PLN Pakis Malang",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      },
+      {
+        "to": "asset_stasiun_kai_malang",
+        "weightKm": 7.8,
+        "roadName": "Jl. Trunojoyo - Stasiun Malang Kotabaru",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      }
+    ],
+    "jct_turen": [
+      {
+        "to": "asset_gi_pln_gondanglegi",
+        "weightKm": 7.2,
+        "roadName": "Jl. Raya Gondanglegi - Turen",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      },
+      {
+        "to": "asset_rs_pindad_turen",
+        "weightKm": 0.6,
+        "roadName": "Jl. Semeru Turen",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      },
+      {
+        "to": "asset_gi_pln_turen",
+        "weightKm": 0.5,
+        "roadName": "Akses GI PLN Turen",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      },
+      {
+        "to": "asset_bridge_dampit",
+        "weightKm": 7.8,
+        "roadName": "Jl. Nasional Turen - Dampit",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "menengah",
+        "assetId": "bridge_dampit"
+      },
+      {
+        "to": "asset_stasiun_kai_malang_kotalama",
+        "weightKm": 22.8,
+        "roadName": "Jl. Nasional Malang - Bululawang - Turen",
+        "isLaharPath": false,
+        "indga": 0,
+        "landslideRisk": "rendah"
+      }
+    ],
+    "jct_ampelgading": [
+      {
+        "to": "asset_bridge_ampelgading",
+        "weightKm": 2.4,
+        "roadName": "Jl. Nasional Ampelgading",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "tinggi",
+        "assetId": "bridge_ampelgading"
+      },
+      {
+        "to": "asset_puskesmas_ampelgading",
+        "weightKm": 0.7,
+        "roadName": "Akses Puskesmas Ampelgading",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "menengah"
+      },
+      {
+        "to": "asset_gi_pln_ampelgading",
+        "weightKm": 1.1,
+        "roadName": "Akses Gardu Hubung PLN Ampelgading",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "tinggi"
+      },
+      {
+        "to": "asset_bridge_tempursari",
+        "weightKm": 7.1,
+        "roadName": "Jl. Nasional Ampelgading - Kali Glidik II",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "tinggi",
+        "assetId": "bridge_tempursari"
+      }
+    ],
+    "jct_kalibening_pronojiwo": [
+      {
+        "to": "asset_bridge_tempursari",
+        "weightKm": 6.2,
+        "roadName": "Jl. Nasional Kali Glidik II - Pronojiwo",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "tinggi",
+        "assetId": "bridge_tempursari"
+      },
+      {
+        "to": "village_pronojiwo",
+        "weightKm": 2.6,
+        "roadName": "Jl. Raya Pronojiwo",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "menengah"
+      },
+      {
+        "to": "village_tempursari",
+        "weightKm": 8.4,
+        "roadName": "Jl. Kalibening - Tempursari",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "menengah"
+      },
+      {
+        "to": "asset_road_piket_nol",
+        "weightKm": 3.9,
+        "roadName": "Ruas Nasional Piket Nol KM 57-59 Barat",
+        "isLaharPath": false,
+        "indga": 2,
+        "landslideRisk": "tinggi",
+        "assetId": "road_piket_nol"
+      }
+    ],
+    "jct_bago_pesisir": [
+      {
+        "to": "asset_bridge_gondoruso",
+        "weightKm": 3.4,
+        "roadName": "Jembatan Gondoruso - Pesisir Bago",
+        "isLaharPath": false,
+        "indga": 1,
+        "landslideRisk": "rendah",
+        "assetId": "bridge_gondoruso"
+      }
+    ]
+  },
+  "edges": [
+    {
+      "from": "asset_stasiun_kai_kepanjen",
+      "to": "asset_rsud_kanjuruhan_kepanjen",
+      "weightKm": 0.5,
+      "roadName": "Jl. Panji Kepanjen",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 0,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "asset_rsud_kanjuruhan_kepanjen",
+      "to": "asset_gi_pln_gondanglegi",
+      "weightKm": 8.8,
+      "roadName": "Jl. Raya Kepanjen - Gondanglegi",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 0,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "asset_gi_pln_gondanglegi",
+      "to": "jct_turen",
+      "weightKm": 7.2,
+      "roadName": "Jl. Raya Gondanglegi - Turen",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 0,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "jct_turen",
+      "to": "asset_rs_pindad_turen",
+      "weightKm": 0.6,
+      "roadName": "Jl. Semeru Turen",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 0,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "jct_turen",
+      "to": "asset_gi_pln_turen",
+      "weightKm": 0.5,
+      "roadName": "Akses GI PLN Turen",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 0,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "jct_turen",
+      "to": "asset_bridge_dampit",
+      "weightKm": 7.8,
+      "roadName": "Jl. Nasional Turen - Dampit",
+      "assetId": "bridge_dampit",
+      "isLaharPath": false,
+      "indga": 1,
+      "landslideRisk": "menengah"
+    },
+    {
+      "from": "asset_bridge_dampit",
+      "to": "asset_bridge_ampelgading",
+      "weightKm": 13.6,
+      "roadName": "Jl. Nasional Dampit - Tirtoyudo - Ampelgading",
+      "assetId": "bridge_ampelgading",
+      "isLaharPath": false,
+      "indga": 1,
+      "landslideRisk": "tinggi"
+    },
+    {
+      "from": "asset_bridge_ampelgading",
+      "to": "jct_ampelgading",
+      "weightKm": 2.4,
+      "roadName": "Jl. Nasional Ampelgading",
+      "assetId": "bridge_ampelgading",
+      "isLaharPath": false,
+      "indga": 1,
+      "landslideRisk": "tinggi"
+    },
+    {
+      "from": "jct_ampelgading",
+      "to": "asset_puskesmas_ampelgading",
+      "weightKm": 0.7,
+      "roadName": "Akses Puskesmas Ampelgading",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 1,
+      "landslideRisk": "menengah"
+    },
+    {
+      "from": "jct_ampelgading",
+      "to": "asset_gi_pln_ampelgading",
+      "weightKm": 1.1,
+      "roadName": "Akses Gardu Hubung PLN Ampelgading",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 2,
+      "landslideRisk": "tinggi"
+    },
+    {
+      "from": "jct_ampelgading",
+      "to": "asset_bridge_tempursari",
+      "weightKm": 7.1,
+      "roadName": "Jl. Nasional Ampelgading - Kali Glidik II",
+      "assetId": "bridge_tempursari",
+      "isLaharPath": false,
+      "indga": 2,
+      "landslideRisk": "tinggi"
+    },
+    {
+      "from": "asset_bridge_tempursari",
+      "to": "jct_kalibening_pronojiwo",
+      "weightKm": 6.2,
+      "roadName": "Jl. Nasional Kali Glidik II - Pronojiwo",
+      "assetId": "bridge_tempursari",
+      "isLaharPath": false,
+      "indga": 2,
+      "landslideRisk": "tinggi"
+    },
+    {
+      "from": "jct_kalibening_pronojiwo",
+      "to": "village_pronojiwo",
+      "weightKm": 2.6,
+      "roadName": "Jl. Raya Pronojiwo",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 2,
+      "landslideRisk": "menengah"
+    },
+    {
+      "from": "village_pronojiwo",
+      "to": "asset_puskesmas_pronojiwo",
+      "weightKm": 0.4,
+      "roadName": "Akses Puskesmas Pronojiwo",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 2,
+      "landslideRisk": "menengah"
+    },
+    {
+      "from": "village_pronojiwo",
+      "to": "village_oro_oro_ombo",
+      "weightKm": 2.1,
+      "roadName": "Jl. Pronojiwo - Oro-Oro Ombo",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 2,
+      "landslideRisk": "menengah"
+    },
+    {
+      "from": "village_pronojiwo",
+      "to": "village_supiturang",
+      "weightKm": 3.4,
+      "roadName": "Jl. Pronojiwo - Supiturang",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 2,
+      "landslideRisk": "menengah"
+    },
+    {
+      "from": "village_oro_oro_ombo",
+      "to": "village_supiturang",
+      "weightKm": 2.8,
+      "roadName": "Jl. Lereng Oro-Oro Ombo - Supiturang",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 2,
+      "landslideRisk": "menengah"
+    },
+    {
+      "from": "jct_kalibening_pronojiwo",
+      "to": "village_tempursari",
+      "weightKm": 8.4,
+      "roadName": "Jl. Kalibening - Tempursari",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 1,
+      "landslideRisk": "menengah"
+    },
+    {
+      "from": "village_tempursari",
+      "to": "asset_puskesmas_tempursari",
+      "weightKm": 0.4,
+      "roadName": "Akses Puskesmas Tempursari",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 1,
+      "landslideRisk": "menengah"
+    },
+    {
+      "from": "village_supiturang",
+      "to": "asset_bridge_besuk_kobokan",
+      "weightKm": 5.8,
+      "roadName": "Jalur Tambang / Lahar Curah Kobokan Barat",
+      "assetId": "bridge_besuk_kobokan",
+      "isLaharPath": true,
+      "indga": 3,
+      "landslideRisk": "tinggi"
+    },
+    {
+      "from": "asset_bridge_besuk_kobokan",
+      "to": "village_sumberwuluh",
+      "weightKm": 3.6,
+      "roadName": "Jalur Tambang / Lahar Curah Kobokan Timur",
+      "assetId": "bridge_besuk_kobokan",
+      "isLaharPath": true,
+      "indga": 3,
+      "landslideRisk": "tinggi"
+    },
+    {
+      "from": "jct_kalibening_pronojiwo",
+      "to": "asset_road_piket_nol",
+      "weightKm": 3.9,
+      "roadName": "Ruas Nasional Piket Nol KM 57-59 Barat",
+      "assetId": "road_piket_nol",
+      "isLaharPath": false,
+      "indga": 2,
+      "landslideRisk": "tinggi"
+    },
+    {
+      "from": "asset_road_piket_nol",
+      "to": "asset_bridge_gladak_perak",
+      "weightKm": 1.5,
+      "roadName": "Pendekat Barat Jembatan Gladak Perak",
+      "assetId": "bridge_gladak_perak",
+      "isLaharPath": false,
+      "indga": 2,
+      "landslideRisk": "tinggi"
+    },
+    {
+      "from": "asset_bridge_gladak_perak",
+      "to": "village_sumberwuluh",
+      "weightKm": 4.6,
+      "roadName": "Jembatan Gladak Perak - Sumberwuluh",
+      "assetId": "bridge_gladak_perak",
+      "isLaharPath": false,
+      "indga": 2,
+      "landslideRisk": "tinggi"
+    },
+    {
+      "from": "village_sumberwuluh",
+      "to": "asset_bridge_regoyo",
+      "weightKm": 2.3,
+      "roadName": "Jl. Sumberwuluh - Jembatan Kali Regoyo",
+      "assetId": "bridge_regoyo",
+      "isLaharPath": false,
+      "indga": 2,
+      "landslideRisk": "menengah"
+    },
+    {
+      "from": "asset_bridge_regoyo",
+      "to": "village_jugosari",
+      "weightKm": 1.8,
+      "roadName": "Jembatan Kali Regoyo - Desa Jugosari",
+      "assetId": "bridge_regoyo",
+      "isLaharPath": false,
+      "indga": 2,
+      "landslideRisk": "menengah"
+    },
+    {
+      "from": "village_sumberwuluh",
+      "to": "asset_bridge_besuk_lanang",
+      "weightKm": 2.5,
+      "roadName": "Jl. Nasional Sumberwuluh - Besuk Lanang",
+      "assetId": "bridge_besuk_lanang",
+      "isLaharPath": false,
+      "indga": 2,
+      "landslideRisk": "menengah"
+    },
+    {
+      "from": "asset_bridge_besuk_lanang",
+      "to": "village_candipuro",
+      "weightKm": 4.4,
+      "roadName": "Jl. Nasional Besuk Lanang - Candipuro",
+      "assetId": "bridge_besuk_lanang",
+      "isLaharPath": false,
+      "indga": 2,
+      "landslideRisk": "menengah"
+    },
+    {
+      "from": "village_candipuro",
+      "to": "asset_puskesmas_candipuro",
+      "weightKm": 0.5,
+      "roadName": "Akses Puskesmas Candipuro",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 2,
+      "landslideRisk": "menengah"
+    },
+    {
+      "from": "village_candipuro",
+      "to": "village_penanggal",
+      "weightKm": 3.8,
+      "roadName": "Jl. Candipuro - Penanggal",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 2,
+      "landslideRisk": "menengah"
+    },
+    {
+      "from": "village_penanggal",
+      "to": "asset_puskesmas_penanggal",
+      "weightKm": 0.4,
+      "roadName": "Akses Puskesmas Penanggal",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 2,
+      "landslideRisk": "menengah"
+    },
+    {
+      "from": "village_penanggal",
+      "to": "asset_bridge_besuk_sat",
+      "weightKm": 4.7,
+      "roadName": "Jl. Penanggal - Jembatan Besuk Sat",
+      "assetId": "bridge_besuk_sat",
+      "isLaharPath": false,
+      "indga": 2,
+      "landslideRisk": "menengah"
+    },
+    {
+      "from": "asset_bridge_besuk_sat",
+      "to": "village_pasrujambe",
+      "weightKm": 2.9,
+      "roadName": "Jembatan Besuk Sat - Pasrujambe",
+      "assetId": "bridge_besuk_sat",
+      "isLaharPath": false,
+      "indga": 2,
+      "landslideRisk": "menengah"
+    },
+    {
+      "from": "village_pasrujambe",
+      "to": "jct_lumajang_center",
+      "weightKm": 21.5,
+      "roadName": "Jl. Pasrujambe - Senduro - Lumajang",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 1,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "village_candipuro",
+      "to": "asset_bridge_mujur",
+      "weightKm": 2.8,
+      "roadName": "Jl. Nasional Candipuro - Jembatan Mujur",
+      "assetId": "bridge_mujur",
+      "isLaharPath": false,
+      "indga": 2,
+      "landslideRisk": "menengah"
+    },
+    {
+      "from": "asset_bridge_mujur",
+      "to": "village_pasirian",
+      "weightKm": 4.1,
+      "roadName": "Jembatan Mujur - Pasirian",
+      "assetId": "bridge_mujur",
+      "isLaharPath": false,
+      "indga": 2,
+      "landslideRisk": "menengah"
+    },
+    {
+      "from": "village_pasirian",
+      "to": "asset_puskesmas_pasirian",
+      "weightKm": 0.5,
+      "roadName": "Akses Puskesmas Pasirian",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 1,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "village_pasirian",
+      "to": "asset_rsud_pasirian",
+      "weightKm": 0.9,
+      "roadName": "Jl. Raya Pasirian - RSUD Pasirian",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 1,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "village_pasirian",
+      "to": "asset_gi_pln_pasirian",
+      "weightKm": 1.2,
+      "roadName": "Akses Gardu Hubung PLN Pasirian",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 1,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "village_pasirian",
+      "to": "asset_bridge_gondoruso",
+      "weightKm": 8.9,
+      "roadName": "Jl. Pasirian - Jembatan Gondoruso",
+      "assetId": "bridge_gondoruso",
+      "isLaharPath": false,
+      "indga": 1,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "asset_bridge_gondoruso",
+      "to": "jct_bago_pesisir",
+      "weightKm": 3.4,
+      "roadName": "Jembatan Gondoruso - Pesisir Bago",
+      "assetId": "bridge_gondoruso",
+      "isLaharPath": false,
+      "indga": 1,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "village_pasirian",
+      "to": "jct_tempeh",
+      "weightKm": 7.8,
+      "roadName": "Jl. Nasional Pasirian - Tempeh",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 1,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "jct_tempeh",
+      "to": "asset_bridge_kaliasem_lumajang",
+      "weightKm": 3.1,
+      "roadName": "Jl. Nasional Tempeh - Jembatan Kali Asem",
+      "assetId": "bridge_kaliasem_lumajang",
+      "isLaharPath": false,
+      "indga": 1,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "asset_bridge_kaliasem_lumajang",
+      "to": "jct_lumajang_center",
+      "weightKm": 6.5,
+      "roadName": "Jembatan Kali Asem - Kota Lumajang",
+      "assetId": "bridge_kaliasem_lumajang",
+      "isLaharPath": false,
+      "indga": 1,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "jct_lumajang_center",
+      "to": "asset_rsud_haryoto_lumajang",
+      "weightKm": 0.9,
+      "roadName": "Jl. Basuki Rahmat (RSUD dr. Haryoto)",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 0,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "jct_lumajang_center",
+      "to": "asset_rs_bhayangkara_lumajang",
+      "weightKm": 0.4,
+      "roadName": "Jl. Kyai Ilyas (RS Bhayangkara)",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 0,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "jct_lumajang_center",
+      "to": "asset_gi_pln_lumajang",
+      "weightKm": 2.4,
+      "roadName": "Jl. Raya Sukodono (GI PLN Lumajang)",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 0,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "jct_lumajang_center",
+      "to": "asset_stasiun_kai_jatiroto",
+      "weightKm": 16.2,
+      "roadName": "Jl. Nasional Lumajang - Jatiroto",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 0,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "jct_lumajang_center",
+      "to": "jct_klakah",
+      "weightKm": 17.8,
+      "roadName": "Jl. Nasional Lumajang - Klakah",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 0,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "jct_klakah",
+      "to": "asset_stasiun_kai_klakah",
+      "weightKm": 0.4,
+      "roadName": "Akses Stasiun KAI Klakah",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 0,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "jct_klakah",
+      "to": "asset_gi_pln_klakah",
+      "weightKm": 0.5,
+      "roadName": "Akses Gardu Hubung PLN Klakah",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 0,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "jct_klakah",
+      "to": "asset_corridor_north_probolinggo",
+      "weightKm": 5.2,
+      "roadName": "Arteri Utara Klakah - Ranuyoso",
+      "assetId": "corridor_north_probolinggo",
+      "isLaharPath": false,
+      "indga": 0,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "asset_corridor_north_probolinggo",
+      "to": "jct_probolinggo",
+      "weightKm": 24.8,
+      "roadName": "Arteri Utara Ranuyoso - Leces - Probolinggo",
+      "assetId": "corridor_north_probolinggo",
+      "isLaharPath": false,
+      "indga": 0,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "jct_probolinggo",
+      "to": "asset_stasiun_kai_probolinggo",
+      "weightKm": 1.3,
+      "roadName": "Jl. KH Mas Mansyur Probolinggo",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 0,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "jct_probolinggo",
+      "to": "asset_gi_pln_probolinggo",
+      "weightKm": 2.5,
+      "roadName": "Akses GI PLN Probolinggo",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 0,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "jct_probolinggo",
+      "to": "asset_corridor_north_pasuruan",
+      "weightKm": 52.4,
+      "roadName": "Jl. Pantura Probolinggo - Pasuruan",
+      "assetId": "corridor_north_pasuruan",
+      "isLaharPath": false,
+      "indga": 0,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "asset_corridor_north_pasuruan",
+      "to": "jct_malang_east",
+      "weightKm": 28.6,
+      "roadName": "Arteri Purwosari - Singosari - Malang Timur",
+      "assetId": "corridor_north_pasuruan",
+      "isLaharPath": false,
+      "indga": 0,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "jct_malang_east",
+      "to": "asset_bandara_abdulrachman_saleh",
+      "weightKm": 5.4,
+      "roadName": "Jl. Komodor Udara Abdulrachman Saleh",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 1,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "jct_malang_east",
+      "to": "asset_gi_pln_pakis_malang",
+      "weightKm": 2.1,
+      "roadName": "Akses GI PLN Pakis Malang",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 0,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "jct_malang_east",
+      "to": "asset_stasiun_kai_malang",
+      "weightKm": 7.8,
+      "roadName": "Jl. Trunojoyo - Stasiun Malang Kotabaru",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 0,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "asset_stasiun_kai_malang",
+      "to": "asset_stasiun_kai_malang_kotalama",
+      "weightKm": 2.3,
+      "roadName": "Jl. Kolonel Sugiono - Stasiun Kotalama",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 0,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "asset_stasiun_kai_malang_kotalama",
+      "to": "jct_turen",
+      "weightKm": 22.8,
+      "roadName": "Jl. Nasional Malang - Bululawang - Turen",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 0,
+      "landslideRisk": "rendah"
+    },
+    {
+      "from": "asset_stasiun_kai_malang_kotalama",
+      "to": "asset_rsud_kanjuruhan_kepanjen",
+      "weightKm": 18.4,
+      "roadName": "Jl. Nasional Malang - Pakisaji - Kepanjen",
+      "assetId": null,
+      "isLaharPath": false,
+      "indga": 0,
+      "landslideRisk": "rendah"
+    }
+  ],
+  "villages": [
+    {
+      "id": "village_pronojiwo",
+      "nodeId": "village_pronojiwo",
+      "name": "Pronojiwo",
+      "district": "Kec. Pronojiwo, Kab. Lumajang",
+      "lat": -8.215,
+      "lng": 112.938,
+      "population": 9450,
+      "populationSource": "BPS Kab. Lumajang & WorldPop 2020-2025",
+      "primaryCorridorAssetId": "bridge_gladak_perak",
+      "baselineLumajangKm": 44.7,
+      "baselineNearestHealthKm": 0.4,
+      "nearestHealthNodeId": "asset_puskesmas_pronojiwo"
+    },
+    {
+      "id": "village_supiturang",
+      "nodeId": "village_supiturang",
+      "name": "Supiturang",
+      "district": "Kec. Pronojiwo, Kab. Lumajang",
+      "lat": -8.1965,
+      "lng": 112.952,
+      "population": 6820,
+      "populationSource": "BPS Kab. Lumajang & WorldPop 2020-2025",
+      "primaryCorridorAssetId": "bridge_gladak_perak",
+      "baselineLumajangKm": 48.1,
+      "baselineNearestHealthKm": 3.8,
+      "nearestHealthNodeId": "asset_puskesmas_pronojiwo"
+    },
+    {
+      "id": "village_oro_oro_ombo",
+      "nodeId": "village_oro_oro_ombo",
+      "name": "Oro-Oro Ombo",
+      "district": "Kec. Pronojiwo, Kab. Lumajang",
+      "lat": -8.2035,
+      "lng": 112.9315,
+      "population": 5680,
+      "populationSource": "BPS Kab. Lumajang & WorldPop 2020-2025",
+      "primaryCorridorAssetId": "bridge_gladak_perak",
+      "baselineLumajangKm": 46.8,
+      "baselineNearestHealthKm": 2.5,
+      "nearestHealthNodeId": "asset_puskesmas_pronojiwo"
+    },
+    {
+      "id": "village_tempursari",
+      "nodeId": "village_tempursari",
+      "name": "Tempursari",
+      "district": "Kec. Tempursari, Kab. Lumajang",
+      "lat": -8.288,
+      "lng": 112.976,
+      "population": 6340,
+      "populationSource": "BPS Kab. Lumajang & WorldPop 2020-2025",
+      "primaryCorridorAssetId": "bridge_gladak_perak",
+      "baselineLumajangKm": 50.5,
+      "baselineNearestHealthKm": 0.4,
+      "nearestHealthNodeId": "asset_puskesmas_tempursari"
+    },
+    {
+      "id": "village_sumberwuluh",
+      "nodeId": "village_sumberwuluh",
+      "name": "Sumberwuluh",
+      "district": "Kec. Candipuro, Kab. Lumajang",
+      "lat": -8.2345,
+      "lng": 113.0055,
+      "population": 8950,
+      "populationSource": "BPS Kab. Lumajang & WorldPop 2020-2025",
+      "primaryCorridorAssetId": "bridge_besuk_lanang",
+      "baselineLumajangKm": 32.1,
+      "baselineNearestHealthKm": 7.4,
+      "nearestHealthNodeId": "asset_puskesmas_candipuro"
+    },
+    {
+      "id": "village_jugosari",
+      "nodeId": "village_jugosari",
+      "name": "Jugosari",
+      "district": "Kec. Candipuro, Kab. Lumajang",
+      "lat": -8.248,
+      "lng": 113.021,
+      "population": 4910,
+      "populationSource": "BPS Kab. Lumajang & WorldPop 2020-2025",
+      "primaryCorridorAssetId": "bridge_regoyo",
+      "baselineLumajangKm": 36.2,
+      "baselineNearestHealthKm": 11.5,
+      "nearestHealthNodeId": "asset_puskesmas_candipuro"
+    },
+    {
+      "id": "village_penanggal",
+      "nodeId": "village_penanggal",
+      "name": "Penanggal",
+      "district": "Kec. Candipuro, Kab. Lumajang",
+      "lat": -8.198,
+      "lng": 113.0365,
+      "population": 7420,
+      "populationSource": "BPS Kab. Lumajang & WorldPop 2020-2025",
+      "primaryCorridorAssetId": "bridge_mujur",
+      "baselineLumajangKm": 29.0,
+      "baselineNearestHealthKm": 0.4,
+      "nearestHealthNodeId": "asset_puskesmas_penanggal"
+    },
+    {
+      "id": "village_candipuro",
+      "nodeId": "village_candipuro",
+      "name": "Candipuro",
+      "district": "Kec. Candipuro, Kab. Lumajang",
+      "lat": -8.214,
+      "lng": 113.06,
+      "population": 10180,
+      "populationSource": "BPS Kab. Lumajang & WorldPop 2020-2025",
+      "primaryCorridorAssetId": "bridge_mujur",
+      "baselineLumajangKm": 25.2,
+      "baselineNearestHealthKm": 0.5,
+      "nearestHealthNodeId": "asset_puskesmas_candipuro"
+    },
+    {
+      "id": "village_pasirian",
+      "nodeId": "village_pasirian",
+      "name": "Pasirian",
+      "district": "Kec. Pasirian, Kab. Lumajang",
+      "lat": -8.211,
+      "lng": 113.114,
+      "population": 14650,
+      "populationSource": "BPS Kab. Lumajang & WorldPop 2020-2025",
+      "primaryCorridorAssetId": "bridge_kaliasem_lumajang",
+      "baselineLumajangKm": 18.3,
+      "baselineNearestHealthKm": 0.5,
+      "nearestHealthNodeId": "asset_puskesmas_pasirian"
+    },
+    {
+      "id": "village_pasrujambe",
+      "nodeId": "village_pasrujambe",
+      "name": "Pasrujambe",
+      "district": "Kec. Pasrujambe, Kab. Lumajang",
+      "lat": -8.152,
+      "lng": 113.048,
+      "population": 7850,
+      "populationSource": "BPS Kab. Lumajang & WorldPop 2020-2025",
+      "primaryCorridorAssetId": "bridge_besuk_sat",
+      "baselineLumajangKm": 22.4,
+      "baselineNearestHealthKm": 8.0,
+      "nearestHealthNodeId": "asset_puskesmas_penanggal"
+    }
+  ]
+}

@@ -1,0 +1,1443 @@
+{
+  "generated_at": "2026-12-11T15:33:03.463017+00:00",
+  "corridor": "Gunung Semeru - Lumajang - Malang (Jawa Timur)",
+  "source_my_location": "https://vsi.esdm.go.id/data/api/public/geohazard/my-location",
+  "request_interval_seconds": 3.2,
+  "asset_count": 40,
+  "live_my_location_hits": 40,
+  "fallback_my_location_hits": 0,
+  "assets": [
+    {
+      "asset_id": "bridge_gladak_perak",
+      "name": "Jembatan Gladak Perak (Besuk Kobokan / Piket Nol)",
+      "sector": "pu_bridge",
+      "district": "Candipuro - Pronojiwo, Lumajang",
+      "lat": -8.2573,
+      "lng": 112.9779,
+      "graph_node_id": "asset_bridge_gladak_perak",
+      "osm_node_id": "osm_249180412",
+      "betweenness_score": 0.8708,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pronojiwo",
+        "Supiturang",
+        "Oro-Oro Ombo",
+        "Tempursari"
+      ],
+      "dependent_pop": 28290,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "menengah",
+        "earthquake_risk": "tinggi",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "LUMAJANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Menengah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Tinggi"
+        }
+      }
+    },
+    {
+      "asset_id": "bridge_besuk_kobokan",
+      "name": "Perlintasan & Jembatan Curah Kobokan (Jalur Lahar)",
+      "sector": "pu_bridge",
+      "district": "Supiturang - Sumberwuluh, Lumajang",
+      "lat": -8.1872,
+      "lng": 112.9778,
+      "graph_node_id": "asset_bridge_besuk_kobokan",
+      "osm_node_id": "osm_249180455",
+      "betweenness_score": 0.0188,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pronojiwo",
+        "Supiturang",
+        "Oro-Oro Ombo",
+        "Sumberwuluh",
+        "Jugosari"
+      ],
+      "dependent_pop": 35810,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "menengah",
+        "earthquake_risk": "tinggi",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "LUMAJANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Menengah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Tinggi"
+        }
+      }
+    },
+    {
+      "asset_id": "road_piket_nol",
+      "name": "Ruas Jalan Nasional Piket Nol KM 57-59",
+      "sector": "pu_bridge",
+      "district": "Sumberwuluh - Pronojiwo, Lumajang",
+      "lat": -8.2485,
+      "lng": 112.9742,
+      "graph_node_id": "asset_road_piket_nol",
+      "osm_node_id": "osm_249180401",
+      "betweenness_score": 0.8632,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pronojiwo",
+        "Supiturang",
+        "Oro-Oro Ombo",
+        "Tempursari"
+      ],
+      "dependent_pop": 28290,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "menengah",
+        "earthquake_risk": "tinggi",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "LUMAJANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Menengah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Tinggi"
+        }
+      }
+    },
+    {
+      "asset_id": "bridge_besuk_lanang",
+      "name": "Jembatan Besuk Lanang (Sumberwuluh - Candipuro)",
+      "sector": "pu_bridge",
+      "district": "Candipuro, Lumajang",
+      "lat": -8.2298,
+      "lng": 113.0255,
+      "graph_node_id": "asset_bridge_besuk_lanang",
+      "osm_node_id": "osm_249180488",
+      "betweenness_score": 0.9022,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pronojiwo",
+        "Supiturang",
+        "Oro-Oro Ombo",
+        "Tempursari",
+        "Sumberwuluh",
+        "Jugosari"
+      ],
+      "dependent_pop": 42150,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "menengah",
+        "earthquake_risk": "tinggi",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "LUMAJANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Menengah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Tinggi"
+        }
+      }
+    },
+    {
+      "asset_id": "bridge_mujur",
+      "name": "Jembatan Mujur (Kali Mujur, Kloposawit - Pasirian)",
+      "sector": "pu_bridge",
+      "district": "Candipuro - Pasirian, Lumajang",
+      "lat": -8.221,
+      "lng": 113.0815,
+      "graph_node_id": "asset_bridge_mujur",
+      "osm_node_id": "osm_249180512",
+      "betweenness_score": 0.7864,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pronojiwo",
+        "Supiturang",
+        "Oro-Oro Ombo",
+        "Tempursari",
+        "Sumberwuluh",
+        "Jugosari",
+        "Candipuro"
+      ],
+      "dependent_pop": 52330,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "sangat_rendah",
+        "earthquake_risk": "tinggi",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "LUMAJANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Sangat Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Tinggi"
+        }
+      }
+    },
+    {
+      "asset_id": "bridge_regoyo",
+      "name": "Jembatan Kali Regoyo (Sumberwuluh - Jugosari)",
+      "sector": "pu_bridge",
+      "district": "Candipuro, Lumajang",
+      "lat": -8.2512,
+      "lng": 113.0128,
+      "graph_node_id": "asset_bridge_regoyo",
+      "osm_node_id": "osm_249180539",
+      "betweenness_score": 0.068,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Jugosari"
+      ],
+      "dependent_pop": 4910,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "menengah",
+        "earthquake_risk": "tinggi",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "LUMAJANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Menengah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Tinggi"
+        }
+      }
+    },
+    {
+      "asset_id": "bridge_besuk_sat",
+      "name": "Jembatan Besuk Sat (Pasrujambe - Penanggal)",
+      "sector": "pu_bridge",
+      "district": "Pasrujambe, Lumajang",
+      "lat": -8.165,
+      "lng": 113.058,
+      "graph_node_id": "asset_bridge_besuk_sat",
+      "osm_node_id": "osm_249180571",
+      "betweenness_score": 0.0512,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Sumberwuluh",
+        "Jugosari",
+        "Penanggal",
+        "Candipuro",
+        "Pasirian",
+        "Pasrujambe"
+      ],
+      "dependent_pop": 53960,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 1,
+        "has_lahar_advisory": 1,
+        "ground_movement_risk": "rendah",
+        "earthquake_risk": "tinggi",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "LUMAJANG",
+          "volcano_name": "SEMERU",
+          "ground_movement_unsur": "Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Tinggi"
+        }
+      }
+    },
+    {
+      "asset_id": "bridge_tempursari",
+      "name": "Jembatan Kali Glidik II (Perbatasan Lumajang - Malang)",
+      "sector": "pu_bridge",
+      "district": "Pronojiwo - Ampelgading",
+      "lat": -8.2768,
+      "lng": 112.9182,
+      "graph_node_id": "asset_bridge_tempursari",
+      "osm_node_id": "osm_249180604",
+      "betweenness_score": 0.742,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pronojiwo",
+        "Supiturang",
+        "Oro-Oro Ombo",
+        "Tempursari",
+        "Sumberwuluh",
+        "Jugosari",
+        "Candipuro"
+      ],
+      "dependent_pop": 52330,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "menengah",
+        "earthquake_risk": "tinggi",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "LUMAJANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Menengah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Tinggi"
+        }
+      }
+    },
+    {
+      "asset_id": "bridge_ampelgading",
+      "name": "Jembatan Ampelgading (Ruas Nasional Malang Selatan)",
+      "sector": "pu_bridge",
+      "district": "Ampelgading, Malang",
+      "lat": -8.2435,
+      "lng": 112.866,
+      "graph_node_id": "asset_bridge_ampelgading",
+      "osm_node_id": "osm_249180628",
+      "betweenness_score": 0.6102,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pronojiwo",
+        "Supiturang",
+        "Oro-Oro Ombo"
+      ],
+      "dependent_pop": 21950,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "rendah",
+        "earthquake_risk": "tinggi",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "MALANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Tinggi"
+        }
+      }
+    },
+    {
+      "asset_id": "bridge_dampit",
+      "name": "Jembatan Pamotan / Ruas Nasional Dampit - Turen",
+      "sector": "pu_bridge",
+      "district": "Dampit, Malang",
+      "lat": -8.2125,
+      "lng": 112.752,
+      "graph_node_id": "asset_bridge_dampit",
+      "osm_node_id": "osm_249180661",
+      "betweenness_score": 0.571,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pronojiwo",
+        "Oro-Oro Ombo"
+      ],
+      "dependent_pop": 15130,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "rendah",
+        "earthquake_risk": "tinggi",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "MALANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Tinggi"
+        }
+      }
+    },
+    {
+      "asset_id": "corridor_north_probolinggo",
+      "name": "Ruas Arteri Utara Ranuyoso - Leces (Probolinggo)",
+      "sector": "pu_bridge",
+      "district": "Ranuyoso - Leces, Probolinggo",
+      "lat": -7.959,
+      "lng": 113.237,
+      "graph_node_id": "asset_corridor_north_probolinggo",
+      "osm_node_id": "osm_249180702",
+      "betweenness_score": 0.1884,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pasirian",
+        "Pasrujambe"
+      ],
+      "dependent_pop": 22500,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "sangat_rendah",
+        "earthquake_risk": "menengah",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "LUMAJANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Sangat Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Menengah"
+        }
+      }
+    },
+    {
+      "asset_id": "corridor_north_pasuruan",
+      "name": "Simpul Arteri Utara Pasuruan - Purwosari (Bypass Malang)",
+      "sector": "pu_bridge",
+      "district": "Pasuruan - Purwosari",
+      "lat": -7.752,
+      "lng": 112.758,
+      "graph_node_id": "asset_corridor_north_pasuruan",
+      "osm_node_id": "osm_249180745",
+      "betweenness_score": 0.0604,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pronojiwo",
+        "Oro-Oro Ombo"
+      ],
+      "dependent_pop": 15130,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "rendah",
+        "earthquake_risk": "menengah",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "PASURUAN",
+          "volcano_name": null,
+          "ground_movement_unsur": "Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Menengah"
+        }
+      }
+    },
+    {
+      "asset_id": "bridge_kaliasem_lumajang",
+      "name": "Jembatan Kali Asem (Arteri Tempeh - Kota Lumajang)",
+      "sector": "pu_bridge",
+      "district": "Tempeh - Lumajang",
+      "lat": -8.1745,
+      "lng": 113.192,
+      "graph_node_id": "asset_bridge_kaliasem_lumajang",
+      "osm_node_id": "osm_249180788",
+      "betweenness_score": 0.5614,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pronojiwo",
+        "Supiturang",
+        "Oro-Oro Ombo",
+        "Tempursari",
+        "Sumberwuluh",
+        "Jugosari",
+        "Candipuro",
+        "Pasirian"
+      ],
+      "dependent_pop": 66980,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "sangat_rendah",
+        "earthquake_risk": "menengah",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "LUMAJANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Sangat Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Menengah"
+        }
+      }
+    },
+    {
+      "asset_id": "bridge_gondoruso",
+      "name": "Jembatan Gondoruso (Akses Pesisir Pasirian - Bago)",
+      "sector": "pu_bridge",
+      "district": "Pasirian, Lumajang",
+      "lat": -8.2735,
+      "lng": 113.063,
+      "graph_node_id": "asset_bridge_gondoruso",
+      "osm_node_id": "osm_249180819",
+      "betweenness_score": 0.068,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Sumberwuluh",
+        "Penanggal",
+        "Candipuro",
+        "Pasirian"
+      ],
+      "dependent_pop": 41200,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "rendah",
+        "earthquake_risk": "tinggi",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "LUMAJANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Tinggi"
+        }
+      }
+    },
+    {
+      "asset_id": "rsud_haryoto_lumajang",
+      "name": "RSUD dr. Haryoto Lumajang",
+      "sector": "health_facility",
+      "district": "Kota Lumajang",
+      "lat": -8.1268,
+      "lng": 113.2255,
+      "graph_node_id": "asset_rsud_haryoto_lumajang",
+      "osm_node_id": "osm_310440101",
+      "betweenness_score": 0.0,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pronojiwo",
+        "Supiturang",
+        "Oro-Oro Ombo",
+        "Tempursari",
+        "Sumberwuluh",
+        "Jugosari",
+        "Penanggal",
+        "Candipuro",
+        "Pasirian",
+        "Pasrujambe"
+      ],
+      "dependent_pop": 82250,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "sangat_rendah",
+        "earthquake_risk": "menengah",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "LUMAJANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Sangat Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Menengah"
+        }
+      }
+    },
+    {
+      "asset_id": "rs_bhayangkara_lumajang",
+      "name": "RS Bhayangkara Lumajang",
+      "sector": "health_facility",
+      "district": "Kota Lumajang",
+      "lat": -8.1332,
+      "lng": 113.2228,
+      "graph_node_id": "asset_rs_bhayangkara_lumajang",
+      "osm_node_id": "osm_310440108",
+      "betweenness_score": 0.0,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pronojiwo",
+        "Supiturang",
+        "Oro-Oro Ombo",
+        "Tempursari",
+        "Sumberwuluh",
+        "Jugosari",
+        "Penanggal",
+        "Candipuro",
+        "Pasirian",
+        "Pasrujambe"
+      ],
+      "dependent_pop": 82250,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "sangat_rendah",
+        "earthquake_risk": "menengah",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "LUMAJANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Sangat Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Menengah"
+        }
+      }
+    },
+    {
+      "asset_id": "rsud_pasirian",
+      "name": "RSUD Pasirian Lumajang",
+      "sector": "health_facility",
+      "district": "Pasirian, Lumajang",
+      "lat": -8.2134,
+      "lng": 113.118,
+      "graph_node_id": "asset_rsud_pasirian",
+      "osm_node_id": "osm_310440122",
+      "betweenness_score": 0.0,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pasirian"
+      ],
+      "dependent_pop": 14650,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "sangat_rendah",
+        "earthquake_risk": "tinggi",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "LUMAJANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Sangat Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Tinggi"
+        }
+      }
+    },
+    {
+      "asset_id": "puskesmas_pronojiwo",
+      "name": "Puskesmas Pronojiwo",
+      "sector": "health_facility",
+      "district": "Pronojiwo, Lumajang",
+      "lat": -8.2165,
+      "lng": 112.9395,
+      "graph_node_id": "asset_puskesmas_pronojiwo",
+      "osm_node_id": "osm_310440139",
+      "betweenness_score": 0.0,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pronojiwo",
+        "Supiturang",
+        "Oro-Oro Ombo",
+        "Tempursari"
+      ],
+      "dependent_pop": 28290,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "rendah",
+        "earthquake_risk": "tinggi",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "LUMAJANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Tinggi"
+        }
+      }
+    },
+    {
+      "asset_id": "puskesmas_candipuro",
+      "name": "Puskesmas Candipuro",
+      "sector": "health_facility",
+      "district": "Candipuro, Lumajang",
+      "lat": -8.213,
+      "lng": 113.0585,
+      "graph_node_id": "asset_puskesmas_candipuro",
+      "osm_node_id": "osm_310440154",
+      "betweenness_score": 0.0,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Sumberwuluh",
+        "Jugosari",
+        "Penanggal",
+        "Candipuro",
+        "Pasrujambe"
+      ],
+      "dependent_pop": 39310,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 1,
+        "has_lahar_advisory": 1,
+        "ground_movement_risk": "rendah",
+        "earthquake_risk": "tinggi",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "LUMAJANG",
+          "volcano_name": "SEMERU",
+          "ground_movement_unsur": "Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Tinggi"
+        }
+      }
+    },
+    {
+      "asset_id": "puskesmas_pasirian",
+      "name": "Puskesmas Pasirian",
+      "sector": "health_facility",
+      "district": "Pasirian, Lumajang",
+      "lat": -8.2102,
+      "lng": 113.1125,
+      "graph_node_id": "asset_puskesmas_pasirian",
+      "osm_node_id": "osm_310440168",
+      "betweenness_score": 0.0,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pasirian"
+      ],
+      "dependent_pop": 14650,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "sangat_rendah",
+        "earthquake_risk": "tinggi",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "LUMAJANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Sangat Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Tinggi"
+        }
+      }
+    },
+    {
+      "asset_id": "puskesmas_penanggal",
+      "name": "Puskesmas Penanggal (Candipuro Utara)",
+      "sector": "health_facility",
+      "district": "Candipuro, Lumajang",
+      "lat": -8.1985,
+      "lng": 113.0355,
+      "graph_node_id": "asset_puskesmas_penanggal",
+      "osm_node_id": "osm_310440182",
+      "betweenness_score": 0.0,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Sumberwuluh",
+        "Jugosari",
+        "Penanggal",
+        "Candipuro",
+        "Pasrujambe"
+      ],
+      "dependent_pop": 39310,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 2,
+        "has_lahar_advisory": 1,
+        "ground_movement_risk": "sangat_rendah",
+        "earthquake_risk": "tinggi",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "LUMAJANG",
+          "volcano_name": "SEMERU",
+          "ground_movement_unsur": "Sangat Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Tinggi"
+        }
+      }
+    },
+    {
+      "asset_id": "puskesmas_tempursari",
+      "name": "Puskesmas Tempursari",
+      "sector": "health_facility",
+      "district": "Tempursari, Lumajang",
+      "lat": -8.2885,
+      "lng": 112.9765,
+      "graph_node_id": "asset_puskesmas_tempursari",
+      "osm_node_id": "osm_310440196",
+      "betweenness_score": 0.0,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pronojiwo",
+        "Supiturang",
+        "Oro-Oro Ombo",
+        "Tempursari"
+      ],
+      "dependent_pop": 28290,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "sangat_rendah",
+        "earthquake_risk": "tinggi",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "LUMAJANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Sangat Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Tinggi"
+        }
+      }
+    },
+    {
+      "asset_id": "puskesmas_ampelgading",
+      "name": "Puskesmas Ampelgading (Malang)",
+      "sector": "health_facility",
+      "district": "Ampelgading, Malang",
+      "lat": -8.2288,
+      "lng": 112.8745,
+      "graph_node_id": "asset_puskesmas_ampelgading",
+      "osm_node_id": "osm_310440214",
+      "betweenness_score": 0.0,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pronojiwo",
+        "Oro-Oro Ombo"
+      ],
+      "dependent_pop": 15130,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "rendah",
+        "earthquake_risk": "tinggi",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "MALANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Tinggi"
+        }
+      }
+    },
+    {
+      "asset_id": "rs_pindad_turen",
+      "name": "RSU Pindad Turen (Malang)",
+      "sector": "health_facility",
+      "district": "Turen, Malang",
+      "lat": -8.1705,
+      "lng": 112.6955,
+      "graph_node_id": "asset_rs_pindad_turen",
+      "osm_node_id": "osm_310440233",
+      "betweenness_score": 0.0,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pronojiwo",
+        "Oro-Oro Ombo"
+      ],
+      "dependent_pop": 15130,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "rendah",
+        "earthquake_risk": "tinggi",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "MALANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Tinggi"
+        }
+      }
+    },
+    {
+      "asset_id": "rsud_kanjuruhan_kepanjen",
+      "name": "RSUD Kanjuruhan Kepanjen (Malang)",
+      "sector": "health_facility",
+      "district": "Kepanjen, Malang",
+      "lat": -8.1286,
+      "lng": 112.5736,
+      "graph_node_id": "asset_rsud_kanjuruhan_kepanjen",
+      "osm_node_id": "osm_310440255",
+      "betweenness_score": 0.079,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pronojiwo",
+        "Oro-Oro Ombo"
+      ],
+      "dependent_pop": 15130,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "rendah",
+        "earthquake_risk": "menengah",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "MALANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Menengah"
+        }
+      }
+    },
+    {
+      "asset_id": "gi_pln_lumajang",
+      "name": "Gardu Induk PLN 150 kV Lumajang",
+      "sector": "pln_substation",
+      "district": "Kota Lumajang",
+      "lat": -8.117,
+      "lng": 113.214,
+      "graph_node_id": "asset_gi_pln_lumajang",
+      "osm_node_id": "osm_410820101",
+      "betweenness_score": 0.0,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pasirian",
+        "Pasrujambe"
+      ],
+      "dependent_pop": 22500,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "sangat_rendah",
+        "earthquake_risk": "menengah",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "LUMAJANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Sangat Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Menengah"
+        }
+      }
+    },
+    {
+      "asset_id": "gi_pln_turen",
+      "name": "Gardu Induk PLN 150 kV Turen (Malang)",
+      "sector": "pln_substation",
+      "district": "Turen, Malang",
+      "lat": -8.1655,
+      "lng": 112.691,
+      "graph_node_id": "asset_gi_pln_turen",
+      "osm_node_id": "osm_410820118",
+      "betweenness_score": 0.0,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pronojiwo",
+        "Oro-Oro Ombo"
+      ],
+      "dependent_pop": 15130,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "rendah",
+        "earthquake_risk": "tinggi",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "MALANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Tinggi"
+        }
+      }
+    },
+    {
+      "asset_id": "gi_pln_probolinggo",
+      "name": "Gardu Induk PLN 150 kV Probolinggo",
+      "sector": "pln_substation",
+      "district": "Probolinggo",
+      "lat": -7.7755,
+      "lng": 113.216,
+      "graph_node_id": "asset_gi_pln_probolinggo",
+      "osm_node_id": "osm_410820135",
+      "betweenness_score": 0.0,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pasirian",
+        "Pasrujambe"
+      ],
+      "dependent_pop": 22500,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "sangat_rendah",
+        "earthquake_risk": "menengah",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "SAMPANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Sangat Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Menengah"
+        }
+      }
+    },
+    {
+      "asset_id": "gi_pln_pasirian",
+      "name": "Gardu Hubung PLN Pasirian - Candipuro",
+      "sector": "pln_substation",
+      "district": "Pasirian, Lumajang",
+      "lat": -8.2085,
+      "lng": 113.1055,
+      "graph_node_id": "asset_gi_pln_pasirian",
+      "osm_node_id": "osm_410820152",
+      "betweenness_score": 0.0,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Sumberwuluh",
+        "Jugosari",
+        "Penanggal",
+        "Candipuro",
+        "Pasirian",
+        "Pasrujambe"
+      ],
+      "dependent_pop": 53960,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "sangat_rendah",
+        "earthquake_risk": "tinggi",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "LUMAJANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Sangat Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Tinggi"
+        }
+      }
+    },
+    {
+      "asset_id": "gi_pln_gondanglegi",
+      "name": "Gardu Induk PLN 150 kV Gondanglegi (Malang)",
+      "sector": "pln_substation",
+      "district": "Gondanglegi, Malang",
+      "lat": -8.1765,
+      "lng": 112.634,
+      "graph_node_id": "asset_gi_pln_gondanglegi",
+      "osm_node_id": "osm_410820171",
+      "betweenness_score": 0.112,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pronojiwo",
+        "Oro-Oro Ombo"
+      ],
+      "dependent_pop": 15130,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "rendah",
+        "earthquake_risk": "tinggi",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "MALANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Tinggi"
+        }
+      }
+    },
+    {
+      "asset_id": "gi_pln_pakis_malang",
+      "name": "Gardu Induk PLN 150 kV Pakis (Malang Timur)",
+      "sector": "pln_substation",
+      "district": "Pakis, Malang",
+      "lat": -7.968,
+      "lng": 112.712,
+      "graph_node_id": "asset_gi_pln_pakis_malang",
+      "osm_node_id": "osm_410820189",
+      "betweenness_score": 0.0,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pronojiwo",
+        "Oro-Oro Ombo"
+      ],
+      "dependent_pop": 15130,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "rendah",
+        "earthquake_risk": "menengah",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "MALANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Menengah"
+        }
+      }
+    },
+    {
+      "asset_id": "gi_pln_klakah",
+      "name": "Gardu Hubung PLN Klakah - Ranuyoso",
+      "sector": "pln_substation",
+      "district": "Klakah, Lumajang",
+      "lat": -7.9945,
+      "lng": 113.241,
+      "graph_node_id": "asset_gi_pln_klakah",
+      "osm_node_id": "osm_410820206",
+      "betweenness_score": 0.0,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pasirian",
+        "Pasrujambe"
+      ],
+      "dependent_pop": 22500,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "sangat_rendah",
+        "earthquake_risk": "menengah",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "LUMAJANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Sangat Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Menengah"
+        }
+      }
+    },
+    {
+      "asset_id": "gi_pln_ampelgading",
+      "name": "Gardu Hubung PLN Ampelgading - Pronojiwo",
+      "sector": "pln_substation",
+      "district": "Ampelgading, Malang",
+      "lat": -8.2345,
+      "lng": 112.885,
+      "graph_node_id": "asset_gi_pln_ampelgading",
+      "osm_node_id": "osm_410820224",
+      "betweenness_score": 0.0,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pronojiwo",
+        "Supiturang",
+        "Oro-Oro Ombo",
+        "Tempursari"
+      ],
+      "dependent_pop": 28290,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "rendah",
+        "earthquake_risk": "tinggi",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "MALANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Tinggi"
+        }
+      }
+    },
+    {
+      "asset_id": "bandara_abdulrachman_saleh",
+      "name": "Bandara Abdulrachman Saleh Malang (MLG)",
+      "sector": "rail_airport",
+      "district": "Pakis, Malang",
+      "lat": -7.9266,
+      "lng": 112.7145,
+      "graph_node_id": "asset_bandara_abdulrachman_saleh",
+      "osm_node_id": "osm_510990101",
+      "betweenness_score": 0.0,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pronojiwo",
+        "Supiturang",
+        "Oro-Oro Ombo",
+        "Candipuro",
+        "Pasirian"
+      ],
+      "dependent_pop": 46780,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "rendah",
+        "earthquake_risk": "menengah",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "MALANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Menengah"
+        }
+      }
+    },
+    {
+      "asset_id": "stasiun_kai_klakah",
+      "name": "Stasiun KAI Klakah (Lumajang)",
+      "sector": "rail_airport",
+      "district": "Klakah, Lumajang",
+      "lat": -7.9922,
+      "lng": 113.2439,
+      "graph_node_id": "asset_stasiun_kai_klakah",
+      "osm_node_id": "osm_510990118",
+      "betweenness_score": 0.0,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pasirian",
+        "Pasrujambe"
+      ],
+      "dependent_pop": 22500,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "sangat_rendah",
+        "earthquake_risk": "menengah",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "LUMAJANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Sangat Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Menengah"
+        }
+      }
+    },
+    {
+      "asset_id": "stasiun_kai_malang",
+      "name": "Stasiun KAI Malang Kotabaru",
+      "sector": "rail_airport",
+      "district": "Kota Malang",
+      "lat": -7.9775,
+      "lng": 112.637,
+      "graph_node_id": "asset_stasiun_kai_malang",
+      "osm_node_id": "osm_510990134",
+      "betweenness_score": 0.2336,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pronojiwo",
+        "Oro-Oro Ombo"
+      ],
+      "dependent_pop": 15130,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "rendah",
+        "earthquake_risk": "menengah",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "GRESIK",
+          "volcano_name": null,
+          "ground_movement_unsur": "Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Menengah"
+        }
+      }
+    },
+    {
+      "asset_id": "stasiun_kai_malang_kotalama",
+      "name": "Stasiun KAI Malang Kotalama",
+      "sector": "rail_airport",
+      "district": "Kota Malang",
+      "lat": -7.9951,
+      "lng": 112.6327,
+      "graph_node_id": "asset_stasiun_kai_malang_kotalama",
+      "osm_node_id": "osm_510990149",
+      "betweenness_score": 0.2786,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pronojiwo",
+        "Oro-Oro Ombo"
+      ],
+      "dependent_pop": 15130,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "rendah",
+        "earthquake_risk": "menengah",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "GRESIK",
+          "volcano_name": null,
+          "ground_movement_unsur": "Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Menengah"
+        }
+      }
+    },
+    {
+      "asset_id": "stasiun_kai_probolinggo",
+      "name": "Stasiun KAI Probolinggo",
+      "sector": "rail_airport",
+      "district": "Kota Probolinggo",
+      "lat": -7.7453,
+      "lng": 113.2155,
+      "graph_node_id": "asset_stasiun_kai_probolinggo",
+      "osm_node_id": "osm_510990164",
+      "betweenness_score": 0.0,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pasirian",
+        "Pasrujambe"
+      ],
+      "dependent_pop": 22500,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "sangat_rendah",
+        "earthquake_risk": "menengah",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "KOTA SURABAYA",
+          "volcano_name": null,
+          "ground_movement_unsur": "Sangat Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Menengah"
+        }
+      }
+    },
+    {
+      "asset_id": "stasiun_kai_jatiroto",
+      "name": "Stasiun KAI Jatiroto (Lumajang Timur)",
+      "sector": "rail_airport",
+      "district": "Jatiroto, Lumajang",
+      "lat": -8.118,
+      "lng": 113.3442,
+      "graph_node_id": "asset_stasiun_kai_jatiroto",
+      "osm_node_id": "osm_510990179",
+      "betweenness_score": 0.0,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Sumberwuluh",
+        "Jugosari",
+        "Penanggal",
+        "Candipuro",
+        "Pasirian",
+        "Pasrujambe"
+      ],
+      "dependent_pop": 53960,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "sangat_rendah",
+        "earthquake_risk": "tinggi",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "LUMAJANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Sangat Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Tinggi"
+        }
+      }
+    },
+    {
+      "asset_id": "stasiun_kai_kepanjen",
+      "name": "Stasiun KAI Kepanjen (Malang Selatan)",
+      "sector": "rail_airport",
+      "district": "Kepanjen, Malang",
+      "lat": -8.131,
+      "lng": 112.5742,
+      "graph_node_id": "asset_stasiun_kai_kepanjen",
+      "osm_node_id": "osm_510990195",
+      "betweenness_score": 0.0,
+      "structural_vulnerability": "belum_diisi_pu",
+      "dependent_villages": [
+        "Pronojiwo",
+        "Supiturang",
+        "Oro-Oro Ombo",
+        "Tempursari"
+      ],
+      "dependent_pop": 28290,
+      "inspection_status": "perlu_inspeksi",
+      "hazard_profile": {
+        "volcano_indga": 0,
+        "has_lahar_advisory": 0,
+        "ground_movement_risk": "rendah",
+        "earthquake_risk": "menengah",
+        "tsunami_risk": "tidak_terdampak",
+        "profile_source": "magma_my_location_live",
+        "cached_at": "2026-12-11T15:28:33.222939+00:00",
+        "magma_meta": {
+          "provinsi": "JAWA TIMUR",
+          "kab_kota": "MALANG",
+          "volcano_name": null,
+          "ground_movement_unsur": "Rendah",
+          "earthquake_kelas": "Kawasan Rawan Bencana Gempabumi Menengah"
+        }
+      }
+    }
+  ]
+}
