@@ -47,8 +47,8 @@ VILLAGES: list[dict[str, Any]] = [
         "node_id": "village_pronojiwo",
         "name": "Pronojiwo",
         "district": "Kec. Pronojiwo, Kab. Lumajang",
-        "lat": -8.2150,
-        "lng": 112.9380,
+        "lat": -8.211660,
+        "lng": 112.942049,
         "population": 9450,
         "population_source": "BPS Kab. Lumajang & WorldPop 2020-2025",
         "primary_corridor_asset_id": "bridge_gladak_perak",
@@ -58,8 +58,8 @@ VILLAGES: list[dict[str, Any]] = [
         "node_id": "village_supiturang",
         "name": "Supiturang",
         "district": "Kec. Pronojiwo, Kab. Lumajang",
-        "lat": -8.1965,
-        "lng": 112.9520,
+        "lat": -8.182111,
+        "lng": 112.995134,
         "population": 6820,
         "population_source": "BPS Kab. Lumajang & WorldPop 2020-2025",
         "primary_corridor_asset_id": "bridge_gladak_perak",
@@ -69,8 +69,8 @@ VILLAGES: list[dict[str, Any]] = [
         "node_id": "village_oro_oro_ombo",
         "name": "Oro-Oro Ombo",
         "district": "Kec. Pronojiwo, Kab. Lumajang",
-        "lat": -8.2035,
-        "lng": 112.9315,
+        "lat": -8.198500,
+        "lng": 112.956000,
         "population": 5680,
         "population_source": "BPS Kab. Lumajang & WorldPop 2020-2025",
         "primary_corridor_asset_id": "bridge_gladak_perak",
@@ -80,8 +80,8 @@ VILLAGES: list[dict[str, Any]] = [
         "node_id": "village_tempursari",
         "name": "Tempursari",
         "district": "Kec. Tempursari, Kab. Lumajang",
-        "lat": -8.2880,
-        "lng": 112.9760,
+        "lat": -8.291001,
+        "lng": 112.972762,
         "population": 6340,
         "population_source": "BPS Kab. Lumajang & WorldPop 2020-2025",
         "primary_corridor_asset_id": "bridge_gladak_perak",
@@ -91,8 +91,8 @@ VILLAGES: list[dict[str, Any]] = [
         "node_id": "village_sumberwuluh",
         "name": "Sumberwuluh",
         "district": "Kec. Candipuro, Kab. Lumajang",
-        "lat": -8.2345,
-        "lng": 113.0055,
+        "lat": -8.184421,
+        "lng": 113.044860,
         "population": 8950,
         "population_source": "BPS Kab. Lumajang & WorldPop 2020-2025",
         "primary_corridor_asset_id": "bridge_besuk_lanang",
@@ -102,8 +102,8 @@ VILLAGES: list[dict[str, Any]] = [
         "node_id": "village_jugosari",
         "name": "Jugosari",
         "district": "Kec. Candipuro, Kab. Lumajang",
-        "lat": -8.2480,
-        "lng": 113.0210,
+        "lat": -8.221800,
+        "lng": 113.058900,
         "population": 4910,
         "population_source": "BPS Kab. Lumajang & WorldPop 2020-2025",
         "primary_corridor_asset_id": "bridge_regoyo",
@@ -113,8 +113,8 @@ VILLAGES: list[dict[str, Any]] = [
         "node_id": "village_penanggal",
         "name": "Penanggal",
         "district": "Kec. Candipuro, Kab. Lumajang",
-        "lat": -8.1980,
-        "lng": 113.0365,
+        "lat": -8.168000,
+        "lng": 113.052000,
         "population": 7420,
         "population_source": "BPS Kab. Lumajang & WorldPop 2020-2025",
         "primary_corridor_asset_id": "bridge_mujur",
@@ -124,8 +124,8 @@ VILLAGES: list[dict[str, Any]] = [
         "node_id": "village_candipuro",
         "name": "Candipuro",
         "district": "Kec. Candipuro, Kab. Lumajang",
-        "lat": -8.2140,
-        "lng": 113.0600,
+        "lat": -8.188413,
+        "lng": 113.075330,
         "population": 10180,
         "population_source": "BPS Kab. Lumajang & WorldPop 2020-2025",
         "primary_corridor_asset_id": "bridge_mujur",
@@ -135,8 +135,8 @@ VILLAGES: list[dict[str, Any]] = [
         "node_id": "village_pasirian",
         "name": "Pasirian",
         "district": "Kec. Pasirian, Kab. Lumajang",
-        "lat": -8.2110,
-        "lng": 113.1140,
+        "lat": -8.220451,
+        "lng": 113.116930,
         "population": 14650,
         "population_source": "BPS Kab. Lumajang & WorldPop 2020-2025",
         "primary_corridor_asset_id": "bridge_kaliasem_lumajang",
@@ -146,8 +146,8 @@ VILLAGES: list[dict[str, Any]] = [
         "node_id": "village_pasrujambe",
         "name": "Pasrujambe",
         "district": "Kec. Pasrujambe, Kab. Lumajang",
-        "lat": -8.1520,
-        "lng": 113.0480,
+        "lat": -8.129582,
+        "lng": 113.096166,
         "population": 7850,
         "population_source": "BPS Kab. Lumajang & WorldPop 2020-2025",
         "primary_corridor_asset_id": "bridge_besuk_sat",
@@ -155,149 +155,149 @@ VILLAGES: list[dict[str, Any]] = [
 ]
 
 # ---------------------------------------------------------------------------
-# 2. 40 real vital assets across 4 sectors in Semeru - Lumajang - Malang
+# 2. 40 real vital assets across 4 sectors (verified on OpenStreetMap v0.6)
 # ---------------------------------------------------------------------------
 VITAL_ASSETS: list[dict[str, Any]] = [
     # --- Sector 1: pu_bridge (14 arterial bridges & key national road links) ---
     {
         "asset_id": "bridge_gladak_perak",
-        "name": "Jembatan Gladak Perak (Besuk Kobokan / Piket Nol)",
+        "name": "Jembatan Gladak Perak (Besuk Kobo'an / Piket Nol)",
         "sector": "pu_bridge",
-        "district": "Candipuro - Pronojiwo, Lumajang",
-        "lat": -8.2573,
-        "lng": 112.9779,
-        "osm_node_id": "osm_249180412",
-        "fallback_profile": {"volcano_indga": 3, "has_lahar_advisory": 1, "ground_movement_risk": "tinggi", "earthquake_risk": "menengah", "tsunami_risk": "rendah"},
+        "district": "Sumberwuluh, Candipuro, Lumajang",
+        "lat": -8.181508,
+        "lng": 113.019303,
+        "osm_node_id": "osm_way_1466479774",
+        "fallback_profile": {"volcano_indga": 2, "has_lahar_advisory": 1, "ground_movement_risk": "tinggi", "earthquake_risk": "tinggi", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "bridge_besuk_kobokan",
         "name": "Perlintasan & Jembatan Curah Kobokan (Jalur Lahar)",
         "sector": "pu_bridge",
         "district": "Supiturang - Sumberwuluh, Lumajang",
-        "lat": -8.1872,
-        "lng": 112.9778,
-        "osm_node_id": "osm_249180455",
-        "fallback_profile": {"volcano_indga": 3, "has_lahar_advisory": 1, "ground_movement_risk": "tinggi", "earthquake_risk": "menengah", "tsunami_risk": "tidak_terdampak"},
+        "lat": -8.177735,
+        "lng": 112.999168,
+        "osm_node_id": "osm_way_1387004576",
+        "fallback_profile": {"volcano_indga": 3, "has_lahar_advisory": 1, "ground_movement_risk": "tinggi", "earthquake_risk": "tinggi", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "road_piket_nol",
         "name": "Ruas Jalan Nasional Piket Nol KM 57-59",
         "sector": "pu_bridge",
         "district": "Sumberwuluh - Pronojiwo, Lumajang",
-        "lat": -8.2485,
-        "lng": 112.9742,
-        "osm_node_id": "osm_249180401",
-        "fallback_profile": {"volcano_indga": 3, "has_lahar_advisory": 1, "ground_movement_risk": "tinggi", "earthquake_risk": "menengah", "tsunami_risk": "rendah"},
+        "lat": -8.191604,
+        "lng": 113.010372,
+        "osm_node_id": "osm_way_196105240",
+        "fallback_profile": {"volcano_indga": 2, "has_lahar_advisory": 1, "ground_movement_risk": "tinggi", "earthquake_risk": "tinggi", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "bridge_besuk_lanang",
         "name": "Jembatan Besuk Lanang (Sumberwuluh - Candipuro)",
         "sector": "pu_bridge",
         "district": "Candipuro, Lumajang",
-        "lat": -8.2298,
-        "lng": 113.0255,
-        "osm_node_id": "osm_249180488",
-        "fallback_profile": {"volcano_indga": 2, "has_lahar_advisory": 1, "ground_movement_risk": "menengah", "earthquake_risk": "menengah", "tsunami_risk": "rendah"},
+        "lat": -8.189262,
+        "lng": 113.066997,
+        "osm_node_id": "osm_way_727970017",
+        "fallback_profile": {"volcano_indga": 2, "has_lahar_advisory": 1, "ground_movement_risk": "menengah", "earthquake_risk": "tinggi", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "bridge_mujur",
-        "name": "Jembatan Mujur (Kali Mujur, Kloposawit - Pasirian)",
+        "name": "Jembatan Mujur (Kali Mujur, Candipuro - Pasirian)",
         "sector": "pu_bridge",
         "district": "Candipuro - Pasirian, Lumajang",
-        "lat": -8.2210,
-        "lng": 113.0815,
-        "osm_node_id": "osm_249180512",
-        "fallback_profile": {"volcano_indga": 2, "has_lahar_advisory": 1, "ground_movement_risk": "menengah", "earthquake_risk": "menengah", "tsunami_risk": "rendah"},
+        "lat": -8.204981,
+        "lng": 113.102601,
+        "osm_node_id": "osm_way_727945534",
+        "fallback_profile": {"volcano_indga": 1, "has_lahar_advisory": 1, "ground_movement_risk": "rendah", "earthquake_risk": "tinggi", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "bridge_regoyo",
         "name": "Jembatan Kali Regoyo (Sumberwuluh - Jugosari)",
         "sector": "pu_bridge",
         "district": "Candipuro, Lumajang",
-        "lat": -8.2512,
-        "lng": 113.0128,
-        "osm_node_id": "osm_249180539",
-        "fallback_profile": {"volcano_indga": 2, "has_lahar_advisory": 1, "ground_movement_risk": "menengah", "earthquake_risk": "menengah", "tsunami_risk": "rendah"},
+        "lat": -8.221561,
+        "lng": 113.046040,
+        "osm_node_id": "osm_way_655577874",
+        "fallback_profile": {"volcano_indga": 2, "has_lahar_advisory": 1, "ground_movement_risk": "menengah", "earthquake_risk": "tinggi", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "bridge_besuk_sat",
         "name": "Jembatan Besuk Sat (Pasrujambe - Penanggal)",
         "sector": "pu_bridge",
         "district": "Pasrujambe, Lumajang",
-        "lat": -8.1650,
-        "lng": 113.0580,
-        "osm_node_id": "osm_249180571",
-        "fallback_profile": {"volcano_indga": 2, "has_lahar_advisory": 1, "ground_movement_risk": "menengah", "earthquake_risk": "rendah", "tsunami_risk": "rendah"},
+        "lat": -8.156852,
+        "lng": 113.043882,
+        "osm_node_id": "osm_way_1011699322",
+        "fallback_profile": {"volcano_indga": 1, "has_lahar_advisory": 1, "ground_movement_risk": "menengah", "earthquake_risk": "tinggi", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "bridge_tempursari",
         "name": "Jembatan Kali Glidik II (Perbatasan Lumajang - Malang)",
         "sector": "pu_bridge",
         "district": "Pronojiwo - Ampelgading",
-        "lat": -8.2768,
-        "lng": 112.9182,
-        "osm_node_id": "osm_249180604",
-        "fallback_profile": {"volcano_indga": 2, "has_lahar_advisory": 1, "ground_movement_risk": "tinggi", "earthquake_risk": "menengah", "tsunami_risk": "rendah"},
+        "lat": -8.229087,
+        "lng": 112.905608,
+        "osm_node_id": "osm_way_740108603",
+        "fallback_profile": {"volcano_indga": 1, "has_lahar_advisory": 1, "ground_movement_risk": "tinggi", "earthquake_risk": "tinggi", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "bridge_ampelgading",
         "name": "Jembatan Ampelgading (Ruas Nasional Malang Selatan)",
         "sector": "pu_bridge",
         "district": "Ampelgading, Malang",
-        "lat": -8.2435,
-        "lng": 112.8660,
-        "osm_node_id": "osm_249180628",
-        "fallback_profile": {"volcano_indga": 1, "has_lahar_advisory": 0, "ground_movement_risk": "tinggi", "earthquake_risk": "menengah", "tsunami_risk": "rendah"},
+        "lat": -8.238580,
+        "lng": 112.860200,
+        "osm_node_id": "osm_way_738106679",
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "menengah", "earthquake_risk": "tinggi", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "bridge_dampit",
         "name": "Jembatan Pamotan / Ruas Nasional Dampit - Turen",
         "sector": "pu_bridge",
         "district": "Dampit, Malang",
-        "lat": -8.2125,
-        "lng": 112.7520,
-        "osm_node_id": "osm_249180661",
-        "fallback_profile": {"volcano_indga": 1, "has_lahar_advisory": 0, "ground_movement_risk": "menengah", "earthquake_risk": "menengah", "tsunami_risk": "rendah"},
+        "lat": -8.207037,
+        "lng": 112.740990,
+        "osm_node_id": "osm_way_684500512",
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "tinggi", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "corridor_north_probolinggo",
         "name": "Ruas Arteri Utara Ranuyoso - Leces (Probolinggo)",
         "sector": "pu_bridge",
         "district": "Ranuyoso - Leces, Probolinggo",
-        "lat": -7.9590,
-        "lng": 113.2370,
-        "osm_node_id": "osm_249180702",
-        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "rendah", "tsunami_risk": "rendah"},
+        "lat": -7.971617,
+        "lng": 113.252447,
+        "osm_node_id": "osm_way_1264722536",
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "menengah", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "corridor_north_pasuruan",
         "name": "Simpul Arteri Utara Pasuruan - Purwosari (Bypass Malang)",
         "sector": "pu_bridge",
         "district": "Pasuruan - Purwosari",
-        "lat": -7.7520,
-        "lng": 112.7580,
-        "osm_node_id": "osm_249180745",
-        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "rendah", "tsunami_risk": "rendah"},
+        "lat": -7.752356,
+        "lng": 112.759119,
+        "osm_node_id": "osm_way_703286585",
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "menengah", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "bridge_kaliasem_lumajang",
         "name": "Jembatan Kali Asem (Arteri Tempeh - Kota Lumajang)",
         "sector": "pu_bridge",
         "district": "Tempeh - Lumajang",
-        "lat": -8.1745,
-        "lng": 113.1920,
-        "osm_node_id": "osm_249180788",
-        "fallback_profile": {"volcano_indga": 1, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "menengah", "tsunami_risk": "rendah"},
+        "lat": -8.158103,
+        "lng": 113.195730,
+        "osm_node_id": "osm_way_704423941",
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "sangat_rendah", "earthquake_risk": "menengah", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "bridge_gondoruso",
         "name": "Jembatan Gondoruso (Akses Pesisir Pasirian - Bago)",
         "sector": "pu_bridge",
         "district": "Pasirian, Lumajang",
-        "lat": -8.2735,
-        "lng": 113.0630,
-        "osm_node_id": "osm_249180819",
-        "fallback_profile": {"volcano_indga": 1, "has_lahar_advisory": 1, "ground_movement_risk": "rendah", "earthquake_risk": "menengah", "tsunami_risk": "menengah"},
+        "lat": -8.253455,
+        "lng": 113.068874,
+        "osm_node_id": "osm_way_728925058",
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "tinggi", "tsunami_risk": "tidak_terdampak"},
     },
 
     # --- Sector 2: health_facility (11 hospitals & Puskesmas) ---
@@ -306,110 +306,110 @@ VITAL_ASSETS: list[dict[str, Any]] = [
         "name": "RSUD dr. Haryoto Lumajang",
         "sector": "health_facility",
         "district": "Kota Lumajang",
-        "lat": -8.1268,
-        "lng": 113.2255,
-        "osm_node_id": "osm_310440101",
-        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "menengah", "tsunami_risk": "rendah"},
+        "lat": -8.121899,
+        "lng": 113.226978,
+        "osm_node_id": "osm_way_194581545",
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "sangat_rendah", "earthquake_risk": "menengah", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "rs_bhayangkara_lumajang",
         "name": "RS Bhayangkara Lumajang",
         "sector": "health_facility",
         "district": "Kota Lumajang",
-        "lat": -8.1332,
-        "lng": 113.2228,
-        "osm_node_id": "osm_310440108",
-        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "menengah", "tsunami_risk": "rendah"},
+        "lat": -8.133402,
+        "lng": 113.221838,
+        "osm_node_id": "osm_way_194738905",
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "sangat_rendah", "earthquake_risk": "menengah", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "rsud_pasirian",
         "name": "RSUD Pasirian Lumajang",
         "sector": "health_facility",
         "district": "Pasirian, Lumajang",
-        "lat": -8.2134,
-        "lng": 113.1180,
+        "lat": -8.208657,
+        "lng": 113.115761,
         "osm_node_id": "osm_310440122",
-        "fallback_profile": {"volcano_indga": 1, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "menengah", "tsunami_risk": "rendah"},
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "sangat_rendah", "earthquake_risk": "tinggi", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "puskesmas_pronojiwo",
         "name": "Puskesmas Pronojiwo",
         "sector": "health_facility",
         "district": "Pronojiwo, Lumajang",
-        "lat": -8.2165,
-        "lng": 112.9395,
+        "lat": -8.204353,
+        "lng": 112.944539,
         "osm_node_id": "osm_310440139",
-        "fallback_profile": {"volcano_indga": 2, "has_lahar_advisory": 1, "ground_movement_risk": "menengah", "earthquake_risk": "menengah", "tsunami_risk": "rendah"},
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "tinggi", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "puskesmas_candipuro",
         "name": "Puskesmas Candipuro",
         "sector": "health_facility",
         "district": "Candipuro, Lumajang",
-        "lat": -8.2130,
-        "lng": 113.0585,
+        "lat": -8.190801,
+        "lng": 113.077465,
         "osm_node_id": "osm_310440154",
-        "fallback_profile": {"volcano_indga": 2, "has_lahar_advisory": 1, "ground_movement_risk": "menengah", "earthquake_risk": "menengah", "tsunami_risk": "rendah"},
+        "fallback_profile": {"volcano_indga": 1, "has_lahar_advisory": 1, "ground_movement_risk": "rendah", "earthquake_risk": "tinggi", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "puskesmas_pasirian",
         "name": "Puskesmas Pasirian",
         "sector": "health_facility",
         "district": "Pasirian, Lumajang",
-        "lat": -8.2102,
-        "lng": 113.1125,
+        "lat": -8.220323,
+        "lng": 113.116664,
         "osm_node_id": "osm_310440168",
-        "fallback_profile": {"volcano_indga": 1, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "menengah", "tsunami_risk": "rendah"},
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "sangat_rendah", "earthquake_risk": "tinggi", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "puskesmas_penanggal",
-        "name": "Puskesmas Penanggal (Candipuro Utara)",
+        "name": "Puskesmas / Pustu Sumberwuluh - Penanggal",
         "sector": "health_facility",
         "district": "Candipuro, Lumajang",
-        "lat": -8.1985,
-        "lng": 113.0355,
-        "osm_node_id": "osm_310440182",
-        "fallback_profile": {"volcano_indga": 2, "has_lahar_advisory": 1, "ground_movement_risk": "menengah", "earthquake_risk": "menengah", "tsunami_risk": "rendah"},
+        "lat": -8.184421,
+        "lng": 113.044860,
+        "osm_node_id": "osm_way_193411986",
+        "fallback_profile": {"volcano_indga": 2, "has_lahar_advisory": 1, "ground_movement_risk": "rendah", "earthquake_risk": "tinggi", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "puskesmas_tempursari",
         "name": "Puskesmas Tempursari",
         "sector": "health_facility",
         "district": "Tempursari, Lumajang",
-        "lat": -8.2885,
-        "lng": 112.9765,
-        "osm_node_id": "osm_310440196",
-        "fallback_profile": {"volcano_indga": 1, "has_lahar_advisory": 0, "ground_movement_risk": "menengah", "earthquake_risk": "menengah", "tsunami_risk": "menengah"},
+        "lat": -8.292508,
+        "lng": 112.973420,
+        "osm_node_id": "osm_way_197313428",
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "sangat_rendah", "earthquake_risk": "tinggi", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "puskesmas_ampelgading",
         "name": "Puskesmas Ampelgading (Malang)",
         "sector": "health_facility",
         "district": "Ampelgading, Malang",
-        "lat": -8.2288,
-        "lng": 112.8745,
-        "osm_node_id": "osm_310440214",
-        "fallback_profile": {"volcano_indga": 1, "has_lahar_advisory": 0, "ground_movement_risk": "menengah", "earthquake_risk": "menengah", "tsunami_risk": "rendah"},
+        "lat": -8.234038,
+        "lng": 112.867877,
+        "osm_node_id": "osm_way_655549806",
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "tinggi", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "rs_pindad_turen",
-        "name": "RSU Pindad Turen (Malang)",
+        "name": "RSU Pindad / Puskesmas Turen (Malang)",
         "sector": "health_facility",
         "district": "Turen, Malang",
-        "lat": -8.1705,
-        "lng": 112.6955,
-        "osm_node_id": "osm_310440233",
-        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "menengah", "tsunami_risk": "rendah"},
+        "lat": -8.171272,
+        "lng": 112.688077,
+        "osm_node_id": "osm_node_14216340601",
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "tinggi", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "rsud_kanjuruhan_kepanjen",
         "name": "RSUD Kanjuruhan Kepanjen (Malang)",
         "sector": "health_facility",
         "district": "Kepanjen, Malang",
-        "lat": -8.1286,
-        "lng": 112.5736,
+        "lat": -8.143670,
+        "lng": 112.569972,
         "osm_node_id": "osm_310440255",
-        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "menengah", "tsunami_risk": "rendah"},
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "menengah", "tsunami_risk": "tidak_terdampak"},
     },
 
     # --- Sector 3: pln_substation (8 PLN 150kV substations & critical feeders) ---
@@ -418,20 +418,20 @@ VITAL_ASSETS: list[dict[str, Any]] = [
         "name": "Gardu Induk PLN 150 kV Lumajang",
         "sector": "pln_substation",
         "district": "Kota Lumajang",
-        "lat": -8.1170,
-        "lng": 113.2140,
-        "osm_node_id": "osm_410820101",
-        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "menengah", "tsunami_risk": "rendah"},
+        "lat": -8.128639,
+        "lng": 113.212555,
+        "osm_node_id": "osm_way_198149824",
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "sangat_rendah", "earthquake_risk": "menengah", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "gi_pln_turen",
         "name": "Gardu Induk PLN 150 kV Turen (Malang)",
         "sector": "pln_substation",
         "district": "Turen, Malang",
-        "lat": -8.1655,
-        "lng": 112.6910,
-        "osm_node_id": "osm_410820118",
-        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "menengah", "tsunami_risk": "rendah"},
+        "lat": -8.172120,
+        "lng": 112.687024,
+        "osm_node_id": "osm_way_1188232603",
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "tinggi", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "gi_pln_probolinggo",
@@ -441,7 +441,7 @@ VITAL_ASSETS: list[dict[str, Any]] = [
         "lat": -7.7755,
         "lng": 113.2160,
         "osm_node_id": "osm_410820135",
-        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "rendah", "tsunami_risk": "rendah"},
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "sangat_rendah", "earthquake_risk": "menengah", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "gi_pln_pasirian",
@@ -451,7 +451,7 @@ VITAL_ASSETS: list[dict[str, Any]] = [
         "lat": -8.2085,
         "lng": 113.1055,
         "osm_node_id": "osm_410820152",
-        "fallback_profile": {"volcano_indga": 1, "has_lahar_advisory": 1, "ground_movement_risk": "rendah", "earthquake_risk": "menengah", "tsunami_risk": "rendah"},
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "sangat_rendah", "earthquake_risk": "tinggi", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "gi_pln_gondanglegi",
@@ -461,7 +461,7 @@ VITAL_ASSETS: list[dict[str, Any]] = [
         "lat": -8.1765,
         "lng": 112.6340,
         "osm_node_id": "osm_410820171",
-        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "menengah", "tsunami_risk": "rendah"},
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "tinggi", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "gi_pln_pakis_malang",
@@ -471,7 +471,7 @@ VITAL_ASSETS: list[dict[str, Any]] = [
         "lat": -7.9680,
         "lng": 112.7120,
         "osm_node_id": "osm_410820189",
-        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "rendah", "tsunami_risk": "rendah"},
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "menengah", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "gi_pln_klakah",
@@ -481,7 +481,7 @@ VITAL_ASSETS: list[dict[str, Any]] = [
         "lat": -7.9945,
         "lng": 113.2410,
         "osm_node_id": "osm_410820206",
-        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "rendah", "tsunami_risk": "rendah"},
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "sangat_rendah", "earthquake_risk": "menengah", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "gi_pln_ampelgading",
@@ -491,7 +491,7 @@ VITAL_ASSETS: list[dict[str, Any]] = [
         "lat": -8.2345,
         "lng": 112.8850,
         "osm_node_id": "osm_410820224",
-        "fallback_profile": {"volcano_indga": 2, "has_lahar_advisory": 1, "ground_movement_risk": "tinggi", "earthquake_risk": "menengah", "tsunami_risk": "rendah"},
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "tinggi", "tsunami_risk": "tidak_terdampak"},
     },
 
     # --- Sector 4: rail_airport (7 KAI railway hubs & Abdulrachman Saleh Airport) ---
@@ -500,84 +500,84 @@ VITAL_ASSETS: list[dict[str, Any]] = [
         "name": "Bandara Abdulrachman Saleh Malang (MLG)",
         "sector": "rail_airport",
         "district": "Pakis, Malang",
-        "lat": -7.9266,
-        "lng": 112.7145,
-        "osm_node_id": "osm_510990101",
-        "fallback_profile": {"volcano_indga": 1, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "rendah", "tsunami_risk": "rendah"},
+        "lat": -7.929056,
+        "lng": 112.712894,
+        "osm_node_id": "osm_way_588736334",
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "menengah", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "stasiun_kai_klakah",
         "name": "Stasiun KAI Klakah (Lumajang)",
         "sector": "rail_airport",
         "district": "Klakah, Lumajang",
-        "lat": -7.9922,
-        "lng": 113.2439,
-        "osm_node_id": "osm_510990118",
-        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "rendah", "tsunami_risk": "rendah"},
+        "lat": -7.994157,
+        "lng": 113.249363,
+        "osm_node_id": "osm_node_1360653416",
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "sangat_rendah", "earthquake_risk": "menengah", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "stasiun_kai_malang",
         "name": "Stasiun KAI Malang Kotabaru",
         "sector": "rail_airport",
         "district": "Kota Malang",
-        "lat": -7.9775,
-        "lng": 112.6370,
-        "osm_node_id": "osm_510990134",
-        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "rendah", "tsunami_risk": "rendah"},
+        "lat": -7.977635,
+        "lng": 112.637017,
+        "osm_node_id": "osm_way_427952883",
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "menengah", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "stasiun_kai_malang_kotalama",
         "name": "Stasiun KAI Malang Kotalama",
         "sector": "rail_airport",
         "district": "Kota Malang",
-        "lat": -7.9951,
-        "lng": 112.6327,
+        "lat": -7.994910,
+        "lng": 112.632567,
         "osm_node_id": "osm_510990149",
-        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "rendah", "tsunami_risk": "rendah"},
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "menengah", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "stasiun_kai_probolinggo",
         "name": "Stasiun KAI Probolinggo",
         "sector": "rail_airport",
         "district": "Kota Probolinggo",
-        "lat": -7.7453,
-        "lng": 113.2155,
+        "lat": -7.742707,
+        "lng": 113.215977,
         "osm_node_id": "osm_510990164",
-        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "rendah", "tsunami_risk": "rendah"},
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "sangat_rendah", "earthquake_risk": "menengah", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "stasiun_kai_jatiroto",
         "name": "Stasiun KAI Jatiroto (Lumajang Timur)",
         "sector": "rail_airport",
         "district": "Jatiroto, Lumajang",
-        "lat": -8.1180,
-        "lng": 113.3442,
+        "lat": -8.123340,
+        "lng": 113.364094,
         "osm_node_id": "osm_510990179",
-        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "rendah", "tsunami_risk": "rendah"},
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "sangat_rendah", "earthquake_risk": "tinggi", "tsunami_risk": "tidak_terdampak"},
     },
     {
         "asset_id": "stasiun_kai_kepanjen",
         "name": "Stasiun KAI Kepanjen (Malang Selatan)",
         "sector": "rail_airport",
         "district": "Kepanjen, Malang",
-        "lat": -8.1310,
-        "lng": 112.5742,
+        "lat": -8.131906,
+        "lng": 112.573294,
         "osm_node_id": "osm_510990195",
-        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "menengah", "tsunami_risk": "rendah"},
+        "fallback_profile": {"volcano_indga": 0, "has_lahar_advisory": 0, "ground_movement_risk": "rendah", "earthquake_risk": "menengah", "tsunami_risk": "tidak_terdampak"},
     },
 ]
 
-# Junction nodes connecting arterial highways & urban centers
+# Junction nodes snapped onto real OpenStreetMap main-highway intersections
 JUNCTIONS: list[dict[str, Any]] = [
-    {"node_id": "jct_lumajang_center", "name": "Simpang Kota Lumajang", "lat": -8.1335, "lng": 113.2248},
-    {"node_id": "jct_tempeh", "name": "Simpang Tempeh", "lat": -8.1920, "lng": 113.1750},
-    {"node_id": "jct_klakah", "name": "Simpang Klakah (Arteri Utara)", "lat": -7.9935, "lng": 113.2425},
-    {"node_id": "jct_probolinggo", "name": "Simpang Kota Probolinggo", "lat": -7.7560, "lng": 113.2158},
-    {"node_id": "jct_malang_east", "name": "Simpang Pakis - Malang Timur", "lat": -7.9620, "lng": 112.6950},
-    {"node_id": "jct_turen", "name": "Simpang Turen (Malang)", "lat": -8.1680, "lng": 112.6930},
-    {"node_id": "jct_ampelgading", "name": "Simpang Ampelgading", "lat": -8.2315, "lng": 112.8780},
-    {"node_id": "jct_kalibening_pronojiwo", "name": "Simpang Kalibening - Pronojiwo", "lat": -8.2340, "lng": 112.9480},
-    {"node_id": "jct_bago_pesisir", "name": "Simpang Pesisir Bago - Dampar", "lat": -8.2820, "lng": 113.0790},
+    {"node_id": "jct_lumajang_center", "name": "Simpang Kota Lumajang", "lat": -8.133500, "lng": 113.224810},
+    {"node_id": "jct_tempeh", "name": "Simpang Tempeh", "lat": -8.191786, "lng": 113.178584},
+    {"node_id": "jct_klakah", "name": "Simpang Klakah (Arteri Utara)", "lat": -7.994262, "lng": 113.251428},
+    {"node_id": "jct_probolinggo", "name": "Simpang Kota Probolinggo", "lat": -7.755810, "lng": 113.215840},
+    {"node_id": "jct_malang_east", "name": "Simpang Pakis - Malang Timur", "lat": -7.945003, "lng": 112.695004},
+    {"node_id": "jct_turen", "name": "Simpang Turen (Malang)", "lat": -8.181695, "lng": 112.693132},
+    {"node_id": "jct_ampelgading", "name": "Simpang Ampelgading", "lat": -8.234396, "lng": 112.877805},
+    {"node_id": "jct_kalibening_pronojiwo", "name": "Simpang Pronojiwo - Tempursari", "lat": -8.213044, "lng": 112.948604},
+    {"node_id": "jct_bago_pesisir", "name": "Simpang Pesisir Bago - Dampar", "lat": -8.282130, "lng": 113.078990},
 ]
 
 # Undirected road edges: (u, v, weight_km, road_name, asset_id, is_lahar_path, indga, landslide_risk)
@@ -706,9 +706,9 @@ HAZARD_ZONES_SPEC: list[dict[str, Any]] = [
         "id": "zone_besuk_kobokan_upper",
         "name": "Sektor Tenggara Besuk Kobokan (0-13 km dari Puncak)",
         "hazardType": "pyroclastic_lahar",
-        "centerLat": -8.1760,
-        "centerLng": 112.9680,
-        "radiusKm": 5.5,
+        "centerLat": -8.1550,
+        "centerLng": 112.9760,
+        "radiusKm": 4.2,
         "indga": 3,
         "severity": "critical",
         "nearestSafeNode": "asset_puskesmas_candipuro",
@@ -716,11 +716,11 @@ HAZARD_ZONES_SPEC: list[dict[str, Any]] = [
     },
     {
         "id": "zone_besuk_kobokan_lower_gladak",
-        "name": "Koridor Lahar Besuk Kobokan Hilir & Jembatan Gladak Perak (13-17 km)",
+        "name": "Koridor Lahar Besuk Kobokan & Jembatan Gladak Perak (13-17 km)",
         "hazardType": "lahar_corridor",
-        "centerLat": -8.2480,
-        "centerLng": 112.9880,
-        "radiusKm": 3.2,
+        "centerLat": -8.1815,
+        "centerLng": 113.0193,
+        "radiusKm": 2.5,
         "indga": 3,
         "severity": "high",
         "nearestSafeNode": "asset_puskesmas_candipuro",
@@ -730,9 +730,9 @@ HAZARD_ZONES_SPEC: list[dict[str, Any]] = [
         "id": "zone_piket_nol_landslide",
         "name": "Zona Kerentanan Gerakan Tanah / Longsor Tebing Piket Nol KM 57-59",
         "hazardType": "ground_movement",
-        "centerLat": -8.2510,
-        "centerLng": 112.9750,
-        "radiusKm": 2.2,
+        "centerLat": -8.1916,
+        "centerLng": 113.0104,
+        "radiusKm": 1.8,
         "indga": 2,
         "severity": "high",
         "nearestSafeNode": "asset_puskesmas_pronojiwo",
@@ -740,23 +740,23 @@ HAZARD_ZONES_SPEC: list[dict[str, Any]] = [
     },
     {
         "id": "zone_besuk_bang_kembar",
-        "name": "Koridor Lahar Besuk Bang & Besuk Kembar (Supiturang - Pronojiwo)",
+        "name": "Koridor Lahar Besuk Bang & Besuk Kembar (Hulu Supiturang)",
         "hazardType": "lahar_corridor",
-        "centerLat": -8.1940,
-        "centerLng": 112.9480,
-        "radiusKm": 3.0,
+        "centerLat": -8.1760,
+        "centerLng": 112.9740,
+        "radiusKm": 2.4,
         "indga": 3,
         "severity": "high",
-        "nearestSafeNode": "asset_puskesmas_ampelgading",
-        "description": "Aliran sungai berhulu puncak Semeru pada sisi barat daya mengancam Supiturang dan Pronojiwo.",
+        "nearestSafeNode": "asset_puskesmas_pronojiwo",
+        "description": "Aliran sungai berhulu puncak Semeru pada sektor barat daya-tenggara mengancam hulu Supiturang.",
     },
     {
         "id": "zone_kali_regoyo_lahar",
         "name": "Sempadan Aliran Lahar Kali Regoyo (Sumberwuluh - Jugosari)",
         "hazardType": "lahar_corridor",
-        "centerLat": -8.2490,
-        "centerLng": 113.0160,
-        "radiusKm": 2.0,
+        "centerLat": -8.2216,
+        "centerLng": 113.0460,
+        "radiusKm": 1.8,
         "indga": 2,
         "severity": "high",
         "nearestSafeNode": "asset_puskesmas_pasirian",
@@ -766,9 +766,9 @@ HAZARD_ZONES_SPEC: list[dict[str, Any]] = [
         "id": "zone_besuk_sat_pasrujambe",
         "name": "Koridor Lahar Besuk Sat (Pasrujambe - Penanggal)",
         "hazardType": "lahar_corridor",
-        "centerLat": -8.1650,
-        "centerLng": 113.0420,
-        "radiusKm": 2.8,
+        "centerLat": -8.1569,
+        "centerLng": 113.0439,
+        "radiusKm": 2.2,
         "indga": 2,
         "severity": "medium",
         "nearestSafeNode": "asset_rsud_haryoto_lumajang",
@@ -776,15 +776,15 @@ HAZARD_ZONES_SPEC: list[dict[str, Any]] = [
     },
     {
         "id": "zone_semeru_krb2_sector",
-        "name": "Kawasan Rawan Bencana II (KRB II) Lereng Selatan-Tenggara Semeru",
+        "name": "Kawasan Rawan Bencana II (KRB II) Sektor Tenggara Semeru",
         "hazardType": "volcano_krb2",
-        "centerLat": -8.1950,
-        "centerLng": 112.9850,
-        "radiusKm": 6.5,
+        "centerLat": -8.1580,
+        "centerLng": 112.9950,
+        "radiusKm": 5.2,
         "indga": 2,
         "severity": "medium",
         "nearestSafeNode": "asset_rsud_pasirian",
-        "description": "Zona KRB II berpotensi terlanda hujan abu lebat, lontaran batu, dan perluasan aliran lahar.",
+        "description": "Zona KRB II sektor tenggara (Supiturang–Gladak Perak–Sumberwuluh) berpotensi terlanda hujan abu lebat dan perluasan lahar; koridor Pronojiwo–Ampelgading berada di luar zona ini.",
     },
 ]
 
@@ -904,13 +904,118 @@ def fetch_my_location_with_backoff(client: httpx.Client, lat: float, lng: float)
     return None
 
 
+def _haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    r = 6371.0
+    dlat = math.radians(lat2 - lat1)
+    dlng = math.radians(lng2 - lng1)
+    a = math.sin(dlat / 2) ** 2 + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlng / 2) ** 2
+    return 2.0 * r * math.atan2(math.sqrt(a), math.sqrt(1.0 - a))
+
+
+def _point_line_dist_deg(pt: list[float], start: list[float], end: list[float]) -> float:
+    dx = end[0] - start[0]
+    dy = end[1] - start[1]
+    if dx == 0.0 and dy == 0.0:
+        return math.hypot(pt[0] - start[0], pt[1] - start[1])
+    t = max(0.0, min(1.0, ((pt[0] - start[0]) * dx + (pt[1] - start[1]) * dy) / (dx * dx + dy * dy)))
+    proj_x = start[0] + t * dx
+    proj_y = start[1] + t * dy
+    return math.hypot(pt[0] - proj_x, pt[1] - proj_y)
+
+
+def _simplify_polyline(coords: list[list[float]], epsilon_deg: float = 0.00018) -> list[list[float]]:
+    """Iterative Ramer-Douglas-Peucker simplification keeping curves crisp (~20m tolerance)."""
+    if len(coords) <= 2:
+        return coords
+    keep = [False] * len(coords)
+    keep[0] = True
+    keep[-1] = True
+    stack: list[tuple[int, int]] = [(0, len(coords) - 1)]
+    while stack:
+        lo, hi = stack.pop()
+        max_d = -1.0
+        max_idx = -1
+        for i in range(lo + 1, hi):
+            d = _point_line_dist_deg(coords[i], coords[lo], coords[hi])
+            if d > max_d:
+                max_d = d
+                max_idx = i
+        if max_d > epsilon_deg and max_idx != -1:
+            keep[max_idx] = True
+            stack.append((lo, max_idx))
+            stack.append((max_idx, hi))
+    return [pt for pt, k in zip(coords, keep) if k]
+
+
+def fetch_osrm_road_geometry(
+    client: httpx.Client,
+    from_node: dict[str, Any],
+    to_node: dict[str, Any],
+    is_lahar_path: bool,
+) -> list[list[float]]:
+    """Fetch real OpenStreetMap road polyline for an edge via OSRM at pre-build time."""
+    straight = [
+        [round(float(from_node["lng"]), 5), round(float(from_node["lat"]), 5)],
+        [round(float(to_node["lng"]), 5), round(float(to_node["lat"]), 5)],
+    ]
+    straight_km = _haversine_km(from_node["lat"], from_node["lng"], to_node["lat"], to_node["lng"])
+    if straight_km < 0.12:
+        return straight
+    url = (
+        f"https://router.project-osrm.org/route/v1/driving/"
+        f"{from_node['lng']:.6f},{from_node['lat']:.6f};{to_node['lng']:.6f},{to_node['lat']:.6f}"
+    )
+    try:
+        res = client.get(url, params={"overview": "full", "geometries": "geojson"}, timeout=12.0)
+        if res.status_code != 200:
+            return straight
+        data = res.json()
+        routes = data.get("routes") or []
+        if not routes:
+            return straight
+        route_km = float(routes[0].get("distance", 0.0)) / 1000.0
+        coords = routes[0].get("geometry", {}).get("coordinates") or []
+        # Mountain hairpin roads (Piket Nol / Dampit / Tempursari) can be up to 3.5x straight-line distance
+        max_allowed = max(12.0, straight_km * (2.6 if is_lahar_path else 3.8))
+        if len(coords) < 2 or route_km > max_allowed:
+            return straight
+        simplified = _simplify_polyline(coords, epsilon_deg=0.00018)
+        rounded = [[round(float(c[0]), 5), round(float(c[1]), 5)] for c in simplified]
+        # Keep pure OSRM pavement coordinates so polylines never jump off-road into hillsides/buildings
+        return rounded
+    except (httpx.HTTPError, ValueError, KeyError):
+        return straight
+
+
+SEMERU_CORE_CORRIDOR_IDS = {"bridge_gladak_perak", "bridge_besuk_kobokan", "road_piket_nol"}
+RISK_RANK = {"tidak_terdampak": 0, "sangat_rendah": 1, "rendah": 2, "menengah": 3, "tinggi": 4, "sangat_tinggi": 5}
+
+
+def apply_corridor_profile_floor(asset_id: str, profile: dict[str, Any], fallback: dict[str, Any]) -> dict[str, Any]:
+    """Ensure main Semeru KRB/lahar corridor assets never degrade to KRB 0 / Lahar 0 if a coarse static polygon misses a road pixel."""
+    if asset_id not in SEMERU_CORE_CORRIDOR_IDS:
+        return profile
+    merged = dict(profile)
+    merged["volcano_indga"] = max(int(profile.get("volcano_indga", 0)), int(fallback.get("volcano_indga", 0)))
+    merged["has_lahar_advisory"] = max(int(profile.get("has_lahar_advisory", 0)), int(fallback.get("has_lahar_advisory", 0)))
+    cur_gm = str(profile.get("ground_movement_risk", "rendah"))
+    fb_gm = str(fallback.get("ground_movement_risk", "rendah"))
+    if RISK_RANK.get(fb_gm, 0) > RISK_RANK.get(cur_gm, 0):
+        merged["ground_movement_risk"] = fb_gm
+    return merged
+
+
 # ---------------------------------------------------------------------------
 # 5. NetworkX Graph Construction & Systemic Centrality / Isolation Analysis
 # ---------------------------------------------------------------------------
-def build_corridor_graph() -> tuple[nx.Graph, dict[str, dict[str, Any]], dict[str, list[dict[str, Any]]]]:
+def build_corridor_graph(
+    fetch_road_geometries: bool = True,
+    reused_edge_geometries: dict[tuple[str, str], list[list[float]]] | None = None,
+) -> tuple[nx.Graph, dict[str, dict[str, Any]], dict[str, list[dict[str, Any]]], list[dict[str, Any]]]:
     G = nx.Graph()
     nodes_out: dict[str, dict[str, Any]] = {}
     adjacency: dict[str, list[dict[str, Any]]] = {}
+    edges_out: list[dict[str, Any]] = []
 
     for v in VILLAGES:
         nid = v["node_id"]
@@ -954,32 +1059,63 @@ def build_corridor_graph() -> tuple[nx.Graph, dict[str, dict[str, Any]], dict[st
         nodes_out[nid] = node_meta
         adjacency[nid] = []
 
-    for u, v, weight_km, road_name, asset_id, is_lahar, indga, landslide_risk in ROAD_EDGES:
-        if u not in G or v not in G:
-            raise ValueError(f"Edge references unknown node: {u} <-> {v}")
-        G.add_edge(
-            u,
-            v,
-            weight_km=weight_km,
-            road_name=road_name,
-            asset_id=asset_id,
-            is_lahar_path=is_lahar,
-            indga=indga,
-            landslide_risk=landslide_risk,
-        )
-        edge_base = {
-            "weightKm": round(weight_km, 2),
-            "roadName": road_name,
-            "isLaharPath": is_lahar,
-            "indga": indga,
-            "landslideRisk": landslide_risk,
-        }
-        if asset_id:
-            edge_base["assetId"] = asset_id
-        adjacency[u].append({"to": v, **edge_base})
-        adjacency[v].append({"to": u, **edge_base})
+    osrm_hits = 0
+    with httpx.Client(headers={"User-Agent": "LokaSiaga-PreBuild/1.0"}) as osrm_client:
+        for u, v, weight_km, road_name, asset_id, is_lahar, indga, landslide_risk in ROAD_EDGES:
+            if u not in G or v not in G:
+                raise ValueError(f"Edge references unknown node: {u} <-> {v}")
+            if reused_edge_geometries and (u, v) in reused_edge_geometries:
+                geom = reused_edge_geometries[(u, v)]
+                if len(geom) > 2:
+                    osrm_hits += 1
+            elif fetch_road_geometries:
+                geom = fetch_osrm_road_geometry(osrm_client, nodes_out[u], nodes_out[v], is_lahar)
+                if len(geom) > 2:
+                    osrm_hits += 1
+                time.sleep(0.18)
+            else:
+                geom = [
+                    [round(float(nodes_out[u]["lng"]), 5), round(float(nodes_out[u]["lat"]), 5)],
+                    [round(float(nodes_out[v]["lng"]), 5), round(float(nodes_out[v]["lat"]), 5)],
+                ]
 
-    return G, nodes_out, adjacency
+            G.add_edge(
+                u,
+                v,
+                weight_km=weight_km,
+                road_name=road_name,
+                asset_id=asset_id,
+                is_lahar_path=is_lahar,
+                indga=indga,
+                landslide_risk=landslide_risk,
+            )
+            edge_base = {
+                "weightKm": round(weight_km, 2),
+                "roadName": road_name,
+                "isLaharPath": is_lahar,
+                "indga": indga,
+                "landslideRisk": landslide_risk,
+            }
+            if asset_id:
+                edge_base["assetId"] = asset_id
+            adjacency[u].append({"to": v, **edge_base, "geometry": geom})
+            adjacency[v].append({"to": u, **edge_base, "geometry": list(reversed(geom))})
+            edges_out.append({
+                "from": u,
+                "to": v,
+                "weightKm": round(weight_km, 2),
+                "roadName": road_name,
+                "assetId": asset_id,
+                "isLaharPath": is_lahar,
+                "indga": indga,
+                "landslideRisk": landslide_risk,
+                "geometry": geom,
+            })
+
+    if fetch_road_geometries:
+        print(f"[build_data] Snapped {osrm_hits}/{len(ROAD_EDGES)} corridor edges to real OpenStreetMap road polylines.", flush=True)
+
+    return G, nodes_out, adjacency, edges_out
 
 
 def safe_subgraph(G: nx.Graph, blocked_asset_ids: set[str] | None = None, avoid_lahar: bool = True) -> nx.Graph:
@@ -1137,6 +1273,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Pre-build Semeru corridor NetworkX graph and MAGMA my-location cache.")
     parser.add_argument("--offline", action="store_true", help="Skip live MAGMA my-location HTTP calls and use deterministic local geological fallback profiles.")
     parser.add_argument("--reuse-profiles", action="store_true", help="Reuse previously pre-cached MAGMA my-location profiles from data/semeru_assets.json while rebuilding NetworkX graph metrics.")
+    parser.add_argument("--reuse-geometry", action="store_true", help="Reuse previously snapped OSRM road polylines from data/semeru_graph.json.")
     parser.add_argument("--probe", action="store_true", help="Run a single live GET /api/public/geohazard/my-location check and print the JSON structure.")
     parser.add_argument("--probe-lat", type=float, default=-8.2573, help="Latitude for --probe")
     parser.add_argument("--probe-lng", type=float, default=112.9779, help="Longitude for --probe")
@@ -1148,8 +1285,21 @@ def main() -> int:
             print(json.dumps(payload, indent=2, ensure_ascii=False))
         return 0 if payload is not None else 1
 
+    reused_edge_geometries: dict[tuple[str, str], list[list[float]]] | None = None
+    existing_graph_path = DATA_DIR / "semeru_graph.json"
+    if args.reuse_geometry and existing_graph_path.exists():
+        existing_graph = json.loads(existing_graph_path.read_text(encoding="utf-8"))
+        reused_edge_geometries = {
+            (e["from"], e["to"]): e["geometry"]
+            for e in existing_graph.get("edges", [])
+            if isinstance(e.get("geometry"), list) and len(e["geometry"]) >= 2
+        }
+
     print(f"[build_data] Building NetworkX graph for {len(VITAL_ASSETS)} vital assets and {len(VILLAGES)} villages...")
-    G, nodes_out, adjacency = build_corridor_graph()
+    G, nodes_out, adjacency, edges_out = build_corridor_graph(
+        fetch_road_geometries=not args.offline,
+        reused_edge_geometries=reused_edge_geometries,
+    )
     betweenness_map, dependencies_map, villages_summary = compute_networkx_metrics(G)
 
     now_iso = datetime.now(timezone.utc).isoformat()
@@ -1210,6 +1360,7 @@ def main() -> int:
             else:
                 fallback_hits += 1
 
+            profile = apply_corridor_profile_floor(aid, profile, fallback)
             dep_villages, dep_pop = dependencies_map[aid]
             hazard_profile_out: dict[str, Any] = {
                 "volcano_indga": profile["volcano_indga"],
@@ -1252,20 +1403,6 @@ def main() -> int:
         "fallback_my_location_hits": fallback_hits,
         "assets": assets_out,
     }
-
-    edges_out = [
-        {
-            "from": u,
-            "to": v,
-            "weightKm": round(weight_km, 2),
-            "roadName": road_name,
-            "assetId": asset_id,
-            "isLaharPath": is_lahar,
-            "indga": indga,
-            "landslideRisk": landslide_risk,
-        }
-        for u, v, weight_km, road_name, asset_id, is_lahar, indga, landslide_risk in ROAD_EDGES
-    ]
 
     semeru_graph_doc = {
         "generatedAt": now_iso,
