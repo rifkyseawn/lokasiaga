@@ -225,7 +225,11 @@ export function findSafeRoute(
     return emptyResult();
   }
 
-  const validTargets = new Set(targetNodes.filter((t) => Boolean(nodes[t])));
+  const nodeBlocked = (id: string) => {
+    const assetId = nodes[id]?.assetId;
+    return assetId !== undefined && blocked.has(assetId);
+  };
+  const validTargets = new Set(targetNodes.filter((t) => Boolean(nodes[t]) && !nodeBlocked(t)));
   if (validTargets.size === 0) {
     return emptyResult();
   }
@@ -258,6 +262,7 @@ export function findSafeRoute(
 
     for (const edge of adj[u] ?? []) {
       if (edge.assetId && blocked.has(edge.assetId)) continue;
+      if (nodeBlocked(edge.to)) continue;
       if (avoidLahar && (edge.isLaharPath || (edge.indga ?? 0) >= 3)) continue;
       const alt = best + edge.weightKm;
       if (alt < (dist.get(edge.to) ?? Infinity)) {

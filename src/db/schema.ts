@@ -97,3 +97,9 @@ export const roadSignals = pgTable("road_signals", {
   signalType: text("signal_type").default("jalan_terputus").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
+
+export const rateLimits = pgTable("rate_limits", {
+  key: text("key").primaryKey(),
+  hits: timestamp("hits", { withTimezone: true }).array().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+}, (t) => [index("idx_rate_limits_updated").on(t.updatedAt)]);
