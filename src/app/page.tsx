@@ -1,11 +1,2053 @@
-export default function Home() {
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  CloudLightning,
+  CloudRain,
+  Compass,
+  Hospital,
+  Info,
+  MapPin,
+  Navigation,
+  Plane,
+  Play,
+  Radar,
+  RefreshCw,
+  RotateCcw,
+  Route,
+  ShieldAlert,
+  Square,
+  TrainFront,
+  Users,
+  Waypoints,
+  Wind,
+  X,
+  Zap,
+} from "lucide-react";
+import semeruGraphRaw from "../../data/semeru_graph.json";
+import hazardZonesRaw from "../../data/hazard_zones_semeru.json";
+import { ComplianceBanner } from "@/components/ComplianceBanner";
+import { ComplianceFooter } from "@/components/ComplianceFooter";
+import { HazardMap } from "@/components/HazardMap";
+import { TopCommandBar } from "@/components/TopCommandBar";
+import type {
+  ApiMeta,
+  AppMode,
+  AssetSector,
+  BmkgNowcastData,
+  OfficialSemeruSummary,
+  PriorityAssetItem,
+  PriorityTier,
+  RoutePayload,
+  SectorFilter,
+  UserGpsPosition,
+  VillageRouteData,
+  WeatherContextData,
+  ZoneCheckData,
+} from "@/components/types";
+
+type SheetSnap = "peek" | "half" | "full";
+type PriorityFilter = "all" | PriorityTier;
+
+interface VillageOption {
+  id: string;
+  name: string;
+  district: string;
+  population: number;
+}
+
+interface VillageAdm4Meta {
+  adm4: string;
+  emsifaId: string;
+  reference: string;
+}
+
+// Kode wilayah Kemendagri (adm4) & referensi emsifa/api-wilayah-indonesia khusus tampilan UI warga
+// (tidak mengubah field backend/graf di data/semeru_graph.json)
+const VILLAGE_ADM4_MAP: Record<string, VillageAdm4Meta> = {
+  village_pronojiwo: { adm4: "35.08.02.2002", emsifaId: "3508020002", reference: "emsifa/api-wilayah-indonesia" },
+  village_supiturang: { adm4: "35.08.02.2006", emsifaId: "3508020006", reference: "emsifa/api-wilayah-indonesia" },
+  village_oro_oro_ombo: { adm4: "35.08.02.2005", emsifaId: "3508020005", reference: "emsifa/api-wilayah-indonesia" },
+  village_tempursari: { adm4: "35.08.01.2005", emsifaId: "3508010005", reference: "emsifa/api-wilayah-indonesia" },
+  village_sumberwuluh: { adm4: "35.08.03.2005", emsifaId: "3508030005", reference: "emsifa/api-wilayah-indonesia" },
+  village_jugosari: { adm4: "35.08.03.2001", emsifaId: "3508030001", reference: "emsifa/api-wilayah-indonesia" },
+  village_penanggal: { adm4: "35.08.03.2007", emsifaId: "3508030007", reference: "emsifa/api-wilayah-indonesia" },
+  village_candipuro: { adm4: "35.08.03.2003", emsifaId: "3508030003", reference: "emsifa/api-wilayah-indonesia" },
+  village_pasirian: { adm4: "35.08.04.2008", emsifaId: "3508040008", reference: "emsifa/api-wilayah-indonesia" },
+  village_pasrujambe: { adm4: "35.08.15.2001", emsifaId: "3508150001", reference: "emsifa/api-wilayah-indonesia" },
+};
+
+const VILLAGE_OPTIONS = (semeruGraphRaw.villages as VillageOption[]).map((v) => ({
+  id: v.id,
+  name: v.name,
+  district: v.district,
+  population: v.population,
+  adm4: VILLAGE_ADM4_MAP[v.id]?.adm4 ?? "--",
+  adm4Reference: VILLAGE_ADM4_MAP[v.id]?.reference ?? "emsifa/api-wilayah-indonesia",
+}));
+
+function formatClockWib(iso: string | null | undefined): string {
+  if (!iso) return "--:-- WIB";
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return iso;
+  try {
+    const t = new Intl.DateTimeFormat("id-ID", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+      timeZone: "Asia/Jakarta",
+    }).format(parsed);
+    return `${t} WIB`;
+  } catch {
+    return iso;
+  }
+}
+
+interface LocalHazardCircle {
+  centerLat: number;
+  centerLng: number;
+  radiusKm: number;
+}
+
+const LOCAL_HAZARD_ZONES = (hazardZonesRaw.zones as LocalHazardCircle[]).map((z) => ({
+  centerLat: z.centerLat,
+  centerLng: z.centerLng,
+  radiusKm: z.radiusKm,
+}));
+
+function haversineKmLocal(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const r = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLng = ((lng2 - lng1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+  return 2 * r * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function isPointInLocalHazardZones(lat: number, lng: number): boolean {
+  return LOCAL_HAZARD_ZONES.some(
+    (z) => haversineKmLocal(lat, lng, z.centerLat, z.centerLng) <= z.radiusKm,
+  );
+}
+
+function bearingDegLocal(lng1: number, lat1: number, lng2: number, lat2: number): number {
+  const phi1 = (lat1 * Math.PI) / 180;
+  const phi2 = (lat2 * Math.PI) / 180;
+  const dLambda = ((lng2 - lng1) * Math.PI) / 180;
+  const y = Math.sin(dLambda) * Math.cos(phi2);
+  const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLambda);
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+
+interface PolylineMetrics {
+  coords: [number, number][];
+  cumKm: number[];
+  totalKm: number;
+}
+
+function buildPolylineMetrics(coords: [number, number][]): PolylineMetrics {
+  const cumKm: number[] = [0];
+  let total = 0;
+  for (let i = 1; i < coords.length; i++) {
+    total += haversineKmLocal(coords[i - 1][1], coords[i - 1][0], coords[i][1], coords[i][0]);
+    cumKm.push(total);
+  }
+  return { coords, cumKm, totalKm: total };
+}
+
+function pointAtDistanceKm(metrics: PolylineMetrics, targetKm: number): [number, number] {
+  const { coords, cumKm, totalKm } = metrics;
+  if (coords.length === 0) return [112.96, -8.13];
+  if (targetKm <= 0 || totalKm <= 0) return coords[0];
+  if (targetKm >= totalKm) return coords[coords.length - 1];
+  let lo = 0;
+  let hi = cumKm.length - 1;
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >> 1;
+    if (cumKm[mid] <= targetKm) lo = mid;
+    else hi = mid;
+  }
+  const segLen = cumKm[hi] - cumKm[lo];
+  const t = segLen > 0 ? (targetKm - cumKm[lo]) / segLen : 0;
+  return [
+    coords[lo][0] + (coords[hi][0] - coords[lo][0]) * t,
+    coords[lo][1] + (coords[hi][1] - coords[lo][1]) * t,
+  ];
+}
+
+function sampleRouteState(
+  metrics: PolylineMetrics,
+  fraction: number,
+): {
+  lat: number;
+  lng: number;
+  headingDeg: number;
+  traveledKm: number;
+  totalKm: number;
+  traveledCoords: [number, number][];
+} {
+  const clamped = Math.max(0, Math.min(1, fraction));
+  const distKm = metrics.totalKm * clamped;
+  const [lng, lat] = pointAtDistanceKm(metrics, distKm);
+  const lookAheadKm = Math.min(metrics.totalKm, distKm + 0.3);
+  const [aheadLng, aheadLat] = pointAtDistanceKm(metrics, lookAheadKm);
+  const [fallbackPrevLng, fallbackPrevLat] = pointAtDistanceKm(metrics, Math.max(0, distKm - 0.2));
+  const headingDeg =
+    lookAheadKm - distKm > 0.01
+      ? bearingDegLocal(lng, lat, aheadLng, aheadLat)
+      : bearingDegLocal(fallbackPrevLng, fallbackPrevLat, lng, lat);
+
+  const traveledCoords: [number, number][] = [];
+  for (let i = 0; i < metrics.coords.length; i++) {
+    if (metrics.cumKm[i] <= distKm) {
+      traveledCoords.push(metrics.coords[i]);
+    } else {
+      break;
+    }
+  }
+  traveledCoords.push([lng, lat]);
+
+  return { lat, lng, headingDeg, traveledKm: distKm, totalKm: metrics.totalKm, traveledCoords };
+}
+
+const SECTOR_OPTIONS: Array<{
+  id: SectorFilter;
+  shortLabel: string;
+}> = [
+  { id: "all", shortLabel: "Semua" },
+  { id: "pu_bridge", shortLabel: "Jembatan" },
+  { id: "health_facility", shortLabel: "Kesehatan" },
+  { id: "pln_substation", shortLabel: "PLN" },
+  { id: "rail_airport", shortLabel: "Rel/Bandara" },
+];
+
+function SectorIcon({ sector, assetId }: { sector: AssetSector; assetId?: string }) {
+  if (sector === "pu_bridge") return <Waypoints className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />;
+  if (sector === "health_facility") return <Hospital className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />;
+  if (sector === "pln_substation") return <Zap className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />;
+  if (assetId?.includes("bandara")) return <Plane className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />;
+  return <TrainFront className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />;
+}
+
+function sectorLabel(sector: AssetSector): string {
+  switch (sector) {
+    case "pu_bridge":
+      return "Jembatan / PU";
+    case "health_facility":
+      return "RS / Puskesmas";
+    case "pln_substation":
+      return "Gardu PLN";
+    case "rail_airport":
+      return "Rel KAI / Bandara";
+  }
+}
+
+function priorityScorePillClasses(priority: PriorityTier): string {
+  if (priority === "P1") return "bg-red-600 text-white";
+  if (priority === "P2") return "bg-amber-50 text-amber-800 ring-1 ring-amber-200/90";
+  return "bg-slate-100 text-slate-700 ring-1 ring-slate-200/80";
+}
+
+function sectorTileClasses(priority: PriorityTier): string {
+  if (priority === "P1") return "bg-red-50 text-red-700 ring-1 ring-red-200/80";
+  if (priority === "P2") return "bg-amber-50 text-amber-700 ring-1 ring-amber-200/80";
+  return "bg-slate-100 text-slate-600 ring-1 ring-slate-200/80";
+}
+
+function pillarBarColor(val: number, max: number): string {
+  const ratio = max > 0 ? val / max : 0;
+  if (ratio >= 0.75) return "bg-red-600";
+  if (ratio >= 0.45) return "bg-amber-500";
+  return "bg-slate-800";
+}
+
+function activeFactors(entries: Array<[string, number]>): Array<{ label: string; pts: number }> {
+  return entries.filter(([, pts]) => pts > 0).map(([label, pts]) => ({ label, pts }));
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === "object" ? (value as Record<string, unknown>) : undefined;
+}
+
+function parseOfficialSummary(overviewData: Record<string, unknown> | null): OfficialSemeruSummary {
+  if (!overviewData) {
+    return {
+      volcanoName: "Gunung Semeru (SMR)",
+      statusText: null,
+      releasedAt: null,
+      recommendation: null,
+      vonaCode: null,
+      vonaDescription: null,
+      venSummary: null,
+      deltaCount: 0,
+    };
+  }
+
+  const varWrap = asRecord(overviewData.var);
+  const varPayload = varWrap?.payload;
+  const varList = Array.isArray(varPayload) ? varPayload : asRecord(varPayload)?.data;
+  const smrVar = Array.isArray(varList)
+    ? varList.map(asRecord).find((entry) => asRecord(entry?.gunung_api)?.code === "SMR")
+    : undefined;
+  const laporan = asRecord(smrVar?.laporan_terakhir);
+  const recommendation = typeof laporan?.rekomendasi === "string" ? laporan.rekomendasi : null;
+
+  const statusWrap = asRecord(overviewData.status);
+  const statusGroups = asRecord(statusWrap?.payload)?.latest;
+  const smrGroup = Array.isArray(statusGroups)
+    ? statusGroups
+        .map(asRecord)
+        .find(
+          (group) =>
+            Array.isArray(group?.daftar_gunungapi) &&
+            group.daftar_gunungapi.map(asRecord).some((v) => v?.name === "Semeru"),
+        )
+    : undefined;
+  const statusText =
+    typeof smrGroup?.status === "string"
+      ? smrGroup.status
+      : typeof asRecord(smrVar?.gunung_api)?.status === "number"
+        ? `Level ${asRecord(smrVar?.gunung_api)?.status}`
+        : null;
+
+  const vonaWrap = asRecord(overviewData.vona);
+  const vonaData = asRecord(asRecord(vonaWrap?.payload)?.data);
+  const vonaCode =
+    vonaData?.code_id === "SMR" && typeof vonaData.cu_code === "string" ? vonaData.cu_code : null;
+  const vonaDescription =
+    vonaData?.code_id === "SMR" && typeof vonaData.vch_other === "string"
+      ? vonaData.vch_other
+      : typeof vonaData?.vas === "string"
+        ? vonaData.vas
+        : null;
+
+  const venWrap = asRecord(overviewData.ven);
+  const venData = asRecord(asRecord(venWrap?.payload)?.data);
+  const venSummary =
+    venData?.code_ga === "SMR" && typeof asRecord(venData.deskripsi)?.visual === "string"
+      ? String(asRecord(venData.deskripsi)?.visual)
+      : null;
+
+  const deltas = Array.isArray(overviewData.deltas) ? overviewData.deltas : [];
+  const releasedAt =
+    typeof laporan?.tanggal === "string"
+      ? laporan.tanggal
+      : typeof varWrap?.released_at === "string"
+        ? varWrap.released_at
+        : null;
+
+  return {
+    volcanoName: "Gunung Semeru (SMR)",
+    statusText,
+    releasedAt,
+    recommendation,
+    vonaCode,
+    vonaDescription,
+    venSummary,
+    deltaCount: deltas.length,
+  };
+}
+
+function firstMeaningfulLine(text: string): string {
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && line.toLowerCase() !== "rekomendasi");
+  return lines[0] ?? text.trim();
+}
+
+export default function HomePage() {
+  const [mode, setMode] = useState<AppMode>("posko");
+  const [sectorFilter, setSectorFilter] = useState<SectorFilter>("all");
+  const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
+  const [assets, setAssets] = useState<PriorityAssetItem[]>([]);
+  const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
+  const [hoveredAssetId, setHoveredAssetId] = useState<string | null>(null);
+  const [weather, setWeather] = useState<WeatherContextData | null>(null);
+  const [bmkgNowcast, setBmkgNowcast] = useState<BmkgNowcastData | null>(null);
+  const [showFullBmkg, setShowFullBmkg] = useState(false);
+  const [officialSummary, setOfficialSummary] = useState<OfficialSemeruSummary>(() =>
+    parseOfficialSummary(null),
+  );
+  const [meta, setMeta] = useState<ApiMeta>({
+    source: "MAGMA Indonesia, PVMBG",
+    weather_source: "Open-Meteo (CC BY 4.0)",
+    released_at: null,
+    fetched_at: null,
+    is_stale: false,
+    is_simulation: false,
+    disclaimer: "Bukan kanal peringatan resmi PVMBG. Rujuk magma.esdm.go.id untuk informasi resmi.",
+  });
+
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [isOnline, setIsOnline] = useState(true);
+  const [showAuthNotice, setShowAuthNotice] = useState(false);
+  const [showFullRecommendation, setShowFullRecommendation] = useState(false);
+
+  // Active route & public mode state
+  const [activeRoute, setActiveRoute] = useState<RoutePayload | null>(null);
+  const [routeLoading, setRouteLoading] = useState(false);
+  const [selectedVillage, setSelectedVillage] = useState<string>("Pronojiwo");
+  const [villageRouteData, setVillageRouteData] = useState<VillageRouteData | null>(null);
+  const [zoneCheckData, setZoneCheckData] = useState<ZoneCheckData | null>(null);
+  const [simulationActive, setSimulationActive] = useState(false);
+  const [simulationLabel, setSimulationLabel] = useState<string | null>(null);
+  const [highlightedPoint, setHighlightedPoint] = useState<{
+    lat: number;
+    lng: number;
+    label: string;
+  } | null>(null);
+  const [navigation3D, setNavigation3D] = useState(false);
+  const [userPosition, setUserPosition] = useState<UserGpsPosition | null>(null);
+  const [isNavigatingExit, setIsNavigatingExit] = useState(false);
+  const [traveledCoordinates, setTraveledCoordinates] = useState<[number, number][] | null>(null);
+  const [navProgress, setNavProgress] = useState<{
+    traveledKm: number;
+    totalKm: number;
+    inHazardZone: boolean;
+    arrived: boolean;
+  } | null>(null);
+
+  const rafRef = useRef<number | null>(null);
+  const detailScrollRef = useRef<HTMLDivElement | null>(null);
+  const simulationActiveRef = useRef(false);
+  simulationActiveRef.current = simulationActive;
+
+  const [sheetSnap, setSheetSnap] = useState<SheetSnap>("half");
+
+  useEffect(() => {
+    if (detailScrollRef.current) {
+      detailScrollRef.current.scrollTop = 0;
+    }
+  }, [selectedAssetId]);
+
+  const stopExitSimulation = useCallback(() => {
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    setIsNavigatingExit(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, []);
+
+  const fetchDashboardData = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError(null);
+    try {
+      const [overviewRes, priorityRes, bmkgRes] = await Promise.all([
+        fetch("/api/magma/overview", { cache: "no-store" }),
+        fetch("/api/assets/priority", { cache: "no-store" }),
+        fetch("/api/weather/bmkg-nowcast", { cache: "no-store" }).catch(() => null),
+      ]);
+
+      const overviewJson = (await overviewRes.json().catch(() => null)) as {
+        meta?: ApiMeta;
+        data?: Record<string, unknown>;
+      } | null;
+      const priorityJson = (await priorityRes.json().catch(() => null)) as {
+        meta?: ApiMeta;
+        data?: { assets?: PriorityAssetItem[]; weather?: WeatherContextData | null; error?: string };
+      } | null;
+      const bmkgJson = bmkgRes && bmkgRes.ok
+        ? ((await bmkgRes.json().catch(() => null)) as BmkgNowcastData | null)
+        : null;
+
+      if (bmkgJson) {
+        setBmkgNowcast(bmkgJson);
+      }
+
+      if (overviewJson?.data && !overviewJson.data.error) {
+        setOfficialSummary(parseOfficialSummary(overviewJson.data));
+      }
+
+      if (priorityRes.ok && priorityJson?.data?.assets) {
+        setAssets(priorityJson.data.assets);
+        setWeather(priorityJson.data.weather ?? null);
+        if (priorityJson.meta) {
+          setMeta(priorityJson.meta);
+        }
+      } else {
+        setLoadError(
+          priorityJson?.data?.error ??
+            "Data prioritas aset belum dapat dimuat dari server lokal/PostgreSQL.",
+        );
+        if (overviewJson?.meta) {
+          setMeta(overviewJson.meta);
+        }
+      }
+    } catch {
+      setLoadError("Gagal terhubung ke API LokaSiaga. Periksa koneksi jaringan atau server lokal.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    setIsOnline(typeof navigator !== "undefined" ? navigator.onLine : true);
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, []);
+
+  useEffect(() => {
+    void fetchDashboardData();
+    const timer = window.setInterval(() => {
+      void fetchDashboardData();
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [fetchDashboardData]);
+
+  const loadAssetEvacuationRoute = useCallback(async (asset: PriorityAssetItem) => {
+    setRouteLoading(true);
+    try {
+      const params = new URLSearchParams({
+        from_asset_id: asset.asset_id,
+        to_sector: "health_facility",
+      });
+      const res = await fetch(`/api/route/evacuation?${params.toString()}`, { cache: "no-store" });
+      if (!res.ok) {
+        setActiveRoute(null);
+        return;
+      }
+      const json = (await res.json()) as { data?: { route?: RoutePayload | null } };
+      setActiveRoute(json.data?.route ?? null);
+    } catch {
+      setActiveRoute(null);
+    } finally {
+      setRouteLoading(false);
+    }
+  }, []);
+
+  const handleSelectAsset = useCallback(
+    (asset: PriorityAssetItem) => {
+      setSelectedAssetId(asset.asset_id);
+      setHighlightedPoint(null);
+      if (mode === "posko") {
+        if (asset.sector === "health_facility") {
+          setActiveRoute(null);
+          setRouteLoading(false);
+        } else {
+          void loadAssetEvacuationRoute(asset);
+        }
+      }
+    },
+    [mode, loadAssetEvacuationRoute],
+  );
+
+  const handleCloseInspector = useCallback(() => {
+    setSelectedAssetId(null);
+    setActiveRoute(null);
+  }, []);
+
+  const loadVillageRoute = useCallback(
+    async (villageName: string, avoidAssetId?: string) => {
+      stopExitSimulation();
+      setNavProgress(null);
+      setTraveledCoordinates(null);
+      setRouteLoading(true);
+      try {
+        const params = new URLSearchParams({ village_name: villageName });
+        if (avoidAssetId) params.set("avoid_asset_id", avoidAssetId);
+        const res = await fetch(`/api/public/village-route?${params.toString()}`, {
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const json = (await res.json()) as { data?: VillageRouteData };
+        if (json.data) {
+          setVillageRouteData(json.data);
+          // Jangan menghapus kotak peringatan PVMBG jika Mode Simulasi Zona masih aktif
+          if (!simulationActiveRef.current) {
+            setZoneCheckData(null);
+          }
+          const chosenRoute = json.data.alternate_evacuation_route ?? json.data.primary_route ?? null;
+          setActiveRoute(chosenRoute);
+          setHighlightedPoint({
+            lat: json.data.village.lat,
+            lng: json.data.village.lng,
+            label: `Desa ${json.data.village.name}`,
+          });
+
+          const coords = chosenRoute?.geojson?.geometry?.coordinates;
+          if (chosenRoute?.reachable && coords && coords.length >= 2) {
+            const metrics = buildPolylineMetrics(coords);
+            const startSample = sampleRouteState(metrics, 0);
+            const inZone = isPointInLocalHazardZones(startSample.lat, startSample.lng);
+            setUserPosition({
+              lat: startSample.lat,
+              lng: startSample.lng,
+              headingDeg: startSample.headingDeg,
+              label: `DESA ${json.data.village.name.toUpperCase()}`,
+              inHazardZone: inZone,
+            });
+          } else {
+            const inZone = isPointInLocalHazardZones(json.data.village.lat, json.data.village.lng);
+            setUserPosition({
+              lat: json.data.village.lat,
+              lng: json.data.village.lng,
+              headingDeg: 0,
+              label: `DESA ${json.data.village.name.toUpperCase()}`,
+              inHazardZone: inZone,
+            });
+          }
+          // Saat memilih desa, tetap di tampilan 2D utuh agar pengguna melihat seluruh jalur dulu;
+          // 3D aktif mulus saat klik "Simulasi Masuk Zona Rawan", "Simulasi Jalan Keluar", atau toggle "Navigasi 3D".
+          if (!simulationActiveRef.current) {
+            setNavigation3D(false);
+          }
+        }
+      } catch {
+        // ignore transient network error
+      } finally {
+        setRouteLoading(false);
+      }
+    },
+    [stopExitSimulation],
+  );
+
+  useEffect(() => {
+    if (mode === "public") {
+      setSelectedAssetId(null);
+      void loadVillageRoute(selectedVillage);
+    } else {
+      stopExitSimulation();
+      setZoneCheckData(null);
+      setHighlightedPoint(null);
+      setUserPosition(null);
+      setNavigation3D(false);
+      setNavProgress(null);
+      setTraveledCoordinates(null);
+      setSimulationActive(false);
+      setSimulationLabel(null);
+      setActiveRoute(null);
+    }
+  }, [mode, selectedVillage, loadVillageRoute, stopExitSimulation]);
+
+  const handleSimulateZoneEntry = async () => {
+    stopExitSimulation();
+    setNavProgress(null);
+    setTraveledCoordinates(null);
+    setRouteLoading(true);
+    try {
+      const res = await fetch(
+        "/api/public/zone-check?lat=-8.181508&lng=113.019303&simulate=true",
+        { cache: "no-store" },
+      );
+      if (!res.ok) return;
+      const json = (await res.json()) as { meta?: ApiMeta; data?: ZoneCheckData };
+      if (json.data) {
+        setZoneCheckData(json.data);
+        setSimulationActive(true);
+        setSimulationLabel("Simulasi Masuk Zona Gladak Perak");
+        setHighlightedPoint({
+          lat: -8.181508,
+          lng: 113.019303,
+          label: "Simulasi Posisi Gladak Perak",
+        });
+        const escapeRoute = json.data.escape_route ?? null;
+        setActiveRoute(escapeRoute);
+        const coords = escapeRoute?.geojson?.geometry?.coordinates;
+        const initialHeading =
+          coords && coords.length >= 2
+            ? sampleRouteState(buildPolylineMetrics(coords), 0).headingDeg
+            : 90;
+        setUserPosition({
+          lat: -8.181508,
+          lng: 113.019303,
+          headingDeg: initialHeading,
+          label: "SIMULASI · ZONA RAWAN",
+          inHazardZone: true,
+        });
+        setNavigation3D(true);
+      }
+    } finally {
+      setRouteLoading(false);
+    }
+  };
+
+  const handleStartExitSimulation = useCallback(() => {
+    const coords = activeRoute?.geojson?.geometry?.coordinates;
+    if (!activeRoute?.reachable || !coords || coords.length < 2) return;
+    stopExitSimulation();
+
+    const metrics = buildPolylineMetrics(coords);
+    if (metrics.totalKm <= 0) return;
+
+    // Kecepatan tenang & nyaman di mata (18–26 detik) tanpa memutar peta liar
+    const durationMs = Math.min(26_000, Math.max(16_000, metrics.totalKm * 1250));
+    const displayTotalKm = activeRoute.distance_km ?? metrics.totalKm;
+    setNavigation3D(true);
+    setIsNavigatingExit(true);
+
+    const startTime = performance.now();
+    const tick = (now: number) => {
+      const frac = Math.min(1, (now - startTime) / durationMs);
+      const sample = sampleRouteState(metrics, frac);
+      const inZone = isPointInLocalHazardZones(sample.lat, sample.lng);
+      const arrived = frac >= 1;
+
+      setUserPosition({
+        lat: sample.lat,
+        lng: sample.lng,
+        headingDeg: sample.headingDeg,
+        label: arrived
+          ? `TIBA · ${(activeRoute.target_name ?? "TITIK AMAN").toUpperCase()}`
+          : inZone
+            ? "KELUAR ZONA RAWAN"
+            : "JALUR AMAN · MENUJU FASKES",
+        inHazardZone: inZone,
+      });
+      setTraveledCoordinates(sample.traveledCoords);
+      setNavProgress({
+        traveledKm: Number((displayTotalKm * frac).toFixed(1)),
+        totalKm: Number(displayTotalKm.toFixed(1)),
+        inHazardZone: inZone,
+        arrived,
+      });
+
+      if (arrived) {
+        rafRef.current = null;
+        setIsNavigatingExit(false);
+        return;
+      }
+      rafRef.current = window.requestAnimationFrame(tick);
+    };
+
+    rafRef.current = window.requestAnimationFrame(tick);
+  }, [activeRoute, stopExitSimulation]);
+
+  const handleResetExitPosition = useCallback(() => {
+    stopExitSimulation();
+    setNavProgress(null);
+    setTraveledCoordinates(null);
+    const coords = activeRoute?.geojson?.geometry?.coordinates;
+    if (simulationActive) {
+      const heading =
+        coords && coords.length >= 2
+          ? sampleRouteState(buildPolylineMetrics(coords), 0).headingDeg
+          : 90;
+      setUserPosition({
+        lat: -8.181508,
+        lng: 113.019303,
+        headingDeg: heading,
+        label: "SIMULASI · ZONA RAWAN",
+        inHazardZone: true,
+      });
+      return;
+    }
+    if (coords && coords.length >= 2) {
+      const startSample = sampleRouteState(buildPolylineMetrics(coords), 0);
+      setUserPosition({
+        lat: startSample.lat,
+        lng: startSample.lng,
+        headingDeg: startSample.headingDeg,
+        label: `DESA ${selectedVillage.toUpperCase()}`,
+        inHazardZone: isPointInLocalHazardZones(startSample.lat, startSample.lng),
+      });
+    }
+  }, [activeRoute, simulationActive, selectedVillage, stopExitSimulation]);
+
+  const handleExitSimulation = () => {
+    stopExitSimulation();
+    setNavProgress(null);
+    setTraveledCoordinates(null);
+    setSimulationActive(false);
+    setSimulationLabel(null);
+    setZoneCheckData(null);
+    setHighlightedPoint(null);
+    setNavigation3D(false);
+    if (mode === "public") {
+      void loadVillageRoute(selectedVillage);
+    } else {
+      setUserPosition(null);
+      setActiveRoute(null);
+    }
+  };
+
+  const sectorCounts = useMemo(() => {
+    const map: Record<SectorFilter, number> = {
+      all: assets.length,
+      pu_bridge: 0,
+      health_facility: 0,
+      pln_substation: 0,
+      rail_airport: 0,
+    };
+    for (const a of assets) {
+      map[a.sector]++;
+    }
+    return map;
+  }, [assets]);
+
+  const counts = useMemo(() => {
+    let p1 = 0;
+    let p2 = 0;
+    let p3 = 0;
+    for (const item of assets) {
+      if (sectorFilter !== "all" && item.sector !== sectorFilter) continue;
+      if (item.priority === "P1") p1++;
+      else if (item.priority === "P2") p2++;
+      else p3++;
+    }
+    return { p1, p2, p3 };
+  }, [assets, sectorFilter]);
+
+  const filteredAssets = useMemo(() => {
+    return assets.filter((a) => {
+      if (sectorFilter !== "all" && a.sector !== sectorFilter) return false;
+      if (priorityFilter !== "all" && a.priority !== priorityFilter) return false;
+      return true;
+    });
+  }, [assets, sectorFilter, priorityFilter]);
+
+  const disruptedAssetIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const a of assets) {
+      if (
+        a.inspection_status === "ditutup" ||
+        (a.sector === "pu_bridge" &&
+          (a.score_breakdown.profile_detail.lahar_advisory > 0 ||
+            a.score_breakdown.profile_detail.volcano_indga >= 9))
+      ) {
+        set.add(a.asset_id);
+      }
+    }
+    for (const id of activeRoute?.avoided_asset_ids ?? []) {
+      set.add(id);
+    }
+    if (villageRouteData?.avoided_on_request) {
+      set.add(villageRouteData.avoided_on_request);
+    }
+    return [...set];
+  }, [assets, activeRoute, villageRouteData]);
+
+  const mapAssets = useMemo(() => {
+    if (mode === "posko") return filteredAssets;
+    const disrupted = new Set(disruptedAssetIds);
+    return assets.filter(
+      (a) => a.sector === "health_facility" || disrupted.has(a.asset_id) || a.priority === "P1",
+    );
+  }, [mode, filteredAssets, assets, disruptedAssetIds]);
+
+  const avoidedCorridorAssets = useMemo(() => {
+    const avoided = new Set<string>(villageRouteData?.alternate_evacuation_route?.avoided_asset_ids ?? []);
+    if (villageRouteData?.avoided_on_request) {
+      avoided.add(villageRouteData.avoided_on_request);
+    }
+    return assets.filter((a) => a.sector === "pu_bridge" && avoided.has(a.asset_id));
+  }, [assets, villageRouteData]);
+
+  const selectedAsset = useMemo(
+    () => assets.find((a) => a.asset_id === selectedAssetId) ?? null,
+    [assets, selectedAssetId],
+  );
+
+  const selectedVillageAdm4 = useMemo(() => {
+    const targetId = villageRouteData?.village.id;
+    if (targetId && VILLAGE_ADM4_MAP[targetId]) {
+      return VILLAGE_ADM4_MAP[targetId];
+    }
+    const found = VILLAGE_OPTIONS.find((v) => v.name === selectedVillage);
+    return found ? VILLAGE_ADM4_MAP[found.id] ?? null : null;
+  }, [villageRouteData, selectedVillage]);
+
+  const isSimulation = meta.is_simulation || simulationActive;
+
+  const cycleSheetSnap = () => {
+    setSheetSnap((prev) => (prev === "peek" ? "half" : prev === "half" ? "full" : "peek"));
+  };
+
+  const sheetHeightClass =
+    sheetSnap === "peek" ? "h-[34%]" : sheetSnap === "half" ? "h-[56%]" : "h-[84%]";
+
+  const togglePriorityFilter = (tier: PriorityTier) => {
+    setPriorityFilter((prev) => (prev === tier ? "all" : tier));
+  };
+
+  const panelBody = (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white">
+      {mode === "posko" ? (
+        selectedAsset ? (
+          /* MASTER-DETAIL INSPECTOR (Airbnb Listing Detail × Linear Issue Inspector) */
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white">
+            <div className="z-10 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-slate-200/80 bg-white px-5">
+              <button
+                type="button"
+                onClick={handleCloseInspector}
+                className="inline-flex items-center gap-1.5 rounded-full py-1 pr-3 pl-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                <span>Antrean ({filteredAssets.length})</span>
+              </button>
+              <span className="mono-num rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
+                {selectedAsset.lat.toFixed(4)}, {selectedAsset.lng.toFixed(4)}
+              </span>
+            </div>
+
+            <div
+              ref={detailScrollRef}
+              key={selectedAsset.asset_id}
+              className="ops-scroll min-h-0 flex-1 overflow-y-auto px-5 py-5"
+            >
+              <div className="space-y-5">
+                {/* Identitas Aset & Skor */}
+                <section>
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`mono-num inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${priorityScorePillClasses(
+                            selectedAsset.priority,
+                          )}`}
+                        >
+                          {selectedAsset.priority}
+                        </span>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
+                          <SectorIcon sector={selectedAsset.sector} assetId={selectedAsset.asset_id} />
+                          <span>{sectorLabel(selectedAsset.sector)}</span>
+                        </span>
+                        <span className="text-[11px] font-medium capitalize text-slate-500">
+                          {selectedAsset.inspection_status.replace("_", " ")}
+                        </span>
+                      </div>
+
+                      <h2 className="mt-2.5 text-[17px] font-semibold leading-snug tracking-[-0.02em] text-slate-950">
+                        {selectedAsset.name}
+                      </h2>
+                      <p className="mt-0.5 text-xs text-slate-500">{selectedAsset.priority_label}</p>
+                    </div>
+
+                    <div className="flex shrink-0 flex-col items-center justify-center rounded-2xl bg-slate-50 px-3.5 py-2 ring-1 ring-slate-200/80">
+                      <span className="mono-num text-[22px] font-bold leading-none text-slate-950">
+                        {selectedAsset.total_score}
+                      </span>
+                      <span className="mono-num mt-1 text-[10px] font-medium text-slate-500">
+                        dari 100
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Kartu Status Faskes / Rute Aman */}
+                  {selectedAsset.sector === "health_facility" ? (
+                    <div className="mt-4 flex items-start gap-3 rounded-xl border border-emerald-200/90 bg-emerald-50/70 p-3.5">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-safe-fg shadow-2xs ring-1 ring-emerald-200/80">
+                        <Hospital className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0 text-xs">
+                        <p className="font-semibold text-emerald-900">
+                          Aset ini merupakan fasilitas kesehatan rujukan tujuan evakuasi.
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-emerald-800/80">
+                          Dipakai sebagai simpul tujuan aman untuk rute evakuasi koridor Semeru.
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-4 rounded-xl border border-slate-200/90 bg-slate-50/80 p-3.5">
+                      {routeLoading ? (
+                        <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
+                          <Route className="h-4 w-4 animate-pulse text-p3-fg" strokeWidth={2} aria-hidden="true" />
+                          <span>Menghitung rute aman ke fasilitas kesehatan terdekat...</span>
+                        </div>
+                      ) : activeRoute?.reachable ? (
+                        <div className="flex items-start gap-3">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-p3-fg shadow-2xs ring-1 ring-slate-200/80">
+                            <Route className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-baseline justify-between gap-2">
+                              <p className="truncate text-xs font-semibold text-slate-900">
+                                {activeRoute.target_name}
+                              </p>
+                              <span className="mono-num shrink-0 rounded-full bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-white">
+                                {activeRoute.distance_km?.toFixed(1)} km
+                              </span>
+                            </div>
+                            <p className="mt-1 text-[11px] leading-snug text-slate-500">
+                              {activeRoute.notice}
+                            </p>
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="text-xs font-medium text-slate-600">
+                          Rute evakuasi belum tersedia untuk titik ini.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </section>
+
+                {/* Rincian Skor Operasional */}
+                <section className="border-t border-slate-100 pt-4">
+                  <div className="flex items-baseline justify-between">
+                    <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-slate-900">
+                      Rincian skor operasional
+                    </h3>
+                    <span className="text-[11px] text-slate-500">3 pilar deterministik</span>
+                  </div>
+
+                  <div className="mt-3 space-y-3.5">
+                    {(
+                      [
+                        {
+                          label: "Profil bahaya lokasi",
+                          val: selectedAsset.score_breakdown.profile_my_location_max30,
+                          max: 30,
+                          chips: activeFactors([
+                            ["KRB", selectedAsset.score_breakdown.profile_detail.volcano_indga],
+                            ["Lahar", selectedAsset.score_breakdown.profile_detail.lahar_advisory],
+                            ["Longsor", selectedAsset.score_breakdown.profile_detail.ground_movement],
+                            ["Gempa", selectedAsset.score_breakdown.profile_detail.earthquake_zone],
+                            ["Tsunami", selectedAsset.score_breakdown.profile_detail.tsunami_zone],
+                          ]),
+                        },
+                        {
+                          label: "Paparan rilis MAGMA & cuaca",
+                          val: selectedAsset.score_breakdown.exposure_magma_weather_max35,
+                          max: 35,
+                          chips: activeFactors([
+                            ["Gunung api", selectedAsset.score_breakdown.exposure_detail.volcano_activity_proximity],
+                            ["VONA", selectedAsset.score_breakdown.exposure_detail.vona_ash_exposure],
+                            ["Gempa rilis", selectedAsset.score_breakdown.exposure_detail.earthquake_tsunami_release],
+                            ["Cuaca", selectedAsset.score_breakdown.exposure_detail.weather_context_open_meteo],
+                          ]),
+                        },
+                        {
+                          label: "Kritikalitas koridor & warga",
+                          val: selectedAsset.score_breakdown.criticality_network_max35,
+                          max: 35,
+                          chips: activeFactors([
+                            ["NetworkX", selectedAsset.score_breakdown.criticality_detail.betweenness_networkx],
+                            ["Populasi", selectedAsset.score_breakdown.criticality_detail.dependent_population],
+                            ["Sinyal warga", selectedAsset.score_breakdown.criticality_detail.citizen_road_signals],
+                            ["Status tutup", selectedAsset.score_breakdown.criticality_detail.disruption_status_bonus],
+                          ]),
+                        },
+                      ] as const
+                    ).map((row) => (
+                      <div key={row.label}>
+                        <div className="flex items-baseline justify-between gap-2 text-xs">
+                          <span className="font-medium text-slate-700">{row.label}</span>
+                          <span className="mono-num font-semibold text-slate-900">
+                            {row.val}
+                            <span className="font-normal text-slate-400">/{row.max}</span>
+                          </span>
+                        </div>
+                        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                          <div
+                            className={`h-full rounded-full ${pillarBarColor(row.val, row.max)}`}
+                            style={{ width: `${Math.round((row.val / row.max) * 100)}%` }}
+                          />
+                        </div>
+                        {row.chips.length > 0 && (
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            {row.chips.map((c) => (
+                              <span
+                                key={c.label}
+                                className="inline-flex items-center gap-1 rounded-full bg-slate-100/90 px-2 py-0.5 text-[10.5px] font-medium text-slate-600"
+                              >
+                                <span>{c.label}</span>
+                                <span className="mono-num font-semibold text-slate-900">+{c.pts}</span>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </section>
+
+                {/* Dampak Warga & Koridor */}
+                <section className="border-t border-slate-100 pt-4">
+                  <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-slate-900">
+                    Dampak warga &amp; koridor
+                  </h3>
+                  <div className="mt-3 grid grid-cols-2 gap-3">
+                    <div className="rounded-xl bg-slate-50 px-3.5 py-2.5 ring-1 ring-slate-200/70">
+                      <span className="block text-[11px] font-medium text-slate-500">Warga terkait</span>
+                      <span className="mono-num mt-0.5 block text-lg font-bold tracking-tight text-slate-950">
+                        {selectedAsset.dependent_pop.toLocaleString("id-ID")}
+                        <span className="ml-1 font-sans text-xs font-normal text-slate-500">jiwa</span>
+                      </span>
+                    </div>
+                    <div className="rounded-xl bg-slate-50 px-3.5 py-2.5 ring-1 ring-slate-200/70">
+                      <span className="block text-[11px] font-medium text-slate-500">Tambahan pengalihan</span>
+                      <span
+                        className={`mono-num mt-0.5 block text-lg font-bold tracking-tight ${
+                          selectedAsset.max_detour_km !== null && selectedAsset.max_detour_km > 0
+                            ? "text-p2-fg"
+                            : "text-slate-950"
+                        }`}
+                      >
+                        {selectedAsset.max_detour_km !== null && selectedAsset.max_detour_km > 0
+                          ? `+${selectedAsset.max_detour_km.toFixed(1)} km`
+                          : "Normal"}
+                      </span>
+                    </div>
+                  </div>
+                  {selectedAsset.dependent_villages.length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {selectedAsset.dependent_villages.map((village) => (
+                        <span
+                          key={village}
+                          className="rounded-full border border-slate-200/90 bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-700"
+                        >
+                          {village}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                {/* Estimasi Kebutuhan Minimum Awal */}
+                <section className="border-t border-slate-100 pt-4">
+                  <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-slate-900">
+                    Kebutuhan minimum awal
+                  </h3>
+                  <div className="mt-3 grid grid-cols-3 gap-2.5">
+                    <div className="rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-200/70">
+                      <span className="block text-[10.5px] font-medium text-slate-500">Air / hari</span>
+                      <span className="mono-num mt-0.5 block text-sm font-bold text-slate-950">
+                        {selectedAsset.min_logistics.air_bersih_liter_per_hari.toLocaleString("id-ID")} L
+                      </span>
+                    </div>
+                    <div className="rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-200/70">
+                      <span className="block text-[10.5px] font-medium text-slate-500">Masker VONA</span>
+                      <span className="mono-num mt-0.5 block text-sm font-bold text-slate-950">
+                        {selectedAsset.min_logistics.masker_abu_vulkanik.toLocaleString("id-ID")}
+                      </span>
+                    </div>
+                    <div className="rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-200/70">
+                      <span className="block text-[10.5px] font-medium text-slate-500">Posko 30%</span>
+                      <span className="mono-num mt-0.5 block text-sm font-bold text-slate-950">
+                        {selectedAsset.min_logistics.estimasi_kapasitas_posko.toLocaleString("id-ID")}
+                      </span>
+                    </div>
+                  </div>
+                  <p className="mt-2.5 text-[11px] leading-relaxed text-slate-500">
+                    {selectedAsset.min_logistics.catatan}
+                  </p>
+                </section>
+              </div>
+            </div>
+          </div>
+        ) : (
+          /* MASTER QUEUE VIEW (Watch Duty × Airbnb × Linear) */
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white">
+            {/* Header Situasi Gunung Api & Filter */}
+            <div className="shrink-0 border-b border-slate-200/80 bg-white px-5 pt-4 pb-3">
+              {/* Baris 1: Status PVMBG + VONA + Refresh */}
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h1 className="text-[15px] font-semibold tracking-[-0.015em] text-slate-950">
+                      {officialSummary.volcanoName}
+                    </h1>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                      {officialSummary.statusText ?? "Menunggu cache"}
+                    </span>
+                    {officialSummary.vonaCode && (
+                      <span className="mono-num inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800 ring-1 ring-amber-200">
+                        VONA {officialSummary.vonaCode}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void fetchDashboardData()}
+                  disabled={isLoading}
+                  aria-label="Segarkan data dari cache server"
+                  title="Segarkan dari cache server"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                </button>
+              </div>
+
+              {/* Strip Rekomendasi Resmi PVMBG (ringkas 1 baris + buka utuh) */}
+              {officialSummary.recommendation && (
+                <div className="mt-2.5 rounded-xl bg-slate-50 px-3 py-2 ring-1 ring-slate-200/80">
+                  <button
+                    type="button"
+                    onClick={() => setShowFullRecommendation((v) => !v)}
+                    aria-expanded={showFullRecommendation}
+                    className="flex w-full items-center justify-between gap-2 text-left text-[11.5px]"
+                  >
+                    <span className="min-w-0 truncate text-slate-600">
+                      <span className="font-semibold text-slate-900">Rekomendasi PVMBG: </span>
+                      {firstMeaningfulLine(officialSummary.recommendation)}
+                    </span>
+                    <span className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-slate-900">
+                      <span>{showFullRecommendation ? "Tutup" : "Utuh"}</span>
+                      {showFullRecommendation ? (
+                        <ChevronUp className="h-3.5 w-3.5 text-slate-500" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
+                      )}
+                    </span>
+                  </button>
+                  {showFullRecommendation && (
+                    <p className="ops-scroll mt-2 max-h-44 overflow-y-auto whitespace-pre-line border-t border-slate-200/80 pt-2 text-[11.5px] leading-relaxed text-slate-700">
+                      {officialSummary.recommendation}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Kartu Ringkas Peringatan Cuaca BMKG (Jawa Timur) — Atribusi Terpisah dari PVMBG & Open-Meteo */}
+              {bmkgNowcast && (
+                <div
+                  className={`mt-2 rounded-xl px-3 py-2 ring-1 ${
+                    bmkgNowcast.has_active_alert
+                      ? "bg-amber-50/75 ring-amber-200/90"
+                      : "bg-slate-50/80 ring-slate-200/80"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setShowFullBmkg((v) => !v)}
+                    aria-expanded={showFullBmkg}
+                    className="flex w-full items-center justify-between gap-2 text-left text-[11.5px]"
+                  >
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <CloudLightning
+                        className={`h-3.5 w-3.5 shrink-0 ${
+                          bmkgNowcast.has_active_alert ? "text-amber-700" : "text-slate-400"
+                        }`}
+                        strokeWidth={2}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate font-semibold text-slate-900">
+                        Peringatan Cuaca BMKG (Jawa Timur)
+                      </span>
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.2 text-[10px] font-semibold ${
+                          bmkgNowcast.has_active_alert
+                            ? "bg-amber-600 text-white"
+                            : "bg-slate-200/80 text-slate-600"
+                        }`}
+                      >
+                        {bmkgNowcast.has_active_alert
+                          ? bmkgNowcast.corridor_affected
+                            ? "Koridor terdampak"
+                            : "Aktif"
+                          : "Kondusif"}
+                      </span>
+                    </span>
+                    <span className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-slate-700">
+                      <span>{showFullBmkg ? "Tutup" : "Detail"}</span>
+                      {showFullBmkg ? (
+                        <ChevronUp className="h-3.5 w-3.5 text-slate-500" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
+                      )}
+                    </span>
+                  </button>
+
+                  <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-[10.5px] text-slate-600">
+                    <span className="truncate font-medium text-slate-800">{bmkgNowcast.title}</span>
+                    <span className="shrink-0 font-medium text-slate-500">
+                      Sumber Peringatan Cuaca: BMKG
+                    </span>
+                  </div>
+
+                  {showFullBmkg && (
+                    <div className="mt-2 space-y-1.5 border-t border-amber-200/70 pt-2 text-[11px] leading-relaxed text-slate-700">
+                      {bmkgNowcast.corridor_areas.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span className="text-[10.5px] font-semibold text-amber-950">
+                            Kecamatan koridor:
+                          </span>
+                          {bmkgNowcast.corridor_areas.map((area) => (
+                            <span
+                              key={area}
+                              className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-amber-900 ring-1 ring-amber-200"
+                            >
+                              {area}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      <p className="ops-scroll max-h-28 overflow-y-auto text-[11px] text-slate-700">
+                        {bmkgNowcast.description}
+                      </p>
+                      <p className="mono-num text-[10px] text-slate-500">
+                        Terbit: {formatClockWib(bmkgNowcast.published_at)}
+                        {bmkgNowcast.expires_at ? ` · Berlaku s.d. ${formatClockWib(bmkgNowcast.expires_at)}` : ""}
+                        {" · "}Konteks potensi hujan pemicu lahar &amp; longsor
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Filter Sektor ala Airbnb Pill Bar */}
+              <div
+                role="tablist"
+                aria-label="Filter sektor fasilitas vital"
+                className="no-scrollbar mt-3 flex items-center gap-1.5 overflow-x-auto pb-0.5"
+              >
+                {SECTOR_OPTIONS.map((opt) => {
+                  const active = sectorFilter === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setSectorFilter(opt.id)}
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
+                        active
+                          ? "bg-slate-900 text-white shadow-2xs"
+                          : "bg-slate-100/90 text-slate-600 hover:bg-slate-200/70 hover:text-slate-950"
+                      }`}
+                    >
+                      <span>{opt.shortLabel}</span>
+                      <span
+                        className={`mono-num text-[10.5px] ${
+                          active ? "text-slate-300" : "text-slate-400"
+                        }`}
+                      >
+                        {sectorCounts[opt.id]}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Filter Prioritas Ringkas + Konteks Cuaca Open-Meteo */}
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+                <div className="flex items-center gap-1" role="group" aria-label="Filter prioritas">
+                  {(
+                    [
+                      {
+                        tier: "P1" as const,
+                        count: counts.p1,
+                        dot: "bg-red-600",
+                        active: "bg-red-600 text-white",
+                        idle: "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50",
+                      },
+                      {
+                        tier: "P2" as const,
+                        count: counts.p2,
+                        dot: "bg-amber-500",
+                        active: "bg-amber-600 text-white",
+                        idle: "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50",
+                      },
+                      {
+                        tier: "P3" as const,
+                        count: counts.p3,
+                        dot: "bg-blue-600",
+                        active: "bg-slate-900 text-white",
+                        idle: "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50",
+                      },
+                    ] as const
+                  ).map((item) => {
+                    const isSelected = priorityFilter === item.tier;
+                    return (
+                      <button
+                        key={item.tier}
+                        type="button"
+                        onClick={() => togglePriorityFilter(item.tier)}
+                        aria-pressed={isSelected}
+                        className={`mono-num inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-all ${
+                          isSelected ? item.active : item.idle
+                        }`}
+                      >
+                        {!isSelected && (
+                          <span className={`h-1.5 w-1.5 rounded-full ${item.dot}`} aria-hidden="true" />
+                        )}
+                        <span>{item.tier}</span>
+                        <span>{item.count}</span>
+                      </button>
+                    );
+                  })}
+                  {priorityFilter !== "all" && (
+                    <button
+                      type="button"
+                      onClick={() => setPriorityFilter("all")}
+                      className="ml-1 text-[11px] font-medium text-slate-500 hover:text-slate-900"
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+
+                {weather && (
+                  <div
+                    className="flex items-center gap-2.5 text-[11px] text-slate-500"
+                    title="Sumber Konteks Cuaca & Udara: Open-Meteo (CC BY 4.0)"
+                  >
+                    <span className="inline-flex items-center gap-1">
+                      <CloudRain className="h-3 w-3 text-p3-fg" strokeWidth={2} aria-hidden="true" />
+                      <span className="mono-num font-medium text-slate-800">
+                        {weather.rainMm1h.toFixed(1)}
+                      </span>
+                      <span>mm/j</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Wind className="h-3 w-3 text-slate-400" strokeWidth={2} aria-hidden="true" />
+                      <span className="mono-num font-medium text-slate-800">
+                        {weather.windSpeedKmh.toFixed(1)}
+                      </span>
+                    </span>
+                    <span className="hidden xl:inline">
+                      PM2.5{" "}
+                      <span className="mono-num font-medium text-slate-800">
+                        {weather.pm25.toFixed(0)}
+                      </span>
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Antrean Fasilitas Vital Bersih (Airbnb × Linear List — NOL 40 bar pelangi berulang) */}
+            <div className="ops-scroll min-h-0 flex-1 overflow-y-auto bg-white px-3 py-2">
+              {loadError && (
+                <div
+                  role="alert"
+                  className="mx-2 my-2 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-p1-fg"
+                >
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+                  <div>
+                    <p className="font-semibold">Gagal memuat data prioritas</p>
+                    <p className="mt-0.5 text-[11px] text-red-800/80">{loadError}</p>
+                  </div>
+                </div>
+              )}
+
+              {isLoading && assets.length === 0 ? (
+                <div className="space-y-2 px-2 py-2">
+                  {[1, 2, 3, 4, 5, 6].map((n) => (
+                    <div key={n} className="flex items-center justify-between rounded-xl p-2.5">
+                      <div className="flex items-center gap-3">
+                        <div className="h-9 w-9 animate-pulse rounded-xl bg-slate-100" />
+                        <div className="space-y-1.5">
+                          <div className="h-3.5 w-48 animate-pulse rounded-full bg-slate-200" />
+                          <div className="h-3 w-32 animate-pulse rounded-full bg-slate-100" />
+                        </div>
+                      </div>
+                      <div className="h-6 w-10 animate-pulse rounded-full bg-slate-100" />
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <ul className="space-y-0.5">
+                  {filteredAssets.map((asset) => (
+                    <li
+                      key={asset.asset_id}
+                      onMouseEnter={() => setHoveredAssetId(asset.asset_id)}
+                      onMouseLeave={() =>
+                        setHoveredAssetId((cur) => (cur === asset.asset_id ? null : cur))
+                      }
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleSelectAsset(asset)}
+                        className="group flex w-full items-center justify-between gap-3 rounded-xl px-2.5 py-2.5 text-left transition-colors hover:bg-slate-50"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span
+                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-transform group-hover:scale-[1.03] ${sectorTileClasses(
+                              asset.priority,
+                            )}`}
+                          >
+                            <SectorIcon sector={asset.sector} assetId={asset.asset_id} />
+                          </span>
+
+                          <div className="min-w-0">
+                            <p className="truncate text-[13.5px] font-semibold leading-snug tracking-[-0.01em] text-slate-900 group-hover:text-slate-950">
+                              {asset.name}
+                            </p>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-slate-500">
+                              <span>{sectorLabel(asset.sector)}</span>
+                              <span className="text-slate-300">·</span>
+                              <span className="inline-flex items-center gap-1">
+                                <Users className="h-3 w-3 text-slate-400" strokeWidth={1.8} aria-hidden="true" />
+                                <span className="mono-num">
+                                  {asset.dependent_pop.toLocaleString("id-ID")}
+                                </span>
+                              </span>
+                              {asset.max_detour_km !== null && asset.max_detour_km > 0 && (
+                                <>
+                                  <span className="text-slate-300">·</span>
+                                  <span className="mono-num font-medium text-p2-fg">
+                                    +{asset.max_detour_km.toFixed(0)} km
+                                  </span>
+                                </>
+                              )}
+                              {asset.inspection_status === "ditutup" && (
+                                <span className="rounded-full bg-red-100 px-1.5 py-0.2 text-[10px] font-semibold text-red-800">
+                                  Ditutup
+                                </span>
+                              )}
+                              {asset.inspection_status === "aman" && (
+                                <span className="rounded-full bg-emerald-100 px-1.5 py-0.2 text-[10px] font-semibold text-emerald-800">
+                                  Aman
+                                </span>
+                              )}
+                              {asset.road_signals_count > 0 && (
+                                <span className="mono-num rounded-full bg-amber-100 px-1.5 py-0.2 text-[10px] font-semibold text-amber-900">
+                                  {asset.road_signals_count} sinyal
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span
+                            className={`mono-num inline-flex min-w-[40px] items-center justify-center rounded-full px-2.5 py-1 text-xs font-bold ${priorityScorePillClasses(
+                              asset.priority,
+                            )}`}
+                          >
+                            {asset.total_score}
+                          </span>
+                          <ChevronRight
+                            className="h-4 w-4 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-slate-700"
+                            strokeWidth={2}
+                            aria-hidden="true"
+                          />
+                        </div>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        )
+      ) : (
+        /* Mode Publik Tanpa Login: Cek Rute & Zona Warga (Watch Duty × Apple Maps Craft) */
+        <div className="ops-scroll min-h-0 flex-1 overflow-y-auto bg-slate-50/50 p-5">
+          <div className="space-y-4">
+            {/* Kartu 1: Pantau Zona Rawan Lokal */}
+            <section className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
+              <div className="flex items-center gap-2">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-red-50 text-p1-fg ring-1 ring-red-100">
+                  <Radar className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                </span>
+                <div>
+                  <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-slate-950">
+                    Cek zona rawan lokal
+                  </h2>
+                  <p className="text-[11.5px] text-slate-500">
+                    Geofence 100% lokal di koridor Semeru tanpa panggilan API MAGMA saat bergerak.
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-3.5 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleSimulateZoneEntry()}
+                  disabled={routeLoading}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-950 ring-1 ring-amber-300/90 transition-colors hover:bg-amber-100 disabled:opacity-50"
+                >
+                  <ShieldAlert className="h-3.5 w-3.5 text-amber-700" strokeWidth={2} aria-hidden="true" />
+                  <span>Simulasi masuk zona rawan</span>
+                </button>
+
+                {activeRoute?.reachable && (
+                  <button
+                    type="button"
+                    onClick={isNavigatingExit ? stopExitSimulation : handleStartExitSimulation}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition-all ${
+                      isNavigatingExit
+                        ? "bg-red-600 text-white hover:bg-red-700"
+                        : "bg-slate-900 text-white hover:bg-slate-800"
+                    }`}
+                  >
+                    {isNavigatingExit ? (
+                      <>
+                        <Square className="h-3 w-3 fill-current" aria-hidden="true" />
+                        <span>Hentikan</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play className="h-3 w-3 fill-current" aria-hidden="true" />
+                        <span>Simulasi jalan keluar</span>
+                      </>
+                    )}
+                  </button>
+                )}
+
+                {(simulationActive || isNavigatingExit || navProgress) && (
+                  <button
+                    type="button"
+                    onClick={simulationActive ? handleExitSimulation : handleResetExitPosition}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-2 text-xs font-medium text-slate-600 ring-1 ring-slate-200 transition-colors hover:bg-slate-50 hover:text-slate-950"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                    <span>Reset</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Telemetri Progres Jalan Keluar */}
+              {(isNavigatingExit || navProgress) && activeRoute?.reachable && (
+                <div
+                  className={`mt-3.5 rounded-xl border p-3 text-xs ${
+                    navProgress?.inHazardZone
+                      ? "border-red-200 bg-red-50/70"
+                      : "border-emerald-200 bg-emerald-50/70"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1.5 font-semibold ${
+                        navProgress?.inHazardZone ? "text-red-800" : "text-emerald-800"
+                      }`}
+                    >
+                      {navProgress?.arrived ? (
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                      ) : (
+                        <Navigation className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                      )}
+                      <span>
+                        {navProgress?.arrived
+                          ? `Tiba di ${activeRoute.target_name ?? "Titik Aman"}`
+                          : navProgress?.inHazardZone
+                            ? "Keluar dari zona rawan"
+                            : "Keluar zona · menuju titik aman"}
+                      </span>
+                    </span>
+                    <span className="mono-num font-semibold text-slate-900">
+                      {(navProgress?.traveledKm ?? 0).toFixed(1)} /{" "}
+                      {(navProgress?.totalKm ?? activeRoute.distance_km ?? 0).toFixed(1)} km
+                    </span>
+                  </div>
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/80">
+                    <div
+                      className={`h-full rounded-full transition-[width] duration-150 ${
+                        navProgress?.inHazardZone ? "bg-red-600" : "bg-emerald-600"
+                      }`}
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.round(
+                            ((navProgress?.traveledKm ?? 0) /
+                              Math.max(0.1, navProgress?.totalKm ?? activeRoute.distance_km ?? 1)) *
+                              100,
+                          ),
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Kotak Peringatan Bahaya PVMBG Utuh */}
+              {(simulationActive || zoneCheckData) && (
+                <div className="mt-3.5 space-y-3 rounded-xl border border-red-200 bg-red-50/65 p-3.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 font-semibold text-red-900">
+                      <AlertTriangle className="h-4 w-4 shrink-0 text-red-600" strokeWidth={2} aria-hidden="true" />
+                      <span>
+                        {zoneCheckData?.in_hazard_zone !== false
+                          ? `Masuk ${zoneCheckData?.matched_zones.length ?? 0} zona rawan`
+                          : "Di luar zona geofence demo"}
+                      </span>
+                    </span>
+                    {zoneCheckData?.coverage && (
+                      <span className="mono-num rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-red-800 ring-1 ring-red-200">
+                        {zoneCheckData.coverage}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Status Resmi PVMBG Utuh */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11.5px] font-semibold text-slate-900">
+                      {officialSummary.volcanoName}
+                    </span>
+                    <span className="rounded-full bg-red-600 px-2 py-0.5 text-[10.5px] font-semibold text-white">
+                      {officialSummary.statusText ?? "Menunggu cache PVMBG"}
+                    </span>
+                    {officialSummary.vonaCode && (
+                      <span className="mono-num rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800 ring-1 ring-amber-200">
+                        VONA {officialSummary.vonaCode}
+                      </span>
+                    )}
+                  </div>
+
+                  {zoneCheckData && zoneCheckData.matched_zones.length > 0 && (
+                    <ul className="space-y-1.5">
+                      {zoneCheckData.matched_zones.map((z) => (
+                        <li
+                          key={z.id}
+                          className="flex items-center justify-between gap-2 rounded-lg bg-white/85 px-2.5 py-1.5 text-[11px] ring-1 ring-red-200/70"
+                        >
+                          <span className="font-medium text-slate-800">{z.name}</span>
+                          <span className="mono-num shrink-0 font-semibold text-red-700">
+                            {z.distanceKm.toFixed(1)} km
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  {(zoneCheckData?.official_warning ?? officialSummary.recommendation) && (
+                    <div className="rounded-xl border border-red-200/80 bg-white p-3 text-[11.5px] leading-relaxed text-slate-800">
+                      <p className="text-[11px] font-semibold text-slate-500">
+                        Rekomendasi resmi PVMBG (utuh dari cache API)
+                      </p>
+                      <p className="mt-1.5 whitespace-pre-line">
+                        {zoneCheckData?.official_warning ?? officialSummary.recommendation}
+                      </p>
+                    </div>
+                  )}
+
+                  {zoneCheckData?.notice && (
+                    <p className="text-[11px] leading-snug text-slate-600">{zoneCheckData.notice}</p>
+                  )}
+                </div>
+              )}
+            </section>
+
+            {/* Kartu 1.5: Peringatan Cuaca BMKG (Jawa Timur) — Atribusi Terpisah */}
+            {bmkgNowcast && (
+              <section
+                className={`rounded-2xl border p-4 shadow-2xs ${
+                  bmkgNowcast.has_active_alert
+                    ? "border-amber-200 bg-amber-50/55"
+                    : "border-slate-200/90 bg-white"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ring-1 ${
+                        bmkgNowcast.has_active_alert
+                          ? "bg-amber-100 text-amber-800 ring-amber-200"
+                          : "bg-slate-100 text-slate-600 ring-slate-200"
+                      }`}
+                    >
+                      <CloudLightning className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                    </span>
+                    <div>
+                      <h2 className="text-[13.5px] font-semibold tracking-[-0.01em] text-slate-950">
+                        Peringatan Cuaca BMKG (Jawa Timur)
+                      </h2>
+                      <p className="text-[11px] text-slate-500">
+                        Konteks potensi hujan pemicu banjir lahar &amp; longsor
+                      </p>
+                    </div>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
+                      bmkgNowcast.has_active_alert
+                        ? "bg-amber-600 text-white"
+                        : "bg-slate-100 text-slate-600 ring-1 ring-slate-200"
+                    }`}
+                  >
+                    {bmkgNowcast.has_active_alert ? "Peringatan aktif" : "Kondusif"}
+                  </span>
+                </div>
+
+                <p className="mt-2.5 text-xs font-semibold text-slate-900">{bmkgNowcast.title}</p>
+
+                {bmkgNowcast.corridor_areas.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {bmkgNowcast.corridor_areas.map((area) => (
+                      <span
+                        key={area}
+                        className="rounded-full bg-white px-2.5 py-0.5 text-[10.5px] font-semibold text-amber-900 ring-1 ring-amber-200"
+                      >
+                        {area}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <p className="mt-2 line-clamp-3 text-[11.5px] leading-relaxed text-slate-600">
+                  {bmkgNowcast.description}
+                </p>
+
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2 text-[10.5px] text-slate-500">
+                  <span className="font-semibold text-slate-700">Sumber Peringatan Cuaca: BMKG</span>
+                  <span className="mono-num">
+                    {bmkgNowcast.published_at ? `Terbit ${formatClockWib(bmkgNowcast.published_at)}` : "Mode fallback"}
+                    {bmkgNowcast.expires_at ? ` · s.d. ${formatClockWib(bmkgNowcast.expires_at)}` : ""}
+                  </span>
+                </div>
+              </section>
+            )}
+
+            {/* Kartu 2: Cek Rute Keluar Desa */}
+            <section className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
+              <div className="flex items-center gap-2">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-p3-fg ring-1 ring-blue-100">
+                  <Navigation className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                </span>
+                <div>
+                  <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-slate-950">
+                    Rute keluar desa
+                  </h2>
+                  <p className="text-[11.5px] text-slate-500">
+                    Menghindari ruas ditutup petugas dan alur lahar (indga &ge; 3).
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-3.5 space-y-3.5">
+                <label className="block">
+                  <span className="text-[11.5px] font-medium text-slate-600">Pilih desa koridor Semeru</span>
+                  <select
+                    value={selectedVillage}
+                    onChange={(e) => setSelectedVillage(e.target.value)}
+                    className="mt-1.5 block w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-medium text-slate-900 transition-colors focus:border-slate-900 focus:bg-white focus:outline-none"
+                  >
+                    {VILLAGE_OPTIONS.map((v) => (
+                      <option key={v.id} value={v.name}>
+                        {v.name} · {v.district} ({v.population.toLocaleString("id-ID")} jiwa · adm4 {v.adm4})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                {villageRouteData && (
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-950">
+                          <MapPin className="h-3.5 w-3.5 text-p3-fg" strokeWidth={2} aria-hidden="true" />
+                          Desa {villageRouteData.village.name}
+                        </span>
+                        {selectedVillageAdm4 && (
+                          <p className="mt-0.5 text-[10.5px] text-slate-500">
+                            Kode wilayah Kemendagri (adm4):{" "}
+                            <span className="mono-num font-semibold text-slate-700">
+                              {selectedVillageAdm4.adm4}
+                            </span>{" "}
+                            · Ref: {selectedVillageAdm4.reference}
+                          </p>
+                        )}
+                      </div>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
+                          villageRouteData.corridor_disrupted
+                            ? "bg-red-50 text-red-700 ring-1 ring-red-200"
+                            : "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                        }`}
+                      >
+                        {villageRouteData.corridor_disrupted ? "Koridor terganggu" : "Akses terbuka"}
+                      </span>
+                    </div>
+
+                    <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 bg-slate-50/60">
+                      {villageRouteData.alternate_evacuation_route && (
+                        <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs">
+                          <div className="min-w-0">
+                            <span className="block text-[11px] font-medium text-p3-fg">
+                              RS rujukan terdekat (aman)
+                            </span>
+                            <span className="block truncate font-semibold text-slate-950">
+                              {villageRouteData.alternate_evacuation_route.target_name ?? "Belum tersedia"}
+                            </span>
+                          </div>
+                          <span className="mono-num shrink-0 rounded-full bg-slate-900 px-2.5 py-0.5 text-xs font-bold text-white">
+                            {villageRouteData.alternate_evacuation_route.distance_km !== null
+                              ? `${villageRouteData.alternate_evacuation_route.distance_km.toFixed(1)} km`
+                              : "--"}
+                          </span>
+                        </div>
+                      )}
+
+                      {villageRouteData.primary_route && (
+                        <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs">
+                          <span className="text-slate-600">Jalur ke RSUD dr. Haryoto Lumajang</span>
+                          <span className="mono-num font-semibold text-slate-900">
+                            {villageRouteData.primary_route.distance_km !== null
+                              ? `${villageRouteData.primary_route.distance_km.toFixed(1)} km`
+                              : "Terputus"}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    {villageRouteData.corridor_disrupted && avoidedCorridorAssets.length > 0 && (
+                      <div className="rounded-xl border border-amber-200/90 bg-amber-50/60 p-3 text-[11.5px] leading-snug text-slate-700">
+                        <p className="font-semibold text-amber-950">
+                          Mengapa diarahkan menjauh dari jalur lebih dekat?
+                        </p>
+                        <p className="mt-1 text-slate-600">
+                          Rute menghindari ruas berstatus advisory lahar PVMBG atau ditutup:{" "}
+                          <span className="font-medium text-slate-900">
+                            {avoidedCorridorAssets.map((a) => a.name).join(", ")}
+                          </span>
+                          .
+                        </p>
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void loadVillageRoute(
+                          villageRouteData.village.name,
+                          villageRouteData.village.primaryCorridorAssetId,
+                        )
+                      }
+                      className="w-full rounded-xl border border-red-200 bg-red-50/80 px-3.5 py-2.5 text-xs font-semibold text-red-800 transition-colors hover:bg-red-100/80"
+                    >
+                      Uji pengalihan bila jalur utama terputus
+                    </button>
+
+                    <p className="text-[11px] leading-relaxed text-slate-500">
+                      {villageRouteData.notice}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </section>
+          </div>
+        </div>
+      )}
+
+      {/* Footer Kepatuhan Pasal 8 */}
+      <ComplianceFooter
+        releasedAt={meta.released_at ?? officialSummary.releasedAt}
+        fetchedAt={meta.fetched_at}
+        weatherFetchedAt={weather?.fetchedAt ?? null}
+        bmkgFetchedAt={bmkgNowcast?.fetched_at ?? null}
+        compact
+      />
+    </div>
+  );
+
   return (
-    <main className="mx-auto max-w-3xl px-6 py-16 text-slate-900">
-      <h1 className="text-4xl font-bold">LokaSiaga</h1>
-      <p className="mt-4">Fondasi Sprint 0. Data MAGMA belum terintegrasi.</p>
-      <p className="mt-2 text-sm text-slate-600">
-        Bukan kanal peringatan resmi PVMBG.
-      </p>
-    </main>
+    <div className="flex h-dvh w-full flex-col overflow-hidden bg-panel text-ink-primary">
+      <TopCommandBar
+        mode={mode}
+        onModeChange={setMode}
+        isSimulation={isSimulation}
+        isStale={meta.is_stale}
+        isOnline={isOnline}
+        onPrintBrief={() => window.print()}
+        onOpenAuth={() => setShowAuthNotice((prev) => !prev)}
+      />
+
+      <ComplianceBanner
+        isSimulation={isSimulation}
+        isStale={meta.is_stale}
+        isOnline={isOnline}
+        fetchedAt={meta.fetched_at}
+        simulationDetail={simulationLabel}
+        onExitSimulation={simulationActive ? handleExitSimulation : undefined}
+      />
+
+      {showAuthNotice && (
+        <div className="no-print flex items-center justify-between gap-2 border-b border-p3-border bg-p3-bg px-4 py-1.5 text-xs text-p3-fg">
+          <div className="flex items-center gap-2">
+            <Info className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+            <span>
+              Autentikasi petugas, pembaruan status lapangan, dan unggah 1 foto bukti aman (sharp) siap di backend Sprint 3; modal interaktif disambungkan pada Sprint 5.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowAuthNotice(false)}
+            aria-label="Tutup pemberitahuan"
+            className="rounded-xs p-0.5 hover:bg-blue-100"
+          >
+            <X className="h-3.5 w-3.5" strokeWidth={2} />
+          </button>
+        </div>
+      )}
+
+      <main className="no-print relative flex min-h-0 flex-1 flex-col lg:flex-row">
+        <section
+          aria-label="Peta Bahaya dan Rute LokaSiaga"
+          className="relative h-full w-full lg:w-[62%]"
+        >
+          <HazardMap
+            assets={mapAssets}
+            selectedAssetId={selectedAssetId}
+            hoveredAssetId={hoveredAssetId}
+            onSelectAsset={handleSelectAsset}
+            onClearRoute={handleCloseInspector}
+            activeRoute={
+              mode === "posko" && selectedAsset?.sector === "health_facility" && !activeRoute?.reachable
+                ? null
+                : activeRoute
+            }
+            disruptedAssetIds={disruptedAssetIds}
+            highlightedPoint={highlightedPoint}
+            mode={mode}
+            userPosition={userPosition}
+            navigation3D={navigation3D}
+            onToggleNavigation3D={setNavigation3D}
+            isNavigatingExit={isNavigatingExit}
+            traveledCoordinates={traveledCoordinates}
+          />
+        </section>
+
+        <aside
+          aria-label="Panel Operasional LokaSiaga"
+          className={`absolute inset-x-0 bottom-0 z-20 flex min-h-0 flex-col overflow-hidden rounded-t-2xl border-t border-slate-200 bg-white shadow-[0_-10px_30px_rgba(15,23,42,0.14)] transition-[height] duration-200 lg:static lg:inset-auto lg:z-auto lg:h-full lg:w-[38%] lg:rounded-none lg:border-t-0 lg:border-l lg:border-slate-200/80 lg:shadow-none ${sheetHeightClass}`}
+        >
+          <button
+            type="button"
+            onClick={cycleSheetSnap}
+            className="flex shrink-0 flex-col items-center rounded-t-2xl border-b border-slate-200/80 bg-white px-5 py-2.5 text-left lg:hidden"
+          >
+            <span className="mb-2 h-1 w-10 rounded-full bg-slate-300" aria-hidden="true" />
+            <div className="flex w-full items-center justify-between gap-2 text-xs">
+              <span className="flex items-center gap-1.5 font-semibold text-slate-900">
+                <Compass className="h-3.5 w-3.5 text-slate-500" strokeWidth={2} aria-hidden="true" />
+                {mode === "posko" ? (
+                  <>
+                    Panel Posko ·{" "}
+                    <span className="mono-num text-p1-fg">{counts.p1} P1</span> /{" "}
+                    <span className="mono-num text-p2-fg">{counts.p2} P2</span>
+                  </>
+                ) : (
+                  <>Cek Rute &amp; Zona Warga</>
+                )}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
+                <span>
+                  {sheetSnap === "peek" ? "Perbesar" : sheetSnap === "half" ? "Penuh" : "Ringkas"}
+                </span>
+                {sheetSnap === "full" ? (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronUp className="h-3.5 w-3.5" />
+                )}
+              </span>
+            </div>
+          </button>
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{panelBody}</div>
+        </aside>
+      </main>
+      {/* Layout cetak A4 1 halaman (<PrintableBrief /> berbasis /api/brief) dikerjakan penuh oleh Orang 2 pada Sprint 6 */}
+    </div>
   );
 }

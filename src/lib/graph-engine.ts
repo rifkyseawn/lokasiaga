@@ -23,6 +23,7 @@ export interface GraphEdge {
   isLaharPath?: boolean;
   indga?: number;
   landslideRisk?: string;
+  geometry?: [number, number][];
 }
 
 export interface VillageMeta {
@@ -261,7 +262,9 @@ export function findSafeRoute(
     if (validTargets.has(u)) break;
 
     for (const edge of adj[u] ?? []) {
-      if (edge.assetId && blocked.has(edge.assetId)) continue;
+      const leavingOriginSelfAsset =
+        u === startNode && edge.assetId !== undefined && edge.assetId === nodes[startNode]?.assetId;
+      if (edge.assetId && blocked.has(edge.assetId) && !leavingOriginSelfAsset) continue;
       if (nodeBlocked(edge.to)) continue;
       if (avoidLahar && (edge.isLaharPath || (edge.indga ?? 0) >= 3)) continue;
       const alt = best + edge.weightKm;
@@ -288,18 +291,39 @@ export function findSafeRoute(
   }
 
   const pathNodes: string[] = [];
+  const traversedEdges: Array<GraphEdge | null> = [];
   let usedLaharPath = false;
   let cur: string | null = bestTarget;
   while (cur) {
     pathNodes.unshift(cur);
-    const e = prevEdge.get(cur);
+    const e = prevEdge.get(cur) ?? null;
+    traversedEdges.unshift(e);
     if (e && (e.isLaharPath || (e.indga ?? 0) >= 3)) {
       usedLaharPath = true;
     }
     cur = prev.get(cur) ?? null;
   }
 
-  const coordinates: [number, number][] = pathNodes.map((id) => [nodes[id].lng, nodes[id].lat]);
+  // Stitch real pre-built OpenStreetMap road polylines along each traversed edge (100% local)
+  const coordinates: [number, number][] = [];
+  for (let i = 0; i < pathNodes.length; i++) {
+    const id = pathNodes[i];
+    const edge = traversedEdges[i];
+    if (i > 0 && edge?.geometry && edge.geometry.length >= 2) {
+      for (const pt of edge.geometry) {
+        const last = coordinates[coordinates.length - 1];
+        if (!last || last[0] !== pt[0] || last[1] !== pt[1]) {
+          coordinates.push([pt[0], pt[1]]);
+        }
+      }
+    } else {
+      const pt: [number, number] = [nodes[id].lng, nodes[id].lat];
+      const last = coordinates[coordinates.length - 1];
+      if (!last || last[0] !== pt[0] || last[1] !== pt[1]) {
+        coordinates.push(pt);
+      }
+    }
+  }
   const pathNames = pathNodes.map((id) => nodes[id].name);
   const distanceKm = Number(bestDist.toFixed(2));
   const targetName = nodes[bestTarget]?.name ?? null;
@@ -538,12 +562,15 @@ export function checkLocalHazardZone(
       ]),
     );
     const blocked = toSet(blockedAssetIds);
-    // Start escape routing from the nearest safe-accessible node (preferring non-blocked village/junction if inside a blocked bridge node)
-    let startNodeId = nearest.nodeId;
-    if (nearest.node.assetId && blocked.has(nearest.node.assetId)) {
-      startNodeId = findNearestNode(lat, lng, "village").nodeId;
+    // Try escaping directly from the nearest node (including stepping off a flagged origin bridge),
+    // falling back to the nearest non-blocked village only if unreachable.
+    escapeRoute = findSafeRoute(nearest.nodeId, preferredSafeTargets, blocked, true);
+    if (!escapeRoute.reachable) {
+      const fallbackVillageId = findNearestNode(lat, lng, "village").nodeId;
+      if (fallbackVillageId !== nearest.nodeId) {
+        escapeRoute = findSafeRoute(fallbackVillageId, preferredSafeTargets, blocked, true);
+      }
     }
-    escapeRoute = findSafeRoute(startNodeId, preferredSafeTargets, blocked, true);
   }
 
   return {

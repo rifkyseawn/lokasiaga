@@ -72,6 +72,14 @@ describe("Pre-built Semeru NetworkX Dataset", () => {
       expect(asset.betweenness_score).toBeGreaterThanOrEqual(0);
       expect(asset.betweenness_score).toBeLessThanOrEqual(1);
     }
+
+    // Core Semeru corridor assets (Gladak Perak & Piket Nol) must never show KRB 0 / Lahar 0
+    for (const coreId of ["bridge_gladak_perak", "road_piket_nol", "bridge_besuk_kobokan"]) {
+      const core = semeruAssetsDoc.assets.find((a) => a.asset_id === coreId);
+      expect(core).toBeDefined();
+      expect(core!.hazard_profile.volcano_indga).toBeGreaterThanOrEqual(2);
+      expect(core!.hazard_profile.has_lahar_advisory).toBe(1);
+    }
   });
 });
 
@@ -85,7 +93,24 @@ describe("Runtime TypeScript Graph Engine", () => {
     expect(baseline.distanceKm).toBeGreaterThan(30);
     expect(baseline.distanceKm).toBeLessThan(65);
     expect(baseline.geojson.geometry.type).toBe("LineString");
-    expect(baseline.geojson.geometry.coordinates.length).toBe(baseline.pathNodes.length);
+    expect(baseline.geojson.geometry.coordinates.length).toBeGreaterThan(baseline.pathNodes.length * 3);
+  });
+
+  it("allows escaping from a lahar-flagged origin bridge while still blocking transit across it", () => {
+    const blocked = new Set(["bridge_gladak_perak"]);
+    const escape = findSafeRoute(
+      "asset_bridge_gladak_perak",
+      ["asset_puskesmas_pronojiwo", "asset_puskesmas_candipuro"],
+      blocked,
+    );
+    expect(escape.reachable).toBe(true);
+    expect(escape.targetNode).toBe("asset_puskesmas_pronojiwo");
+    expect(escape.coordinates.length).toBeGreaterThan(escape.pathNodes.length * 3);
+
+    // Transit from Pronojiwo to Sumberwuluh/Lumajang must still strictly avoid Gladak Perak
+    const transit = findSafeRoute("village_pronojiwo", ["asset_puskesmas_candipuro"], blocked);
+    expect(transit.reachable).toBe(true);
+    expect(transit.pathNodes).not.toContain("asset_bridge_gladak_perak");
   });
 
   it("proves cutting bridge_gladak_perak isolates Pronojiwo & Supiturang and yields a safe detour route avoiding lahar", () => {
@@ -146,22 +171,28 @@ describe("Runtime TypeScript Graph Engine", () => {
   it("performs checkLocalHazardZone 100% locally without calling fetch", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     try {
-      // Gladak Perak / Piket Nol corridor coordinate -> inside local hazard zones
-      const inZone = checkLocalHazardZone(-8.2573, 112.9779);
+      // Gladak Perak / Piket Nol real OSM corridor coordinate -> inside local hazard zones
+      const inZone = checkLocalHazardZone(-8.181508, 113.019303);
       expect(inZone.inHazardZone).toBe(true);
       expect(inZone.matchedZones.length).toBeGreaterThanOrEqual(1);
       expect(inZone.escapeRoute).not.toBeNull();
       expect(inZone.escapeRoute!.reachable).toBe(true);
 
-      // Safe coordinate in Kota Lumajang -> outside local KRB/lahar/landslide zones
-      const safeCity = checkLocalHazardZone(-8.1268, 113.2255);
+      // Safe corridors (Kota Lumajang, Pronojiwo evacuation hub, Tempursari) -> outside local KRB/lahar zones
+      const safeCity = checkLocalHazardZone(-8.121899, 113.226978);
       expect(safeCity.inHazardZone).toBe(false);
       expect(safeCity.matchedZones).toHaveLength(0);
       expect(safeCity.escapeRoute).toBeNull();
 
+      const safePronojiwo = checkLocalHazardZone(-8.21166, 112.942049);
+      expect(safePronojiwo.inHazardZone).toBe(false);
+
+      const safeTempursari = checkLocalHazardZone(-8.291001, 112.972762);
+      expect(safeTempursari.inHazardZone).toBe(false);
+
       // Zero outbound HTTP calls guaranteed (AGENTS.md A.4)
       expect(fetchSpy).not.toHaveBeenCalled();
-      expect(haversineKm(-8.108, 112.92, -8.2573, 112.9779)).toBeGreaterThan(15);
+      expect(haversineKm(-8.108, 112.92, -8.181508, 113.019303)).toBeGreaterThan(10);
     } finally {
       fetchSpy.mockRestore();
     }

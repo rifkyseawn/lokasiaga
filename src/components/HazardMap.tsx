@@ -1,0 +1,1488 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import * as maplibregl from "maplibre-gl";
+import {
+  AlertCircle,
+  ChevronDown,
+  ChevronUp,
+  Layers,
+  LocateFixed,
+  Map as MapIcon,
+  Navigation,
+  Radar,
+  Route,
+  X,
+} from "lucide-react";
+import semeruGraphRaw from "../../data/semeru_graph.json";
+import hazardZonesRaw from "../../data/hazard_zones_semeru.json";
+import type { AppMode, AssetSector, PriorityAssetItem, RoutePayload, UserGpsPosition } from "./types";
+
+export interface HazardMapProps {
+  assets: PriorityAssetItem[];
+  selectedAssetId: string | null;
+  hoveredAssetId?: string | null;
+  onSelectAsset: (asset: PriorityAssetItem) => void;
+  onClearRoute?: () => void;
+  activeRoute: RoutePayload | null;
+  disruptedAssetIds: string[];
+  highlightedPoint?: { lat: number; lng: number; label: string } | null;
+  /** "posko" mengunci kamera 2D datar (pitch: 0); "public" mengaktifkan Mode Navigasi 3D & radar GPS */
+  mode?: AppMode;
+  /** Posisi warga (simulasi Sprint 4 atau live navigator.geolocation.watchPosition Sprint 5) */
+  userPosition?: UserGpsPosition | null;
+  /** Kendali status Mode Navigasi 3D (khusus mode "public") */
+  navigation3D?: boolean;
+  onToggleNavigation3D?: (enabled: boolean) => void;
+  /** True saat animasi Simulasi Jalan Keluar aktif agar kamera mengikuti mulus tanpa memutar peta liar */
+  isNavigatingExit?: boolean;
+  /** Koordinat jejak rute yang sudah dilalui (ditampilkan hijau aman di belakang marker radar) */
+  traveledCoordinates?: [number, number][] | null;
+}
+
+type BasemapMode = "osm_crisp" | "osm_muted";
+
+interface GraphNodeEntry {
+  lat: number;
+  lng: number;
+  name: string;
+  nodeType: string;
+}
+
+interface GraphEdgeEntry {
+  from: string;
+  to: string;
+  weightKm: number;
+  roadName: string;
+  assetId: string | null;
+  isLaharPath: boolean;
+  indga: number;
+  geometry?: number[][];
+}
+
+interface VillageEntry {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  population: number;
+}
+
+interface HazardZoneEntry {
+  id: string;
+  name: string;
+  hazardType: string;
+  centerLat: number;
+  centerLng: number;
+  radiusKm: number;
+  indga: number;
+  severity: string;
+  description?: string;
+  polygon?: number[][];
+}
+
+// Frame seluruh Koridor Semeru - Lumajang - Malang agar geografi langsung jelas dalam 3 detik
+const CORRIDOR_BOUNDS: [[number, number], [number, number]] = [
+  [112.56, -8.32],
+  [113.36, -7.73],
+];
+const SEMERU_CENTER: [number, number] = [112.96, -8.13];
+const SEMERU_SUMMIT: [number, number] = [112.92, -8.108];
+const DEFAULT_ZOOM = 9.9;
+
+// Perspektif 3D diorama taktis yang nyaman di mata:
+// - pitch 45° memberi kedalaman 3D jelas tanpa mendistorsi label OSM di cakrawala
+// - zoom 13.6 menjaga konteks jalan, desa sekitar, dan batas zona bahaya tetap terbaca
+// - bearing lembut (maks ±18° dari Utara) menjaga semua nama jalan & desa tetap tegak, anti-pusing
+const NAV_3D_PITCH = 45;
+const NAV_3D_ZOOM = 13.6;
+
+const OSM_TILES = [
+  "https://a.tile.openstreetmap.org/{z}/{x}/{y}.png",
+  "https://b.tile.openstreetmap.org/{z}/{x}/{y}.png",
+  "https://c.tile.openstreetmap.org/{z}/{x}/{y}.png",
+];
+
+const PVMBG_WMS_TILES = [
+  "https://vsi.esdm.go.id/data/api/public/geohazard/map-layer/wms?service=WMS&request=GetMap&version=1.1.1&layers=krb_gunungapi&styles=&format=image/png&transparent=true&srs=EPSG:3857&bbox={bbox-epsg-3857}&width=256&height=256",
+];
+
+const graphNodes = semeruGraphRaw.nodes as Record<string, GraphNodeEntry>;
+const graphEdges = semeruGraphRaw.edges as GraphEdgeEntry[];
+const corridorVillages = semeruGraphRaw.villages as VillageEntry[];
+const hazardZones = hazardZonesRaw.zones as HazardZoneEntry[];
+
+/**
+ * Hitung sudut pandang 3D yang lembut & ramah mata (maks ±18° dari Utara)
+ * agar perspektif condong ke arah jalur keluar namun seluruh label peta OSM tetap tegak terbaca.
+ */
+function computeComfortBearing(coords: [number, number][] | undefined): number {
+  if (!coords || coords.length < 2) return 0;
+  const start = coords[0];
+  const end = coords[Math.min(coords.length - 1, Math.max(1, Math.floor(coords.length * 0.45)))];
+  const dx = end[0] - start[0];
+  // Condong tipis ke arah tujuan (timur -> +14°, barat -> -14°) tanpa pernah membalik peta
+  if (Math.abs(dx) < 0.004) return 0;
+  return dx > 0 ? 14 : -14;
+}
+
+function buildHazardZonesGeoJson(): GeoJSON.FeatureCollection {
+  return {
+    type: "FeatureCollection",
+    features: hazardZones
+      .filter((z) => Array.isArray(z.polygon) && z.polygon.length >= 4)
+      .map((z) => ({
+        type: "Feature",
+        properties: {
+          id: z.id,
+          name: z.name,
+          hazardType: z.hazardType,
+          severity: z.severity,
+          indga: z.indga,
+          radiusKm: z.radiusKm,
+        },
+        geometry: {
+          type: "Polygon",
+          coordinates: [z.polygon as number[][]],
+        },
+      })),
+  };
+}
+
+function buildCorridorGeoJson(disruptedSet: Set<string>): {
+  normal: GeoJSON.FeatureCollection;
+  disrupted: GeoJSON.FeatureCollection;
+} {
+  const normalFeatures: GeoJSON.Feature[] = [];
+  const disruptedFeatures: GeoJSON.Feature[] = [];
+
+  for (const edge of graphEdges) {
+    const fromNode = graphNodes[edge.from];
+    const toNode = graphNodes[edge.to];
+    if (!fromNode || !toNode) continue;
+
+    const isDisrupted =
+      edge.isLaharPath ||
+      edge.indga >= 3 ||
+      (edge.assetId !== null && disruptedSet.has(edge.assetId));
+
+    const coords =
+      Array.isArray(edge.geometry) && edge.geometry.length >= 2
+        ? edge.geometry
+        : [
+            [fromNode.lng, fromNode.lat],
+            [toNode.lng, toNode.lat],
+          ];
+
+    const feature: GeoJSON.Feature = {
+      type: "Feature",
+      properties: {
+        roadName: edge.roadName,
+        assetId: edge.assetId ?? "",
+        isLaharPath: edge.isLaharPath,
+        weightKm: edge.weightKm,
+      },
+      geometry: {
+        type: "LineString",
+        coordinates: coords,
+      },
+    };
+
+    if (isDisrupted) {
+      disruptedFeatures.push(feature);
+    } else {
+      normalFeatures.push(feature);
+    }
+  }
+
+  return {
+    normal: { type: "FeatureCollection", features: normalFeatures },
+    disrupted: { type: "FeatureCollection", features: disruptedFeatures },
+  };
+}
+
+function buildRouteGeoJson(route: RoutePayload | null): GeoJSON.FeatureCollection {
+  if (!route?.reachable || !route.geojson) {
+    return { type: "FeatureCollection", features: [] };
+  }
+  return {
+    type: "FeatureCollection",
+    features: [route.geojson as unknown as GeoJSON.Feature],
+  };
+}
+
+function buildTraveledGeoJson(coords: [number, number][] | null | undefined): GeoJSON.FeatureCollection {
+  if (!coords || coords.length < 2) {
+    return { type: "FeatureCollection", features: [] };
+  }
+  return {
+    type: "FeatureCollection",
+    features: [
+      {
+        type: "Feature",
+        properties: {},
+        geometry: {
+          type: "LineString",
+          coordinates: coords,
+        },
+      },
+    ],
+  };
+}
+
+function createSectorSvg(sector: AssetSector, assetId: string): SVGSVGElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", "12");
+  svg.setAttribute("height", "12");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2.2");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+
+  const paths: string[] = [];
+  if (sector === "pu_bridge") {
+    paths.push("M3 15h18", "M5 15V9", "M19 15V9", "M5 12c3.5-4 10.5-4 14 0", "M9 15v-3", "M15 15v-3");
+  } else if (sector === "health_facility") {
+    paths.push("M12 5v14", "M5 12h14");
+  } else if (sector === "pln_substation") {
+    paths.push("M13 2L4 14h7l-1 8 9-12h-7l1-8z");
+  } else if (assetId.includes("bandara")) {
+    paths.push(
+      "M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z",
+    );
+  } else {
+    paths.push(
+      "M8 3h8a4 4 0 0 1 4 4v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a4 4 0 0 1 4-4z",
+      "M4 11h16",
+      "M8 17l-2 4",
+      "M16 17l2 4",
+    );
+  }
+
+  for (const d of paths) {
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", d);
+    svg.appendChild(path);
+  }
+  return svg;
+}
+
+function createRadarMarkerElements(): {
+  root: HTMLDivElement;
+  arrowSvg: SVGSVGElement;
+  labelRoot: HTMLDivElement;
+  labelDot: HTMLSpanElement;
+  labelText: HTMLSpanElement;
+} {
+  const root = document.createElement("div");
+  root.className = "gps-radar-root";
+
+  const ring1 = document.createElement("span");
+  ring1.className = "gps-radar-ring";
+  const ring2 = document.createElement("span");
+  ring2.className = "gps-radar-ring gps-radar-ring-delayed";
+
+  const core = document.createElement("div");
+  core.className = "gps-radar-core";
+
+  const ns = "http://www.w3.org/2000/svg";
+  const arrowSvg = document.createElementNS(ns, "svg");
+  arrowSvg.setAttribute("viewBox", "0 0 24 24");
+  arrowSvg.setAttribute("width", "13");
+  arrowSvg.setAttribute("height", "13");
+  arrowSvg.setAttribute("fill", "currentColor");
+  arrowSvg.setAttribute("aria-hidden", "true");
+  arrowSvg.style.transition = "transform 180ms ease-out";
+  const arrowPath = document.createElementNS(ns, "path");
+  arrowPath.setAttribute("d", "M12 2.5 19.5 19.5 12 16 4.5 19.5 12 2.5Z");
+  arrowSvg.appendChild(arrowPath);
+
+  core.appendChild(arrowSvg);
+  root.append(ring1, ring2, core);
+
+  const labelRoot = document.createElement("div");
+  labelRoot.className =
+    "pointer-events-none flex items-center gap-1.5 rounded-xs border border-slate-700 bg-slate-900/94 px-2 py-0.5 text-[10px] font-bold tracking-wide text-white shadow-md whitespace-nowrap";
+  const labelDot = document.createElement("span");
+  labelDot.className = "h-2 w-2 shrink-0 rounded-full bg-blue-400";
+  const labelText = document.createElement("span");
+  labelText.textContent = "POSISI WARGA";
+  labelRoot.append(labelDot, labelText);
+
+  return { root, arrowSvg, labelRoot, labelDot, labelText };
+}
+
+function markerStyle(
+  asset: PriorityAssetItem,
+  isSelected: boolean,
+  isHovered: boolean,
+): {
+  bg: string;
+  fg: string;
+  iconColor: string;
+  border: string;
+  shadow: string;
+  showScore: boolean;
+  label: string;
+} {
+  if (isSelected || isHovered) {
+    return {
+      bg: "#0F172A",
+      fg: "#FFFFFF",
+      iconColor: asset.priority === "P1" || asset.inspection_status === "ditutup" ? "#F87171" : "#93C5FD",
+      border: "2px solid #FFFFFF",
+      shadow: "0 8px 22px rgba(15,23,42,0.34), 0 2px 6px rgba(15,23,42,0.2)",
+      showScore: true,
+      label: asset.inspection_status === "ditutup" ? "DITUTUP" : `${asset.total_score}`,
+    };
+  }
+  if (asset.inspection_status === "ditutup") {
+    return {
+      bg: "#991B1B",
+      fg: "#FFFFFF",
+      iconColor: "#FFFFFF",
+      border: "2px solid #FFFFFF",
+      shadow: "0 4px 12px rgba(153,27,27,0.35)",
+      showScore: true,
+      label: "TUTUP",
+    };
+  }
+  if (asset.priority === "P1") {
+    return {
+      bg: "#DC2626",
+      fg: "#FFFFFF",
+      iconColor: "#FFFFFF",
+      border: "2px solid #FFFFFF",
+      shadow: "0 4px 14px rgba(220,38,38,0.36)",
+      showScore: true,
+      label: `P1 · ${asset.total_score}`,
+    };
+  }
+  if (asset.inspection_status === "aman") {
+    return {
+      bg: "#FFFFFF",
+      fg: "#15803D",
+      iconColor: "#15803D",
+      border: "1.5px solid rgba(21,128,61,0.35)",
+      shadow: "0 2px 8px rgba(15,23,42,0.16)",
+      showScore: false,
+      label: "",
+    };
+  }
+  if (asset.priority === "P2") {
+    return {
+      bg: "#FFFFFF",
+      fg: "#0F172A",
+      iconColor: "#D97706",
+      border: "1px solid rgba(15,23,42,0.14)",
+      shadow: "0 2px 10px rgba(15,23,42,0.16)",
+      showScore: true,
+      label: `${asset.total_score}`,
+    };
+  }
+  return {
+    bg: "#FFFFFF",
+    fg: "#1E40AF",
+    iconColor: "#2563EB",
+    border: "1px solid rgba(15,23,42,0.14)",
+    shadow: "0 2px 8px rgba(15,23,42,0.14)",
+    showScore: false,
+    label: "",
+  };
+}
+
+function buildPopupNode(asset: PriorityAssetItem): HTMLElement {
+  const root = document.createElement("div");
+  root.style.minWidth = "220px";
+  root.style.maxWidth = "260px";
+
+  const topRow = document.createElement("div");
+  topRow.style.display = "flex";
+  topRow.style.alignItems = "center";
+  topRow.style.justifyContent = "space-between";
+  topRow.style.gap = "10px";
+  topRow.style.paddingRight = "18px";
+
+  const badge = document.createElement("span");
+  const isClosed = asset.inspection_status === "ditutup";
+  const isSafe = asset.inspection_status === "aman";
+  badge.textContent = isClosed
+    ? `${asset.priority} · Ditutup`
+    : isSafe
+      ? `${asset.priority} · Aman`
+      : asset.priority === "P1"
+        ? "P1 · Prioritas Utama"
+        : asset.priority === "P2"
+          ? "P2 · Menengah"
+          : "P3 · Pantau";
+  badge.style.backgroundColor = isClosed || asset.priority === "P1"
+    ? "#FEF2F2"
+    : isSafe
+      ? "#F0FDF4"
+      : asset.priority === "P2"
+        ? "#FFF7ED"
+        : "#F1F5F9";
+  badge.style.color = isClosed || asset.priority === "P1"
+    ? "#B91C1C"
+    : isSafe
+      ? "#15803D"
+      : asset.priority === "P2"
+        ? "#C2410C"
+        : "#334155";
+  badge.style.fontSize = "10.5px";
+  badge.style.fontWeight = "600";
+  badge.style.padding = "2px 8px";
+  badge.style.borderRadius = "9999px";
+  topRow.appendChild(badge);
+
+  const score = document.createElement("span");
+  score.textContent = `${asset.total_score}/100`;
+  score.className = "mono-num";
+  score.style.fontSize = "12px";
+  score.style.fontWeight = "700";
+  score.style.color = "#0F172A";
+  topRow.appendChild(score);
+
+  const title = document.createElement("p");
+  title.textContent = asset.name;
+  title.style.margin = "8px 0 4px";
+  title.style.fontSize = "13.5px";
+  title.style.fontWeight = "600";
+  title.style.letterSpacing = "-0.01em";
+  title.style.lineHeight = "1.35";
+  title.style.color = "#0F172A";
+
+  const popLine = document.createElement("p");
+  popLine.textContent = `${asset.dependent_pop.toLocaleString("id-ID")} jiwa terkait · ${asset.dependent_villages.length} desa`;
+  popLine.style.margin = "0";
+  popLine.style.fontSize = "11.5px";
+  popLine.style.color = "#475569";
+
+  root.append(topRow, title, popLine);
+  return root;
+}
+
+export function HazardMap({
+  assets,
+  selectedAssetId,
+  hoveredAssetId = null,
+  onSelectAsset,
+  onClearRoute,
+  activeRoute,
+  disruptedAssetIds,
+  highlightedPoint = null,
+  mode = "posko",
+  userPosition = null,
+  navigation3D,
+  onToggleNavigation3D,
+  isNavigatingExit = false,
+  traveledCoordinates = null,
+}: HazardMapProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const markersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
+  const villageMarkersRef = useRef<maplibregl.Marker[]>([]);
+  const summitMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const pointMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const radarMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const radarLabelMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const radarElsRef = useRef<ReturnType<typeof createRadarMarkerElements> | null>(null);
+  const activePopupRef = useRef<maplibregl.Popup | null>(null);
+  const onSelectAssetRef = useRef(onSelectAsset);
+  onSelectAssetRef.current = onSelectAsset;
+
+  const [mapReady, setMapReady] = useState(false);
+  const [basemapMode, setBasemapMode] = useState<BasemapMode>("osm_crisp");
+  const [showWms, setShowWms] = useState(false);
+  const [wmsUnavailable, setWmsUnavailable] = useState(false);
+  const [showZones, setShowZones] = useState(true);
+  const [showCorridors, setShowCorridors] = useState(false);
+  const [legendOpen, setLegendOpen] = useState(false);
+  const [internal3D, setInternal3D] = useState(false);
+  // Lepas kunci kamera otomatis bila pengguna menggeser/zoom peta secara manual
+  const [followPaused, setFollowPaused] = useState(false);
+  const followPausedRef = useRef(false);
+  followPausedRef.current = followPaused;
+
+  const is3DControlled = navigation3D !== undefined;
+  const effective3D = mode === "public" && (is3DControlled ? navigation3D : internal3D);
+
+  const setNavigation3D = useCallback(
+    (next: boolean) => {
+      const allowed = mode === "public" ? next : false;
+      if (allowed) setFollowPaused(false);
+      if (!is3DControlled) {
+        setInternal3D(allowed);
+      }
+      onToggleNavigation3D?.(allowed);
+    },
+    [mode, is3DControlled, onToggleNavigation3D],
+  );
+
+  const zonesGeoJson = useMemo(() => buildHazardZonesGeoJson(), []);
+  const disruptedKey = useMemo(() => [...disruptedAssetIds].sort().join(","), [disruptedAssetIds]);
+  const corridorsGeoJson = useMemo(
+    () => buildCorridorGeoJson(new Set(disruptedAssetIds)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [disruptedKey],
+  );
+  const routeGeoJson = useMemo(() => buildRouteGeoJson(activeRoute), [activeRoute]);
+  const traveledGeoJson = useMemo(
+    () => buildTraveledGeoJson(traveledCoordinates),
+    [traveledCoordinates],
+  );
+
+  const userPositionRef = useRef<UserGpsPosition | null>(userPosition);
+  userPositionRef.current = userPosition;
+  const highlightedPointRef = useRef(highlightedPoint);
+  highlightedPointRef.current = highlightedPoint;
+  const isNavigatingExitRef = useRef(isNavigatingExit);
+  isNavigatingExitRef.current = isNavigatingExit;
+
+  // Reset jeda kamera setiap kali simulasi jalan keluar baru dimulai
+  useEffect(() => {
+    if (isNavigatingExit) {
+      setFollowPaused(false);
+    }
+  }, [isNavigatingExit]);
+
+  // 1. Initialize MapLibre GL once (100% open source, crisp GeoJSON fallback even when raster tiles offline)
+  useEffect(() => {
+    if (!containerRef.current || mapRef.current) return;
+
+    maplibregl.setWorkerUrl("/maplibre-gl-worker.js");
+
+    const map = new maplibregl.Map({
+      container: containerRef.current,
+      center: SEMERU_CENTER,
+      zoom: DEFAULT_ZOOM,
+      minZoom: 8.5,
+      maxZoom: 17,
+      pitch: 0,
+      maxPitch: 55,
+      bearing: 0,
+      attributionControl: false,
+      style: {
+        version: 8,
+        sources: {
+          "basemap-osm": {
+            type: "raster",
+            tiles: OSM_TILES,
+            tileSize: 256,
+            attribution: "© OpenStreetMap contributors",
+          },
+          "pvmbg-wms": {
+            type: "raster",
+            tiles: PVMBG_WMS_TILES,
+            tileSize: 256,
+            attribution: "WMS MAGMA Indonesia, PVMBG",
+          },
+          "hazard-zones": {
+            type: "geojson",
+            data: zonesGeoJson,
+          },
+          "corridors-normal": {
+            type: "geojson",
+            data: corridorsGeoJson.normal,
+          },
+          "corridors-disrupted": {
+            type: "geojson",
+            data: corridorsGeoJson.disrupted,
+          },
+          "safe-route": {
+            type: "geojson",
+            data: routeGeoJson,
+          },
+          "traveled-route": {
+            type: "geojson",
+            data: traveledGeoJson,
+          },
+        },
+        layers: [
+          {
+            id: "layer-offline-canvas",
+            type: "background",
+            paint: {
+              "background-color": "#E2E8F0",
+            },
+          },
+          {
+            id: "layer-basemap-osm",
+            type: "raster",
+            source: "basemap-osm",
+            paint: {
+              "raster-saturation": -0.18,
+              "raster-contrast": 0.06,
+              "raster-brightness-min": 0,
+              "raster-brightness-max": 1,
+            },
+            layout: { visibility: "visible" },
+          },
+          {
+            id: "layer-pvmbg-wms",
+            type: "raster",
+            source: "pvmbg-wms",
+            paint: { "raster-opacity": 0.58 },
+            layout: { visibility: "none" },
+          },
+          {
+            id: "layer-zones-fill",
+            type: "fill",
+            source: "hazard-zones",
+            paint: {
+              "fill-color": [
+                "match",
+                ["get", "severity"],
+                "critical",
+                "#DC2626",
+                "high",
+                "#EA580C",
+                "#EAB308",
+              ],
+              "fill-opacity": [
+                "match",
+                ["get", "severity"],
+                "critical",
+                0.09,
+                "high",
+                0.055,
+                0.03,
+              ],
+            },
+          },
+          {
+            id: "layer-zones-outline",
+            type: "line",
+            source: "hazard-zones",
+            paint: {
+              "line-color": [
+                "match",
+                ["get", "severity"],
+                "critical",
+                "#B91C1C",
+                "high",
+                "#C2410C",
+                "#A16207",
+              ],
+              "line-width": [
+                "match",
+                ["get", "severity"],
+                "critical",
+                1.5,
+                "high",
+                1.25,
+                1.0,
+              ],
+              "line-dasharray": [3, 2],
+              "line-opacity": [
+                "match",
+                ["get", "severity"],
+                "critical",
+                0.78,
+                "high",
+                0.68,
+                0.52,
+              ],
+            },
+          },
+          {
+            id: "layer-corridors-normal",
+            type: "line",
+            source: "corridors-normal",
+            layout: { "line-join": "round", "line-cap": "round", visibility: "none" },
+            paint: {
+              "line-color": "#334155",
+              "line-width": 2.2,
+              "line-opacity": 0.52,
+            },
+          },
+          {
+            id: "layer-corridors-disrupted-casing",
+            type: "line",
+            source: "corridors-disrupted",
+            layout: { "line-join": "round", "line-cap": "round" },
+            paint: {
+              "line-color": "#FFFFFF",
+              "line-width": 5.5,
+              "line-opacity": 0.9,
+            },
+          },
+          {
+            id: "layer-corridors-disrupted",
+            type: "line",
+            source: "corridors-disrupted",
+            layout: { "line-join": "round", "line-cap": "butt" },
+            paint: {
+              "line-color": "#DC2626",
+              "line-width": 3.4,
+              "line-dasharray": [2.2, 1.8],
+              "line-opacity": 0.95,
+            },
+          },
+          {
+            id: "layer-safe-route-shadow",
+            type: "line",
+            source: "safe-route",
+            layout: { "line-join": "round", "line-cap": "round", visibility: "none" },
+            paint: {
+              "line-color": "#0F172A",
+              "line-width": 11,
+              "line-opacity": 0.18,
+              "line-translate": [0, 3],
+            },
+          },
+          {
+            id: "layer-safe-route-casing",
+            type: "line",
+            source: "safe-route",
+            layout: { "line-join": "round", "line-cap": "round" },
+            paint: {
+              "line-color": "#FFFFFF",
+              "line-width": 8,
+              "line-opacity": 0.96,
+            },
+          },
+          {
+            id: "layer-safe-route",
+            type: "line",
+            source: "safe-route",
+            layout: { "line-join": "round", "line-cap": "round" },
+            paint: {
+              "line-color": "#1D4ED8",
+              "line-width": 4.4,
+              "line-opacity": 0.98,
+            },
+          },
+          {
+            id: "layer-traveled-route",
+            type: "line",
+            source: "traveled-route",
+            layout: { "line-join": "round", "line-cap": "round" },
+            paint: {
+              "line-color": "#15803D",
+              "line-width": 5.2,
+              "line-opacity": 0.95,
+            },
+          },
+        ],
+      },
+    });
+
+    map.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePitch: true }), "top-right");
+    map.addControl(new maplibregl.ScaleControl({ maxWidth: 100, unit: "metric" }), "bottom-right");
+    map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
+
+    // Hormati kendali manual pengguna: begitu peta digeser/di-zoom manual, hentikan auto-follow
+    map.on("dragstart", () => {
+      if (isNavigatingExitRef.current) {
+        setFollowPaused(true);
+      }
+    });
+
+    // Anchor puncak Gunung Semeru (floating pill bersih)
+    const summitEl = document.createElement("div");
+    summitEl.className =
+      "pointer-events-none flex items-center gap-1.5 rounded-full bg-slate-950/90 px-2.5 py-1 text-[10.5px] font-semibold tracking-tight text-white shadow-md ring-1 ring-white/15";
+    const tri = document.createElement("span");
+    tri.style.display = "inline-block";
+    tri.style.width = "0";
+    tri.style.height = "0";
+    tri.style.borderLeft = "4px solid transparent";
+    tri.style.borderRight = "4px solid transparent";
+    tri.style.borderBottom = "7px solid #EF4444";
+    const summitLabel = document.createElement("span");
+    summitLabel.textContent = "G. Semeru · 3.676 m";
+    summitEl.append(tri, summitLabel);
+
+    summitMarkerRef.current = new maplibregl.Marker({
+      element: summitEl,
+      anchor: "center",
+      subpixelPositioning: true,
+    })
+      .setLngLat(SEMERU_SUMMIT)
+      .addTo(map);
+
+    // Label simpul desa koridor yang bersih & halus ala Apple Maps / Felt
+    for (const v of corridorVillages) {
+      const vEl = document.createElement("div");
+      vEl.className = "pointer-events-none flex items-center gap-1";
+      const dot = document.createElement("span");
+      dot.style.width = "5px";
+      dot.style.height = "5px";
+      dot.style.borderRadius = "9999px";
+      dot.style.backgroundColor = "#334155";
+      dot.style.border = "1.5px solid #FFFFFF";
+      dot.style.boxShadow = "0 1px 2px rgba(15,23,42,0.28)";
+
+      const lbl = document.createElement("span");
+      lbl.textContent = v.name;
+      lbl.style.fontSize = "10px";
+      lbl.style.fontWeight = "600";
+      lbl.style.color = "#1E293B";
+      lbl.style.backgroundColor = "rgba(255,255,255,0.88)";
+      lbl.style.padding = "1px 6px";
+      lbl.style.borderRadius = "9999px";
+      lbl.style.lineHeight = "1.35";
+      lbl.style.whiteSpace = "nowrap";
+      lbl.style.boxShadow = "0 1px 3px rgba(15,23,42,0.12)";
+
+      vEl.append(dot, lbl);
+      const vm = new maplibregl.Marker({
+        element: vEl,
+        anchor: "left",
+        subpixelPositioning: true,
+      })
+        .setLngLat([v.lng, v.lat])
+        .addTo(map);
+      villageMarkersRef.current.push(vm);
+    }
+
+    map.on("style.load", () => {
+      setMapReady(true);
+      map.fitBounds(CORRIDOR_BOUNDS, { padding: 48, maxZoom: 10.2, duration: 0 });
+    });
+
+    map.on("load", () => {
+      setMapReady(true);
+    });
+
+    map.on("error", (event) => {
+      const sourceId = (event as unknown as { sourceId?: string }).sourceId;
+      if (sourceId === "pvmbg-wms") {
+        setWmsUnavailable(true);
+      }
+    });
+
+    mapRef.current = map;
+
+    const resizeObserver = new ResizeObserver(() => {
+      map.resize();
+    });
+    resizeObserver.observe(containerRef.current);
+
+    return () => {
+      resizeObserver.disconnect();
+      activePopupRef.current?.remove();
+      summitMarkerRef.current?.remove();
+      pointMarkerRef.current?.remove();
+      radarMarkerRef.current?.remove();
+      radarLabelMarkerRef.current?.remove();
+      radarMarkerRef.current = null;
+      radarLabelMarkerRef.current = null;
+      radarElsRef.current = null;
+      for (const vm of villageMarkersRef.current) {
+        vm.remove();
+      }
+      villageMarkersRef.current = [];
+      for (const marker of markersRef.current.values()) {
+        marker.remove();
+      }
+      markersRef.current.clear();
+      map.remove();
+      mapRef.current = null;
+      setMapReady(false);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 2. Sync Basemap cartographic contrast
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    if (basemapMode === "osm_crisp") {
+      map.setPaintProperty("layer-basemap-osm", "raster-saturation", -0.18);
+      map.setPaintProperty("layer-basemap-osm", "raster-contrast", 0.06);
+      map.setPaintProperty("layer-basemap-osm", "raster-brightness-min", 0);
+    } else {
+      map.setPaintProperty("layer-basemap-osm", "raster-saturation", -0.58);
+      map.setPaintProperty("layer-basemap-osm", "raster-contrast", 0.04);
+      map.setPaintProperty("layer-basemap-osm", "raster-brightness-min", 0.03);
+    }
+  }, [basemapMode, mapReady]);
+
+  // 3. Sync PVMBG WMS visibility
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    if (!showWms) {
+      setWmsUnavailable(false);
+    }
+    map.setLayoutProperty("layer-pvmbg-wms", "visibility", showWms ? "visible" : "none");
+  }, [showWms, mapReady]);
+
+  // 4. Sync Geofence Hazard Zones visibility
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    const vis = showZones ? "visible" : "none";
+    map.setLayoutProperty("layer-zones-fill", "visibility", vis);
+    map.setLayoutProperty("layer-zones-outline", "visibility", vis);
+  }, [showZones, mapReady]);
+
+  // 5. Sync Corridor network visibility & disrupted data
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    map.setLayoutProperty("layer-corridors-normal", "visibility", showCorridors ? "visible" : "none");
+    const normalSrc = map.getSource("corridors-normal") as maplibregl.GeoJSONSource | undefined;
+    const disruptedSrc = map.getSource("corridors-disrupted") as maplibregl.GeoJSONSource | undefined;
+    normalSrc?.setData(corridorsGeoJson.normal);
+    disruptedSrc?.setData(corridorsGeoJson.disrupted);
+  }, [corridorsGeoJson, showCorridors, mapReady]);
+
+  // 6. Enforce flat 2D (pitch: 0, bearing: 0) in Mode Posko & gentle anti-vertigo 3D diorama in Mode Warga
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+
+    map.setLayoutProperty("layer-safe-route-shadow", "visibility", effective3D ? "visible" : "none");
+    map.setPaintProperty("layer-safe-route-casing", "line-width", effective3D ? 9.5 : 8);
+    map.setPaintProperty("layer-safe-route", "line-width", effective3D ? 5.2 : 4.4);
+
+    if (mode === "posko") {
+      if (map.getPitch() !== 0 || map.getBearing() !== 0) {
+        map.easeTo({ pitch: 0, bearing: 0, duration: 500 });
+      }
+      return;
+    }
+
+    const coords = activeRoute?.geojson?.geometry?.coordinates;
+    if (effective3D) {
+      if (isNavigatingExitRef.current) return;
+      const pos = userPositionRef.current;
+      const fallbackPt = highlightedPointRef.current;
+      const anchorLng = pos?.lng ?? coords?.[0]?.[0] ?? fallbackPt?.lng ?? SEMERU_CENTER[0];
+      const anchorLat = pos?.lat ?? coords?.[0]?.[1] ?? fallbackPt?.lat ?? SEMERU_CENTER[1];
+      const comfortBearing = computeComfortBearing(coords);
+
+      map.easeTo({
+        center: [anchorLng, anchorLat],
+        zoom: NAV_3D_ZOOM,
+        pitch: NAV_3D_PITCH,
+        bearing: comfortBearing,
+        duration: 800,
+      });
+    } else {
+      if (activeRoute?.reachable && coords && coords.length >= 2) {
+        const bounds = new maplibregl.LngLatBounds(coords[0], coords[0]);
+        for (const pt of coords) {
+          bounds.extend(pt);
+        }
+        map.fitBounds(bounds, {
+          padding: { top: 80, right: 64, bottom: 110, left: 64 },
+          maxZoom: 11.4,
+          pitch: 0,
+          bearing: 0,
+          duration: 600,
+        });
+      } else {
+        map.easeTo({
+          pitch: 0,
+          bearing: 0,
+          zoom: Math.min(map.getZoom(), 11.4),
+          duration: 500,
+        });
+      }
+    }
+  }, [mode, effective3D, activeRoute, mapReady]);
+
+  // 7. Sync Active Safe Route & Traveled Progress GeoJSON
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    const src = map.getSource("safe-route") as maplibregl.GeoJSONSource | undefined;
+    src?.setData(routeGeoJson);
+
+    if (effective3D) return;
+
+    const coords = activeRoute?.geojson?.geometry?.coordinates;
+    if (activeRoute?.reachable && coords && coords.length >= 2) {
+      const bounds = new maplibregl.LngLatBounds(coords[0], coords[0]);
+      for (const pt of coords) {
+        bounds.extend(pt);
+      }
+      map.fitBounds(bounds, {
+        padding: { top: 80, right: 64, bottom: 110, left: 64 },
+        maxZoom: 11.4,
+        pitch: 0,
+        bearing: 0,
+        duration: 550,
+      });
+    }
+  }, [routeGeoJson, activeRoute, effective3D, mapReady]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    const src = map.getSource("traveled-route") as maplibregl.GeoJSONSource | undefined;
+    src?.setData(traveledGeoJson);
+  }, [traveledGeoJson, mapReady]);
+
+  // 8. Sync Tactical Pulsing GPS Radar Marker + silky non-spinning pan during Simulasi Jalan Keluar
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+
+    if (!userPosition || mode !== "public") {
+      radarMarkerRef.current?.remove();
+      radarLabelMarkerRef.current?.remove();
+      radarMarkerRef.current = null;
+      radarLabelMarkerRef.current = null;
+      radarElsRef.current = null;
+      return;
+    }
+
+    if (!radarElsRef.current) {
+      radarElsRef.current = createRadarMarkerElements();
+      radarMarkerRef.current = new maplibregl.Marker({
+        element: radarElsRef.current.root,
+        anchor: "center",
+        pitchAlignment: "map",
+        rotationAlignment: "map",
+        subpixelPositioning: true,
+      })
+        .setLngLat([userPosition.lng, userPosition.lat])
+        .addTo(map);
+
+      radarLabelMarkerRef.current = new maplibregl.Marker({
+        element: radarElsRef.current.labelRoot,
+        anchor: "bottom",
+        offset: [0, -22],
+        subpixelPositioning: true,
+      })
+        .setLngLat([userPosition.lng, userPosition.lat])
+        .addTo(map);
+    } else {
+      radarMarkerRef.current?.setLngLat([userPosition.lng, userPosition.lat]);
+      radarLabelMarkerRef.current?.setLngLat([userPosition.lng, userPosition.lat]);
+    }
+
+    const els = radarElsRef.current;
+    const danger = Boolean(userPosition.inHazardZone);
+    els.root.style.setProperty("--radar-color", danger ? "#DC2626" : "#1D4ED8");
+    els.root.style.setProperty(
+      "--radar-fill",
+      danger ? "rgba(220, 38, 38, 0.24)" : "rgba(29, 78, 216, 0.2)",
+    );
+    els.labelDot.style.backgroundColor = danger ? "#EF4444" : "#3B82F6";
+    els.labelText.textContent = userPosition.label ?? (danger ? "DALAM ZONA RAWAN" : "POSISI WARGA");
+
+    // Panah pada puck radar berputar mulus mengikuti tikungan jalan; kamera peta tetap stabil & tegak!
+    const heading =
+      typeof userPosition.headingDeg === "number" && Number.isFinite(userPosition.headingDeg)
+        ? userPosition.headingDeg
+        : 0;
+    els.arrowSvg.style.transform = `rotate(${Math.round(heading)}deg)`;
+
+    // Geser kamera dengan redaman lembut (lerp halus hanya pada titik pusat — NOL rotasi liar!)
+    if (isNavigatingExit && effective3D && !followPausedRef.current) {
+      const cur = map.getCenter();
+      const nextLng = cur.lng + (userPosition.lng - cur.lng) * 0.14;
+      const nextLat = cur.lat + (userPosition.lat - cur.lat) * 0.14;
+      map.jumpTo({ center: [nextLng, nextLat] });
+    }
+  }, [userPosition, mode, isNavigatingExit, effective3D, mapReady]);
+
+  // 9. Sync highlighted point (suppressed when tactical radar marker is active in Mode Warga)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    pointMarkerRef.current?.remove();
+    pointMarkerRef.current = null;
+
+    if (!highlightedPoint || (mode === "public" && userPosition)) return;
+    const el = document.createElement("div");
+    el.className =
+      "flex items-center gap-1.5 rounded-xs border-2 border-amber-500 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-950 shadow-md";
+    const dot = document.createElement("span");
+    dot.className = "h-2 w-2 rounded-full bg-red-600";
+    const txt = document.createElement("span");
+    txt.textContent = highlightedPoint.label;
+    el.append(dot, txt);
+
+    pointMarkerRef.current = new maplibregl.Marker({
+      element: el,
+      anchor: "bottom",
+      subpixelPositioning: true,
+    })
+      .setLngLat([highlightedPoint.lng, highlightedPoint.lat])
+      .addTo(map);
+  }, [highlightedPoint, mode, userPosition, mapReady]);
+
+  // 10. Sync Asset Markers (wrapper polos milik MapLibre tanpa transition agar NOL goyang saat pan/zoom!)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+
+    for (const marker of markersRef.current.values()) {
+      marker.remove();
+    }
+    markersRef.current.clear();
+
+    const ordered = [...assets].sort((a, b) => {
+      if (a.asset_id === selectedAssetId) return 1;
+      if (b.asset_id === selectedAssetId) return -1;
+      if (a.asset_id === hoveredAssetId) return 1;
+      if (b.asset_id === hoveredAssetId) return -1;
+      const rank = { P3: 0, P2: 1, P1: 2 };
+      return rank[a.priority] - rank[b.priority];
+    });
+
+    for (const asset of ordered) {
+      const isSelected = asset.asset_id === selectedAssetId;
+      const isHovered = asset.asset_id === hoveredAssetId;
+      const st = markerStyle(asset, isSelected, isHovered);
+
+      // Wrapper root KHUSUS untuk koordinat transform MapLibre: DILARANG menaruh transition/transform di sini!
+      const wrapper = document.createElement("div");
+      wrapper.style.lineHeight = "0";
+      wrapper.style.zIndex = isSelected ? "30" : isHovered ? "25" : asset.priority === "P1" ? "20" : "10";
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.setAttribute("aria-label", `${asset.priority} ${asset.name} skor ${asset.total_score}`);
+      btn.style.display = "inline-flex";
+      btn.style.alignItems = "center";
+      btn.style.justifyContent = "center";
+      btn.style.gap = "4px";
+      btn.style.height = st.showScore ? "26px" : "24px";
+      btn.style.minWidth = st.showScore ? "auto" : "24px";
+      btn.style.padding = st.showScore ? "0 8px" : "0 5px";
+      btn.style.borderRadius = "9999px";
+      btn.style.backgroundColor = st.bg;
+      btn.style.color = st.fg;
+      btn.style.border = st.border;
+      btn.style.boxShadow = st.shadow;
+      btn.style.cursor = "pointer";
+      btn.style.fontSize = "10.5px";
+      btn.style.fontWeight = "700";
+      btn.style.lineHeight = "1";
+      btn.style.transform = isSelected ? "scale(1.12)" : isHovered ? "scale(1.06)" : "scale(1)";
+
+      const svg = createSectorSvg(asset.sector, asset.asset_id);
+      svg.style.color = st.iconColor;
+      btn.appendChild(svg);
+
+      if (st.showScore && st.label) {
+        const tag = document.createElement("span");
+        tag.className = "mono-num";
+        tag.textContent = st.label;
+        btn.appendChild(tag);
+      }
+
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        onSelectAssetRef.current(asset);
+      });
+
+      wrapper.appendChild(btn);
+
+      const marker = new maplibregl.Marker({
+        element: wrapper,
+        anchor: "center",
+        subpixelPositioning: true,
+      })
+        .setLngLat([asset.lng, asset.lat])
+        .addTo(map);
+      markersRef.current.set(asset.asset_id, marker);
+    }
+  }, [assets, selectedAssetId, hoveredAssetId, mapReady]);
+
+  // 11. Popup & contextual camera framing (cap zoom <= 11.2 in 2D Posko mode)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    activePopupRef.current?.remove();
+    activePopupRef.current = null;
+
+    if (!selectedAssetId) return;
+    const asset = assets.find((a) => a.asset_id === selectedAssetId);
+    if (!asset) return;
+
+    const popup = new maplibregl.Popup({ offset: 16, closeButton: true, closeOnClick: false })
+      .setLngLat([asset.lng, asset.lat])
+      .setDOMContent(buildPopupNode(asset))
+      .addTo(map);
+    activePopupRef.current = popup;
+
+    if (!activeRoute?.reachable && !effective3D) {
+      map.easeTo({
+        center: [asset.lng, asset.lat],
+        zoom: Math.min(Math.max(map.getZoom(), 10.6), 11.2),
+        pitch: 0,
+        bearing: 0,
+        duration: 450,
+      });
+    }
+  }, [selectedAssetId, assets, activeRoute, effective3D, mapReady]);
+
+  const handleResetCamera = () => {
+    if (effective3D) {
+      setNavigation3D(false);
+    }
+    setFollowPaused(false);
+    mapRef.current?.fitBounds(CORRIDOR_BOUNDS, {
+      padding: 48,
+      maxZoom: 10.2,
+      pitch: 0,
+      bearing: 0,
+      duration: 550,
+    });
+  };
+
+  const handleRecenterOnUser = () => {
+    setFollowPaused(false);
+    const pos = userPositionRef.current;
+    if (!pos || !mapRef.current) return;
+    mapRef.current.easeTo({
+      center: [pos.lng, pos.lat],
+      zoom: effective3D ? NAV_3D_ZOOM : Math.max(mapRef.current.getZoom(), 12),
+      pitch: effective3D ? NAV_3D_PITCH : 0,
+      duration: 450,
+    });
+  };
+
+  return (
+    <div className="relative h-full w-full overflow-hidden bg-slate-200">
+      <div ref={containerRef} className="h-full w-full" aria-label="Peta Operasional LokaSiaga Koridor Semeru" />
+
+      {/* Floating Pill Toolbar Kartografi (ala Airbnb / Felt) */}
+      <div className="no-print pointer-events-none absolute top-3.5 left-3.5 z-10 max-w-[calc(100%-68px)]">
+        <div className="pointer-events-auto inline-flex flex-wrap items-center gap-0.5 rounded-full bg-white/95 p-1 shadow-[0_4px_16px_rgba(15,23,42,0.12)] ring-1 ring-slate-900/8 backdrop-blur-xs">
+          {mode === "public" && (
+            <button
+              type="button"
+              onClick={() => setNavigation3D(!effective3D)}
+              aria-pressed={effective3D}
+              title="Beralih antara perspektif 3D stabil (45°) dan tampilan 2D datar"
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-semibold transition-all ${
+                effective3D
+                  ? "bg-slate-900 text-white shadow-xs"
+                  : "text-slate-700 hover:bg-slate-100 hover:text-slate-950"
+              }`}
+            >
+              <Navigation className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+              <span>{effective3D ? "3D Aktif" : "Navigasi 3D"}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setShowWms((prev) => !prev)}
+            aria-pressed={showWms}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-medium transition-all ${
+              showWms
+                ? "bg-slate-900 text-white shadow-xs"
+                : "text-slate-700 hover:bg-slate-100 hover:text-slate-950"
+            }`}
+          >
+            <Layers className="h-3.5 w-3.5" strokeWidth={1.9} aria-hidden="true" />
+            <span>WMS PVMBG</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowZones((prev) => !prev)}
+            aria-pressed={showZones}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-medium transition-all ${
+              showZones
+                ? "bg-amber-50 text-p2-fg ring-1 ring-amber-200"
+                : "text-slate-700 hover:bg-slate-100 hover:text-slate-950"
+            }`}
+          >
+            <Radar className="h-3.5 w-3.5" strokeWidth={1.9} aria-hidden="true" />
+            <span>Zona KRB</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowCorridors((prev) => !prev)}
+            aria-pressed={showCorridors}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-medium transition-all ${
+              showCorridors
+                ? "bg-slate-100 text-slate-950 ring-1 ring-slate-300/80"
+                : "text-slate-600 hover:bg-slate-100 hover:text-slate-950"
+            }`}
+          >
+            <Route className="h-3.5 w-3.5" strokeWidth={1.9} aria-hidden="true" />
+            <span>Graf Jalan</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setBasemapMode((prev) => (prev === "osm_crisp" ? "osm_muted" : "osm_crisp"))}
+            className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11.5px] font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-950"
+          >
+            <MapIcon className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden="true" />
+            <span className="hidden sm:inline">{basemapMode === "osm_crisp" ? "OSM Tajam" : "OSM Redup"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleResetCamera}
+            title="Tampilkan seluruh Koridor Semeru-Lumajang-Malang (2D)"
+            className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[11.5px] font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-950"
+          >
+            <LocateFixed className="h-3.5 w-3.5" strokeWidth={1.9} aria-hidden="true" />
+            <span className="hidden sm:inline">Koridor</span>
+          </button>
+        </div>
+      </div>
+
+      {/* HUD Status Navigasi 3D Ringkas + Tombol Pusatkan / Kembali ke 2D */}
+      {effective3D && (
+        <div className="no-print absolute top-16 left-3.5 z-10 flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-2 rounded-full bg-slate-950/90 px-3 py-1 text-[11px] font-medium text-white shadow-md ring-1 ring-white/15">
+            <span
+              className={`h-2 w-2 rounded-full ${
+                userPosition?.inHazardZone ? "bg-red-500" : "bg-blue-400"
+              }`}
+              aria-hidden="true"
+            />
+            <span className="mono-num">
+              3D Stabil · 45°{isNavigatingExit && !followPaused ? " · Mengikuti" : ""}
+            </span>
+            <button
+              type="button"
+              onClick={() => setNavigation3D(false)}
+              className="ml-1 rounded-full bg-white/12 px-2 py-0.5 text-[10.5px] font-medium text-white transition-colors hover:bg-white/22"
+            >
+              2D Datar
+            </button>
+          </div>
+
+          {followPaused && isNavigatingExit && (
+            <button
+              type="button"
+              onClick={handleRecenterOnUser}
+              className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1 text-[11px] font-semibold text-slate-900 shadow-md ring-1 ring-slate-900/10 hover:bg-slate-50"
+            >
+              <LocateFixed className="h-3 w-3 text-p3-fg" strokeWidth={2} aria-hidden="true" />
+              <span>Pusatkan ke posisi</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Catatan Fallback WMS bila server WMS PVMBG tidak mengembalikan tile */}
+      {showWms && wmsUnavailable && (
+        <div
+          className={`no-print absolute left-3.5 z-10 flex max-w-xs items-start gap-2 rounded-xl bg-warn-bg/96 px-3 py-2 text-[11px] font-medium text-warn-fg shadow-md ring-1 ring-amber-300 ${
+            effective3D ? "top-26" : "top-16"
+          }`}
+        >
+          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" strokeWidth={2} aria-hidden="true" />
+          <span>
+            Layer WMS resmi PVMBG saat ini tidak mengembalikan tile zonasi; peta tetap memakai poligon geofence lokal.
+          </span>
+        </div>
+      )}
+
+      {/* Legenda Peta Ringkas (Floating Pill Card) */}
+      <div
+        className={`no-print absolute left-3.5 z-10 hidden w-48 overflow-hidden rounded-xl bg-white/95 text-[11.5px] shadow-[0_4px_16px_rgba(15,23,42,0.1)] ring-1 ring-slate-900/8 backdrop-blur-xs lg:block ${
+          effective3D ? "top-26" : "top-16"
+        }`}
+      >
+        {showWms && wmsUnavailable ? null : (
+          <>
+            <button
+              type="button"
+              onClick={() => setLegendOpen((v) => !v)}
+              className="flex w-full items-center justify-between px-3 py-2 text-left text-[11.5px] font-semibold text-slate-700 transition-colors hover:text-slate-950"
+            >
+              <span>Legenda peta</span>
+              {legendOpen ? (
+                <ChevronUp className="h-3.5 w-3.5 text-slate-400" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+              )}
+            </button>
+            {legendOpen && (
+              <div className="space-y-2 border-t border-slate-100 px-3 py-2.5 text-[11px] text-slate-600">
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-2 text-slate-800">
+                    <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#DC2626]" />
+                    P1 Utama
+                  </span>
+                  <span className="mono-num text-[10.5px] font-semibold text-p1-fg">&ge;70</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-2 text-slate-800">
+                    <span className="inline-block h-2.5 w-2.5 rounded-full border border-amber-500 bg-white" />
+                    P2 Menengah
+                  </span>
+                  <span className="mono-num text-[10.5px] font-semibold text-p2-fg">40-69</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-2 text-slate-800">
+                    <span className="inline-block h-2.5 w-2.5 rounded-full border border-blue-600 bg-white" />
+                    P3 Pantau
+                  </span>
+                  <span className="mono-num text-[10.5px] font-semibold text-p3-fg">&lt;40</span>
+                </div>
+                <div className="my-1 border-t border-slate-100" />
+                <div className="flex items-center gap-2">
+                  <span className="inline-block h-[3px] w-4 rounded-full bg-[#1D4ED8]" />
+                  <span>Rute keluar aman</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="inline-block h-[3px] w-4 rounded-full bg-[#15803D]" />
+                  <span>Jalur sudah dilalui</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="inline-block h-0 w-4 border-t-2 border-dashed border-[#DC2626]" />
+                  <span>Putus / alur lahar</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="inline-block h-2.5 w-4 rounded-xs border border-dashed border-p2-fg bg-p2-bg" />
+                  <span>Zona geofence</span>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Ringkasan Rute Aktif (Floating Card ala Airbnb / Apple Maps) */}
+      {activeRoute && (
+        <div className="no-print absolute right-3 bottom-12 left-3 z-10 hidden max-w-md rounded-2xl bg-white/96 px-4 py-3 text-xs shadow-[0_8px_24px_rgba(15,23,42,0.14)] ring-1 ring-slate-900/8 backdrop-blur-xs sm:bottom-3.5 sm:left-auto sm:right-28 lg:block">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2 font-semibold text-slate-900">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-p3-bg text-p3-fg">
+                <Route className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+              </span>
+              <span className="truncate">
+                {activeRoute.reachable
+                  ? `Menuju ${activeRoute.target_name ?? "Titik Aman"}`
+                  : "Rute aman tidak tersedia"}
+              </span>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {activeRoute.reachable && activeRoute.distance_km !== null && (
+                <span className="mono-num rounded-full bg-slate-900 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                  {activeRoute.distance_km.toFixed(1)} km
+                </span>
+              )}
+              {onClearRoute && (
+                <button
+                  type="button"
+                  onClick={onClearRoute}
+                  aria-label="Tutup ringkasan rute"
+                  className="rounded-full p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                >
+                  <X className="h-3.5 w-3.5" strokeWidth={2} />
+                </button>
+              )}
+            </div>
+          </div>
+          <p className="mt-1.5 text-[11px] leading-snug text-slate-500">{activeRoute.notice}</p>
+        </div>
+      )}
+    </div>
+  );
+}

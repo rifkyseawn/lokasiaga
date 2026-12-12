@@ -1,0 +1,197 @@
+export type AppMode = "posko" | "public";
+
+export interface UserGpsPosition {
+  lat: number;
+  lng: number;
+  headingDeg?: number | null;
+  label?: string;
+  inHazardZone?: boolean;
+}
+export type SectorFilter = "all" | "pu_bridge" | "health_facility" | "pln_substation" | "rail_airport";
+export type AssetSector = Exclude<SectorFilter, "all">;
+export type PriorityTier = "P1" | "P2" | "P3";
+export type InspectionStatus = "perlu_inspeksi" | "aman" | "ditutup";
+
+export interface ApiMeta {
+  source: string;
+  weather_source: string;
+  released_at: string | null;
+  fetched_at: string | null;
+  is_stale: boolean;
+  is_simulation: boolean;
+  disclaimer: string;
+}
+
+export interface ScoreBreakdown {
+  profile_my_location_max30: number;
+  profile_detail: {
+    volcano_indga: number;
+    lahar_advisory: number;
+    ground_movement: number;
+    earthquake_zone: number;
+    tsunami_zone: number;
+  };
+  exposure_magma_weather_max35: number;
+  exposure_detail: {
+    volcano_activity_proximity: number;
+    vona_ash_exposure: number;
+    earthquake_tsunami_release: number;
+    weather_context_open_meteo: number;
+  };
+  criticality_network_max35: number;
+  criticality_detail: {
+    betweenness_networkx: number;
+    dependent_population: number;
+    citizen_road_signals: number;
+    disruption_status_bonus: number;
+  };
+}
+
+export interface MinLogisticsEstimate {
+  air_bersih_liter_per_hari: number;
+  masker_abu_vulkanik: number;
+  estimasi_kapasitas_posko: number;
+  catatan: string;
+}
+
+export interface PriorityAssetItem {
+  asset_id: string;
+  name: string;
+  sector: AssetSector;
+  lat: number;
+  lng: number;
+  inspection_status: InspectionStatus;
+  priority: PriorityTier;
+  priority_label: string;
+  total_score: number;
+  score_breakdown: ScoreBreakdown;
+  hazard_profile_available: boolean;
+  structural_vulnerability: string;
+  dependent_villages: string[];
+  dependent_pop: number;
+  max_detour_km: number | null;
+  disconnected_villages: string[];
+  min_logistics: MinLogisticsEstimate;
+  road_signals_count: number;
+  evidence_photo_url: string | null;
+}
+
+export interface WeatherContextData {
+  locationKey?: string;
+  rainMm1h: number;
+  windSpeedKmh: number;
+  windDirDeg: number;
+  pm25: number;
+  pm10: number;
+  fetchedAt?: string;
+  source?: string;
+  is_stale?: boolean;
+}
+
+export interface BmkgNowcastData {
+  status: "aktif" | "tidak_ada_peringatan";
+  has_active_alert: boolean;
+  region: string;
+  corridor_affected: boolean;
+  title: string;
+  event: string | null;
+  severity: string | null;
+  description: string;
+  affected_areas: string[];
+  corridor_areas: string[];
+  published_at: string | null;
+  effective_at: string | null;
+  expires_at: string | null;
+  fetched_at: string;
+  cache_ttl_seconds: number;
+  is_stale: boolean;
+  is_fallback: boolean;
+  source: string;
+  source_label: string;
+  disclaimer: string;
+}
+
+export interface RouteGeoJsonFeature {
+  type: "Feature";
+  properties: {
+    startNode: string;
+    targetNode: string | null;
+    targetName: string | null;
+    distanceKm: number;
+    reachable: boolean;
+    avoidedAssets: string[];
+  };
+  geometry: {
+    type: "LineString";
+    coordinates: [number, number][];
+  };
+}
+
+export interface RoutePayload {
+  reachable: boolean;
+  distance_km: number | null;
+  geojson: RouteGeoJsonFeature | null;
+  origin_node: string;
+  target_node: string | null;
+  target_name: string | null;
+  path_names: string[];
+  avoided_asset_ids: string[];
+  notice: string;
+}
+
+export interface ZoneCheckMatchedZone {
+  id: string;
+  name: string;
+  hazardType: string;
+  centerLat: number;
+  centerLng: number;
+  radiusKm: number;
+  indga: number;
+  severity: string;
+  nearestSafeNode: string;
+  distanceKm: number;
+  description?: string;
+}
+
+export interface ZoneCheckData {
+  in_hazard_zone: boolean;
+  coverage: string;
+  matched_zones: ZoneCheckMatchedZone[];
+  zone_source: string;
+  zone_method: string;
+  official_warning: string | null;
+  escape_route: RoutePayload | null;
+  notice: string;
+  simulation_banner: string | null;
+}
+
+export interface VillageRouteData {
+  village: {
+    id: string;
+    nodeId: string;
+    name: string;
+    district: string;
+    lat: number;
+    lng: number;
+    population: number;
+    primaryCorridorAssetId: string;
+    baselineLumajangKm: number;
+  };
+  corridor_disrupted: boolean;
+  detour_delta_km: number | null;
+  primary_route: RoutePayload | null;
+  alternate_evacuation_route: RoutePayload | null;
+  avoided_on_request: string | null;
+  notice: string;
+}
+
+export interface OfficialSemeruSummary {
+  volcanoName: string;
+  statusText: string | null;
+  releasedAt: string | null;
+  recommendation: string | null;
+  vonaCode: string | null;
+  vonaDescription: string | null;
+  venSummary: string | null;
+  deltaCount: number;
+}
