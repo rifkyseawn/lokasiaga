@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -27,7 +27,6 @@ import {
   Users,
   Waypoints,
   Wind,
-  X,
   Zap,
 } from "lucide-react";
 import semeruGraphRaw from "../../data/semeru_graph.json";
@@ -36,6 +35,10 @@ import { ComplianceBanner } from "@/components/ComplianceBanner";
 import { ComplianceFooter } from "@/components/ComplianceFooter";
 import { HazardMap } from "@/components/HazardMap";
 import { TopCommandBar } from "@/components/TopCommandBar";
+import { OfficerAuthModal, OfficerRequestError, resetOfficerDemo, type OfficerSession } from "@/components/OfficerAuthModal";
+import { PoskoPanel } from "@/components/PoskoPanel";
+import { PublicVillageView } from "@/components/PublicVillageView";
+import { createLatestRequest, selectUsableRoute, submitRoadSignal } from "@/components/public-workflow";
 import type {
   ApiMeta,
   AppMode,
@@ -389,12 +392,23 @@ export default function HomePage() {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState(true);
-  const [showAuthNotice, setShowAuthNotice] = useState(false);
+  const [overview, setOverview] = useState<Record<string, unknown> | null>(null);
+  const [overviewMeta, setOverviewMeta] = useState<ApiMeta | null>(null);
+  const [officer, setOfficer] = useState<OfficerSession | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [editingAsset, setEditingAsset] = useState<PriorityAssetItem | null>(null);
+  const [officerFeedback, setOfficerFeedback] = useState<string | null>(null);
+  const [resetPending, setResetPending] = useState(false);
   const [showFullRecommendation, setShowFullRecommendation] = useState(false);
 
   // Active route & public mode state
   const [activeRoute, setActiveRoute] = useState<RoutePayload | null>(null);
   const [routeLoading, setRouteLoading] = useState(false);
+  const [routeFeedback, setRouteFeedback] = useState<string | null>(null);
+  const [roadReportStatus, setRoadReportStatus] = useState<string | null>(null);
+  const [roadReportPending, setRoadReportPending] = useState(false);
+  const [gpsOwnsMap, setGpsOwnsMap] = useState(false);
+  const [zoneMeta, setZoneMeta] = useState<ApiMeta | null>(null);
   const [selectedVillage, setSelectedVillage] = useState<string>("Pronojiwo");
   const [villageRouteData, setVillageRouteData] = useState<VillageRouteData | null>(null);
   const [zoneCheckData, setZoneCheckData] = useState<ZoneCheckData | null>(null);
@@ -418,8 +432,12 @@ export default function HomePage() {
 
   const rafRef = useRef<number | null>(null);
   const detailScrollRef = useRef<HTMLDivElement | null>(null);
-  const simulationActiveRef = useRef(false);
-  simulationActiveRef.current = simulationActive;
+  const routeRequest = useRef(createLatestRequest());
+  const dashboardRequest = useRef(createLatestRequest());
+  const roadReportVersion = useRef(0);
+  const reportedRoads = useRef(new Set<string>());
+  const rerouteBaselines = useRef(new Map<string, RoutePayload | null>());
+  const refreshCurrentRoute = useRef<() => void>(() => {});
 
   const [sheetSnap, setSheetSnap] = useState<SheetSnap>("half");
 
@@ -447,13 +465,14 @@ export default function HomePage() {
   }, []);
 
   const fetchDashboardData = useCallback(async () => {
+    const { signal } = dashboardRequest.current.begin();
     setIsLoading(true);
     setLoadError(null);
     try {
       const [overviewRes, priorityRes, bmkgRes] = await Promise.all([
-        fetch("/api/magma/overview", { cache: "no-store" }),
-        fetch("/api/assets/priority", { cache: "no-store" }),
-        fetch("/api/weather/bmkg-nowcast", { cache: "no-store" }).catch(() => null),
+        fetch("/api/magma/overview", { cache: "no-store", signal }),
+        fetch("/api/assets/priority", { cache: "no-store", signal }),
+        fetch("/api/weather/bmkg-nowcast", { cache: "no-store", signal }).catch(() => null),
       ]);
 
       const overviewJson = (await overviewRes.json().catch(() => null)) as {
@@ -468,12 +487,19 @@ export default function HomePage() {
         ? ((await bmkgRes.json().catch(() => null)) as BmkgNowcastData | null)
         : null;
 
+      if (signal.aborted) return;
       if (bmkgJson) {
         setBmkgNowcast(bmkgJson);
       }
 
       if (overviewJson?.data && !overviewJson.data.error) {
+        setOverview(overviewJson.data);
+        setOverviewMeta(overviewJson.meta ?? null);
         setOfficialSummary(parseOfficialSummary(overviewJson.data));
+      } else {
+        setOverview(null);
+        setOverviewMeta(null);
+        setOfficialSummary(parseOfficialSummary(null));
       }
 
       if (priorityRes.ok && priorityJson?.data?.assets) {
@@ -492,9 +518,14 @@ export default function HomePage() {
         }
       }
     } catch {
-      setLoadError("Gagal terhubung ke API LokaSiaga. Periksa koneksi jaringan atau server lokal.");
+      if (!signal.aborted) {
+        setOverview(null);
+        setOverviewMeta(null);
+        setOfficialSummary(parseOfficialSummary(null));
+        setLoadError("Gagal terhubung ke API LokaSiaga. Periksa koneksi jaringan atau server lokal.");
+      }
     } finally {
-      setIsLoading(false);
+      if (!signal.aborted) setIsLoading(false);
     }
   }, []);
 
@@ -511,31 +542,36 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
+    const dashboard = dashboardRequest.current;
+    const route = routeRequest.current;
     void fetchDashboardData();
     const timer = window.setInterval(() => {
       void fetchDashboardData();
     }, 60_000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+      dashboard.cancel();
+      route.cancel();
+    };
   }, [fetchDashboardData]);
 
   const loadAssetEvacuationRoute = useCallback(async (asset: PriorityAssetItem) => {
+    const { signal } = routeRequest.current.begin();
+    setActiveRoute(null);
     setRouteLoading(true);
     try {
       const params = new URLSearchParams({
         from_asset_id: asset.asset_id,
         to_sector: "health_facility",
       });
-      const res = await fetch(`/api/route/evacuation?${params.toString()}`, { cache: "no-store" });
-      if (!res.ok) {
-        setActiveRoute(null);
-        return;
-      }
+      const res = await fetch(`/api/route/evacuation?${params.toString()}`, { cache: "no-store", signal });
+      if (!res.ok || signal.aborted) return;
       const json = (await res.json()) as { data?: { route?: RoutePayload | null } };
-      setActiveRoute(json.data?.route ?? null);
+      if (!signal.aborted) setActiveRoute(selectUsableRoute(json.data?.route));
     } catch {
-      setActiveRoute(null);
+      if (!signal.aborted) setActiveRoute(null);
     } finally {
-      setRouteLoading(false);
+      if (!signal.aborted) setRouteLoading(false);
     }
   }, []);
 
@@ -545,6 +581,7 @@ export default function HomePage() {
       setHighlightedPoint(null);
       if (mode === "posko") {
         if (asset.sector === "health_facility") {
+          routeRequest.current.cancel();
           setActiveRoute(null);
           setRouteLoading(false);
         } else {
@@ -556,13 +593,27 @@ export default function HomePage() {
   );
 
   const handleCloseInspector = useCallback(() => {
+    routeRequest.current.cancel();
     setSelectedAssetId(null);
     setActiveRoute(null);
+    setRouteLoading(false);
   }, []);
 
   const loadVillageRoute = useCallback(
-    async (villageName: string, avoidAssetId?: string) => {
+    async (villageName: string, avoidAssetId?: string, previousRoute?: RoutePayload | null) => {
+      const { signal } = routeRequest.current.begin();
       stopExitSimulation();
+      setGpsOwnsMap(false);
+      setSimulationActive(false);
+      setSimulationLabel(null);
+      setZoneCheckData(null);
+      setZoneMeta(null);
+      if (!avoidAssetId) setVillageRouteData(null);
+      setActiveRoute(null);
+      setUserPosition(null);
+      setHighlightedPoint(null);
+      setNavigation3D(false);
+      setRouteFeedback(null);
       setNavProgress(null);
       setTraveledCoordinates(null);
       setRouteLoading(true);
@@ -571,16 +622,21 @@ export default function HomePage() {
         if (avoidAssetId) params.set("avoid_asset_id", avoidAssetId);
         const res = await fetch(`/api/public/village-route?${params.toString()}`, {
           cache: "no-store",
+          signal,
         });
-        if (!res.ok) return;
-        const json = (await res.json()) as { data?: VillageRouteData };
+        if (!res.ok) throw new Error("Rute desa gagal dimuat.");
+        const json = (await res.json()) as { data?: VillageRouteData; meta?: ApiMeta };
+        if (signal.aborted) return;
         if (json.data) {
           setVillageRouteData(json.data);
-          // Jangan menghapus kotak peringatan PVMBG jika Mode Simulasi Zona masih aktif
-          if (!simulationActiveRef.current) {
-            setZoneCheckData(null);
+          setZoneMeta(json.meta ?? null);
+          const chosenRoute = selectUsableRoute(json.data.alternate_evacuation_route, json.data.primary_route);
+          if (!chosenRoute) {
+            setRouteFeedback("Tidak ada rute keluar yang dapat digambar oleh model untuk pilihan ini.");
+          } else if (avoidAssetId) {
+            const changed = previousRoute && JSON.stringify(previousRoute.geojson?.geometry) !== JSON.stringify(chosenRoute.geojson?.geometry);
+            setRouteFeedback(changed ? "Rute alternatif ditemukan oleh model." : "Rute model tidak berubah setelah ruas dihindari.");
           }
-          const chosenRoute = json.data.alternate_evacuation_route ?? json.data.primary_route ?? null;
           setActiveRoute(chosenRoute);
           setHighlightedPoint({
             lat: json.data.village.lat,
@@ -610,16 +666,11 @@ export default function HomePage() {
               inHazardZone: inZone,
             });
           }
-          // Saat memilih desa, tetap di tampilan 2D utuh agar pengguna melihat seluruh jalur dulu;
-          // 3D aktif mulus saat klik "Simulasi Masuk Zona Rawan", "Simulasi Jalan Keluar", atau toggle "Navigasi 3D".
-          if (!simulationActiveRef.current) {
-            setNavigation3D(false);
-          }
         }
       } catch {
-        // ignore transient network error
+        if (!signal.aborted) setRouteFeedback(`Rute ${villageName} gagal dimuat. Pilih ulang desa atau coba lagi.`);
       } finally {
-        setRouteLoading(false);
+        if (!signal.aborted) setRouteLoading(false);
       }
     },
     [stopExitSimulation],
@@ -630,7 +681,12 @@ export default function HomePage() {
       setSelectedAssetId(null);
       void loadVillageRoute(selectedVillage);
     } else {
+      routeRequest.current.cancel();
       stopExitSimulation();
+      setRouteLoading(false);
+      setGpsOwnsMap(false);
+      setZoneMeta(null);
+      setVillageRouteData(null);
       setZoneCheckData(null);
       setHighlightedPoint(null);
       setUserPosition(null);
@@ -644,27 +700,37 @@ export default function HomePage() {
   }, [mode, selectedVillage, loadVillageRoute, stopExitSimulation]);
 
   const handleSimulateZoneEntry = async () => {
+    const { signal } = routeRequest.current.begin();
     stopExitSimulation();
+    setGpsOwnsMap(false);
+    setZoneMeta(null);
+    setZoneCheckData(null);
+    setActiveRoute(null);
+    setUserPosition(null);
+    setHighlightedPoint(null);
+    setRouteFeedback(null);
+    setSimulationActive(true);
+    setSimulationLabel("Simulasi Masuk Zona Gladak Perak");
     setNavProgress(null);
     setTraveledCoordinates(null);
     setRouteLoading(true);
     try {
       const res = await fetch(
         "/api/public/zone-check?lat=-8.181508&lng=113.019303&simulate=true",
-        { cache: "no-store" },
+        { cache: "no-store", signal },
       );
-      if (!res.ok) return;
+      if (!res.ok) throw new Error("Cek zona simulasi gagal.");
       const json = (await res.json()) as { meta?: ApiMeta; data?: ZoneCheckData };
+      if (signal.aborted) return;
       if (json.data) {
         setZoneCheckData(json.data);
-        setSimulationActive(true);
-        setSimulationLabel("Simulasi Masuk Zona Gladak Perak");
+        setZoneMeta(json.meta ?? null);
         setHighlightedPoint({
           lat: -8.181508,
           lng: 113.019303,
           label: "Simulasi Posisi Gladak Perak",
         });
-        const escapeRoute = json.data.escape_route ?? null;
+        const escapeRoute = selectUsableRoute(json.data.escape_route);
         setActiveRoute(escapeRoute);
         const coords = escapeRoute?.geojson?.geometry?.coordinates;
         const initialHeading =
@@ -675,13 +741,15 @@ export default function HomePage() {
           lat: -8.181508,
           lng: 113.019303,
           headingDeg: initialHeading,
-          label: "SIMULASI · ZONA RAWAN",
-          inHazardZone: true,
+          label: json.data.in_hazard_zone ? "SIMULASI · ZONA RAWAN" : "SIMULASI POSISI",
+          inHazardZone: json.data.in_hazard_zone,
         });
         setNavigation3D(true);
       }
+    } catch {
+      if (!signal.aborted) setRouteFeedback("Simulasi gagal dimuat. Coba lagi atau kembali ke rute desa.");
     } finally {
-      setRouteLoading(false);
+      if (!signal.aborted) setRouteLoading(false);
     }
   };
 
@@ -784,6 +852,88 @@ export default function HomePage() {
     }
   };
 
+  const handleGpsStart = () => {
+    routeRequest.current.cancel();
+    stopExitSimulation();
+    setGpsOwnsMap(true);
+    setActiveRoute(null);
+    setZoneCheckData(null);
+    setZoneMeta(null);
+    setHighlightedPoint(null);
+    setUserPosition(null);
+    setNavProgress(null);
+    setTraveledCoordinates(null);
+    setRouteFeedback(null);
+  };
+
+  const clearGpsResult = () => {
+    setUserPosition(null);
+    setZoneCheckData(null);
+    setZoneMeta(null);
+    setActiveRoute(null);
+  };
+
+  const handleGpsPosition = (position: UserGpsPosition, data: ZoneCheckData, gpsMeta: ApiMeta | null) => {
+    setUserPosition(position);
+    setZoneCheckData(data);
+    setZoneMeta(gpsMeta);
+    setActiveRoute(data.in_hazard_zone ? selectUsableRoute(data.escape_route) : null);
+  };
+
+  const handleGpsStop = () => {
+    if (!gpsOwnsMap) return;
+    void loadVillageRoute(selectedVillage);
+  };
+
+  const handleModeChange = (next: AppMode) => {
+    if (next === mode) return;
+    routeRequest.current.cancel();
+    roadReportVersion.current++;
+    setRoadReportPending(false);
+    setRoadReportStatus(null);
+    setMode(next);
+  };
+
+  const handleVillageChange = (next: string) => {
+    routeRequest.current.cancel();
+    roadReportVersion.current++;
+    setRoadReportPending(false);
+    setRoadReportStatus(null);
+    setVillageRouteData(null);
+    setSelectedVillage(next);
+  };
+
+  const handleRoadReport = async () => {
+    if (!villageRouteData || villageRouteData.village.name !== selectedVillage || roadReportPending || routeLoading) return;
+    const { name, primaryCorridorAssetId } = villageRouteData.village;
+    if (!rerouteBaselines.current.has(name) || !villageRouteData.avoided_on_request) {
+      rerouteBaselines.current.set(name, selectUsableRoute(villageRouteData.alternate_evacuation_route, villageRouteData.primary_route));
+    }
+    const before = rerouteBaselines.current.get(name);
+    if (!villageRouteData.avoided_on_request) void loadVillageRoute(name, primaryCorridorAssetId, before);
+    if (reportedRoads.current.has(primaryCorridorAssetId)) {
+      setRoadReportStatus(`Sinyal untuk ruas ${name} sudah diterima, belum terverifikasi.`);
+      return;
+    }
+    const version = ++roadReportVersion.current;
+    setRoadReportPending(true);
+    setRoadReportStatus(`Mengirim sinyal untuk ${name}…`);
+    try {
+      await submitRoadSignal(primaryCorridorAssetId);
+      reportedRoads.current.add(primaryCorridorAssetId);
+      if (version === roadReportVersion.current) {
+        setRoadReportStatus(`Sinyal ${name} diterima, belum terverifikasi. Sinyal ini tidak menutup jalan.`);
+      }
+      void fetchDashboardData();
+    } catch (error) {
+      if (version === roadReportVersion.current) {
+        setRoadReportStatus(`Sinyal ${name} tidak terkirim. ${error instanceof Error ? error.message : "Coba lagi."}`);
+      }
+    } finally {
+      if (version === roadReportVersion.current) setRoadReportPending(false);
+    }
+  };
+
   const sectorCounts = useMemo(() => {
     const map: Record<SectorFilter, number> = {
       all: assets.length,
@@ -831,14 +981,8 @@ export default function HomePage() {
         set.add(a.asset_id);
       }
     }
-    for (const id of activeRoute?.avoided_asset_ids ?? []) {
-      set.add(id);
-    }
-    if (villageRouteData?.avoided_on_request) {
-      set.add(villageRouteData.avoided_on_request);
-    }
     return [...set];
-  }, [assets, activeRoute, villageRouteData]);
+  }, [assets]);
 
   const mapAssets = useMemo(() => {
     if (mode === "posko") return filteredAssets;
@@ -870,7 +1014,54 @@ export default function HomePage() {
     return found ? VILLAGE_ADM4_MAP[found.id] ?? null : null;
   }, [villageRouteData, selectedVillage]);
 
-  const isSimulation = meta.is_simulation || simulationActive;
+  const surfaceMeta = mode === "public" && zoneMeta ? zoneMeta : meta;
+  const isSimulation = surfaceMeta.is_simulation || simulationActive;
+
+  const openOfficer = (asset: PriorityAssetItem | null = null) => {
+    setOfficerFeedback(null);
+    setEditingAsset(asset);
+    setAuthOpen(true);
+  };
+
+  useLayoutEffect(() => {
+    refreshCurrentRoute.current = () => {
+      if (mode === "posko" && selectedAsset && selectedAsset.sector !== "health_facility") {
+        void loadAssetEvacuationRoute(selectedAsset);
+      } else if (mode === "public") {
+        void loadVillageRoute(selectedVillage);
+      } else {
+        routeRequest.current.cancel();
+        setActiveRoute(null);
+        setRouteLoading(false);
+      }
+    };
+  }, [mode, selectedAsset, selectedVillage, loadAssetEvacuationRoute, loadVillageRoute]);
+
+  const refreshAfterMutation = () => {
+    void fetchDashboardData();
+    refreshCurrentRoute.current();
+  };
+
+  const handleResetDemo = async () => {
+    if (!officer || resetPending) return;
+    setResetPending(true);
+    setOfficerFeedback("Mereset status demo…");
+    try {
+      const warning = await resetOfficerDemo(officer);
+      roadReportVersion.current++;
+      reportedRoads.current.clear();
+      rerouteBaselines.current.clear();
+      setRoadReportPending(false);
+      setRoadReportStatus(null);
+      refreshAfterMutation();
+      setOfficerFeedback(warning || "Status demo telah direset.");
+    } catch (error) {
+      if (error instanceof OfficerRequestError && error.status === 401) setOfficer(null);
+      setOfficerFeedback(error instanceof Error ? error.message : "Reset demo gagal.");
+    } finally {
+      setResetPending(false);
+    }
+  };
 
   const cycleSheetSnap = () => {
     setSheetSnap((prev) => (prev === "peek" ? "half" : prev === "half" ? "full" : "peek"));
@@ -886,7 +1077,7 @@ export default function HomePage() {
   const panelBody = (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white">
       {mode === "posko" ? (
-        selectedAsset ? (
+        <PoskoPanel overview={overview} overviewMeta={overviewMeta} assets={assets} priority={selectedAsset ? (
           /* MASTER-DETAIL INSPECTOR (Airbnb Listing Detail × Linear Issue Inspector) */
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white">
             <div className="z-10 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-slate-200/80 bg-white px-5">
@@ -928,6 +1119,11 @@ export default function HomePage() {
                         <span className="text-[11px] font-medium capitalize text-slate-500">
                           {selectedAsset.inspection_status.replace("_", " ")}
                         </span>
+                        {selectedAsset.road_signals_count > 0 && (
+                          <span className="mono-num rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-950">
+                            {selectedAsset.road_signals_count} sinyal warga
+                          </span>
+                        )}
                       </div>
 
                       <h2 className="mt-2.5 text-[17px] font-semibold leading-snug tracking-[-0.02em] text-slate-950">
@@ -944,6 +1140,21 @@ export default function HomePage() {
                         dari 100
                       </span>
                     </div>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                    {selectedAsset.evidence_photo_url && (
+                      <a href={selectedAsset.evidence_photo_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-xs font-semibold text-p3-fg underline underline-offset-2">
+                        {/* The photo is served by the application's evidence handler. */}
+                        <img src={selectedAsset.evidence_photo_url} alt={`Foto bukti ${selectedAsset.name}`} width={72} height={54} className="aspect-[4/3] rounded-lg border border-slate-200 object-cover" />
+                        Foto bukti
+                      </a>
+                    )}
+                    {officer && (
+                      <button type="button" onClick={() => openOfficer(selectedAsset)} className="min-h-11 rounded-full border border-slate-300 px-3 text-xs font-semibold text-slate-900 hover:bg-slate-50">
+                        Update Status
+                      </button>
+                    )}
                   </div>
 
                   {/* Kartu Status Faskes / Rute Aman */}
@@ -1400,9 +1611,10 @@ export default function HomePage() {
 
                 {weather && (
                   <div
-                    className="flex items-center gap-2.5 text-[11px] text-slate-500"
+                    className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-500"
                     title="Sumber Konteks Cuaca & Udara: Open-Meteo (CC BY 4.0)"
                   >
+                    <span>Open-Meteo (CC BY 4.0){weather.is_stale ? " · cache" : ""}</span>
                     <span className="inline-flex items-center gap-1">
                       <CloudRain className="h-3 w-3 text-p3-fg" strokeWidth={2} aria-hidden="true" />
                       <span className="mono-num font-medium text-slate-800">
@@ -1415,11 +1627,12 @@ export default function HomePage() {
                       <span className="mono-num font-medium text-slate-800">
                         {weather.windSpeedKmh.toFixed(1)}
                       </span>
+                      <span>km/j</span>
                     </span>
-                    <span className="hidden xl:inline">
+                    <span>
                       PM2.5{" "}
                       <span className="mono-num font-medium text-slate-800">
-                        {weather.pm25.toFixed(0)}
+                        {weather.pm25.toFixed(0)} µg/m³
                       </span>
                     </span>
                   </div>
@@ -1542,11 +1755,13 @@ export default function HomePage() {
               )}
             </div>
           </div>
-        )
+        )} />
       ) : (
         /* Mode Publik Tanpa Login: Cek Rute & Zona Warga (Watch Duty × Apple Maps Craft) */
         <div className="ops-scroll min-h-0 flex-1 overflow-y-auto bg-slate-50/50 p-5">
+          <PublicVillageView onStart={handleGpsStart} onStop={handleGpsStop} onPosition={handleGpsPosition} onUnavailable={clearGpsResult} suspended={simulationActive || routeLoading}>
           <div className="space-y-4">
+            {routeFeedback && <p role="status" className="rounded-lg border border-slate-200 bg-white p-3 text-sm text-slate-700">{routeFeedback}</p>}
             {/* Kartu 1: Pantau Zona Rawan Lokal */}
             <section className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
               <div className="flex items-center gap-2">
@@ -1574,7 +1789,7 @@ export default function HomePage() {
                   <span>Simulasi masuk zona rawan</span>
                 </button>
 
-                {activeRoute?.reachable && (
+                 {activeRoute?.reachable && !gpsOwnsMap && (
                   <button
                     type="button"
                     onClick={isNavigatingExit ? stopExitSimulation : handleStartExitSimulation}
@@ -1670,9 +1885,10 @@ export default function HomePage() {
                     <span className="flex items-center gap-1.5 font-semibold text-red-900">
                       <AlertTriangle className="h-4 w-4 shrink-0 text-red-600" strokeWidth={2} aria-hidden="true" />
                       <span>
-                        {zoneCheckData?.in_hazard_zone !== false
-                          ? `Masuk ${zoneCheckData?.matched_zones.length ?? 0} zona rawan`
-                          : "Di luar zona geofence demo"}
+                        {!zoneCheckData ? (routeLoading ? "Memeriksa zona…" : "Hasil cek zona belum tersedia")
+                          : zoneCheckData.coverage === "di_luar_cakupan_demo" ? "Di luar cakupan demo"
+                          : zoneCheckData.in_hazard_zone ? `Masuk ${zoneCheckData.matched_zones.length} zona rawan`
+                          : "Tidak terdeteksi di zona geofence demo"}
                       </span>
                     </span>
                     {zoneCheckData?.coverage && (
@@ -1726,6 +1942,12 @@ export default function HomePage() {
 
                   {zoneCheckData?.notice && (
                     <p className="text-[11px] leading-snug text-slate-600">{zoneCheckData.notice}</p>
+                  )}
+                  {zoneCheckData?.in_hazard_zone && (
+                    <p className="rounded-lg bg-white p-2 font-medium text-slate-800">
+                      {activeRoute ? `Rute keluar model: ${activeRoute.target_name ?? "tujuan rujukan"}${activeRoute.distance_km === null ? "" : ` · ${activeRoute.distance_km.toFixed(1)} km`}.`
+                        : "Rute keluar belum dapat ditentukan oleh model."}
+                    </p>
                   )}
                 </div>
               )}
@@ -1821,7 +2043,7 @@ export default function HomePage() {
                   <span className="text-[11.5px] font-medium text-slate-600">Pilih desa koridor Semeru</span>
                   <select
                     value={selectedVillage}
-                    onChange={(e) => setSelectedVillage(e.target.value)}
+                     onChange={(e) => handleVillageChange(e.target.value)}
                     className="mt-1.5 block w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-medium text-slate-900 transition-colors focus:border-slate-900 focus:bg-white focus:outline-none"
                   >
                     {VILLAGE_OPTIONS.map((v) => (
@@ -1857,7 +2079,8 @@ export default function HomePage() {
                             : "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
                         }`}
                       >
-                        {villageRouteData.corridor_disrupted ? "Koridor terganggu" : "Akses terbuka"}
+                         {villageRouteData.avoided_on_request ? "Penghindaran atas permintaan"
+                           : villageRouteData.corridor_disrupted ? "Koridor terganggu" : "Akses terbuka menurut model"}
                       </span>
                     </div>
 
@@ -1898,7 +2121,7 @@ export default function HomePage() {
                           Mengapa diarahkan menjauh dari jalur lebih dekat?
                         </p>
                         <p className="mt-1 text-slate-600">
-                          Rute menghindari ruas berstatus advisory lahar PVMBG atau ditutup:{" "}
+                           Ruas yang dihindari oleh model:{" "}
                           <span className="font-medium text-slate-900">
                             {avoidedCorridorAssets.map((a) => a.name).join(", ")}
                           </span>
@@ -1909,15 +2132,11 @@ export default function HomePage() {
 
                     <button
                       type="button"
-                      onClick={() =>
-                        void loadVillageRoute(
-                          villageRouteData.village.name,
-                          villageRouteData.village.primaryCorridorAssetId,
-                        )
-                      }
-                      className="w-full rounded-xl border border-red-200 bg-red-50/80 px-3.5 py-2.5 text-xs font-semibold text-red-800 transition-colors hover:bg-red-100/80"
+                       onClick={() => void handleRoadReport()}
+                       disabled={routeLoading || roadReportPending || Boolean(villageRouteData.avoided_on_request && reportedRoads.current.has(villageRouteData.village.primaryCorridorAssetId))}
+                       className="min-h-11 w-full rounded-xl border border-red-200 bg-red-50/80 px-3.5 py-2.5 text-xs font-semibold text-red-800 transition-colors hover:bg-red-100/80 disabled:opacity-60"
                     >
-                      Uji pengalihan bila jalur utama terputus
+                       Jalur Ini Terputus? Cari Rute Lain
                     </button>
 
                     <p className="text-[11px] leading-relaxed text-slate-500">
@@ -1925,16 +2144,19 @@ export default function HomePage() {
                     </p>
                   </div>
                 )}
+                {routeLoading && <p role="status" className="text-xs text-slate-600">Mencari rute…</p>}
+                {roadReportStatus && <p role="status" className="text-xs text-slate-700">{roadReportStatus}</p>}
               </div>
             </section>
           </div>
+          </PublicVillageView>
         </div>
       )}
 
       {/* Footer Kepatuhan Pasal 8 */}
       <ComplianceFooter
-        releasedAt={meta.released_at ?? officialSummary.releasedAt}
-        fetchedAt={meta.fetched_at}
+        releasedAt={surfaceMeta.released_at ?? officialSummary.releasedAt}
+        fetchedAt={surfaceMeta.fetched_at}
         weatherFetchedAt={weather?.fetchedAt ?? null}
         bmkgFetchedAt={bmkgNowcast?.fetched_at ?? null}
         compact
@@ -1946,39 +2168,32 @@ export default function HomePage() {
     <div className="flex h-dvh w-full flex-col overflow-hidden bg-panel text-ink-primary">
       <TopCommandBar
         mode={mode}
-        onModeChange={setMode}
+        onModeChange={handleModeChange}
         isSimulation={isSimulation}
-        isStale={meta.is_stale}
+        isStale={surfaceMeta.is_stale}
         isOnline={isOnline}
         onPrintBrief={() => window.print()}
-        onOpenAuth={() => setShowAuthNotice((prev) => !prev)}
+        officerUsername={officer?.username}
+        onOpenAuth={() => openOfficer()}
+        onResetDemo={officer ? () => void handleResetDemo() : undefined}
+        resetPending={resetPending}
       />
 
       <ComplianceBanner
         isSimulation={isSimulation}
-        isStale={meta.is_stale}
+        isStale={surfaceMeta.is_stale}
         isOnline={isOnline}
-        fetchedAt={meta.fetched_at}
+        fetchedAt={surfaceMeta.fetched_at}
         simulationDetail={simulationLabel}
         onExitSimulation={simulationActive ? handleExitSimulation : undefined}
       />
 
-      {showAuthNotice && (
-        <div className="no-print flex items-center justify-between gap-2 border-b border-p3-border bg-p3-bg px-4 py-1.5 text-xs text-p3-fg">
-          <div className="flex items-center gap-2">
-            <Info className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
-            <span>
-              Autentikasi petugas, pembaruan status lapangan, dan unggah 1 foto bukti aman (sharp) siap di backend Sprint 3; modal interaktif disambungkan pada Sprint 5.
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowAuthNotice(false)}
-            aria-label="Tutup pemberitahuan"
-            className="rounded-xs p-0.5 hover:bg-blue-100"
-          >
-            <X className="h-3.5 w-3.5" strokeWidth={2} />
-          </button>
+      <OfficerAuthModal open={authOpen} session={officer} asset={editingAsset}
+        onClose={() => setAuthOpen(false)} onSessionChange={setOfficer}
+        onMutation={() => { refreshAfterMutation(); setOfficerFeedback("Status aset disimpan."); }} />
+      {officerFeedback && (
+        <div className="no-print shrink-0 border-b border-p3-border bg-p3-bg px-4 py-1.5 text-xs text-p3-fg" role="status">
+          {officerFeedback}
         </div>
       )}
 
@@ -1992,7 +2207,10 @@ export default function HomePage() {
             selectedAssetId={selectedAssetId}
             hoveredAssetId={hoveredAssetId}
             onSelectAsset={handleSelectAsset}
-            onClearRoute={handleCloseInspector}
+            onClearRoute={mode === "posko" ? handleCloseInspector : () => {
+              if (simulationActive) handleExitSimulation();
+              else { routeRequest.current.cancel(); setActiveRoute(null); setRouteLoading(false); }
+            }}
             activeRoute={
               mode === "posko" && selectedAsset?.sector === "health_facility" && !activeRoute?.reachable
                 ? null
