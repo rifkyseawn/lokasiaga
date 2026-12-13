@@ -20,6 +20,7 @@ import {
 import semeruGraphRaw from "../../data/semeru_graph.json";
 import hazardZonesRaw from "../../data/hazard_zones_semeru.json";
 import nationalRoadGeometriesRaw from "../../data/national-road-geometries.json";
+import nationalVillagesRaw from "../../data/national-hotspot-villages.json";
 import { getGeologicalHazardProfile } from "@/lib/hazard-profiles";
 import { resolveAssetFieldPhotos } from "./FieldPhotoGallery";
 import type {
@@ -130,6 +131,19 @@ interface HazardZoneEntry {
   description?: string;
   polygon?: number[][];
 }
+
+interface NationalMapVillage {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  hotspot_id: string;
+  hotspot_hazard_type: "volcano" | "quake" | "tsunami" | "landslide";
+}
+
+const NATIONAL_MAP_VILLAGES: NationalMapVillage[] = (
+  (nationalVillagesRaw as unknown as { villages?: NationalMapVillage[] })?.villages ?? []
+);
 
 // Frame Nasional Indonesia & Koridor Detail Semeru - Lumajang - Malang
 const INDONESIA_BOUNDS: [[number, number], [number, number]] = [
@@ -1243,6 +1257,7 @@ export function HazardMap({
   const shelterMarkersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
   const nationalMarkersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
   const villageMarkersRef = useRef<maplibregl.Marker[]>([]);
+  const nationalVillageMarkersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
   const summitMarkerRef = useRef<maplibregl.Marker | null>(null);
   const hotspotSummitMarkersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
   const pointMarkerRef = useRef<maplibregl.Marker | null>(null);
@@ -2102,6 +2117,10 @@ export function HazardMap({
         vm.remove();
       }
       villageMarkersRef.current = [];
+      for (const nvm of nationalVillageMarkersRef.current.values()) {
+        nvm.remove();
+      }
+      nationalVillageMarkersRef.current.clear();
       for (const marker of markersRef.current.values()) {
         marker.remove();
       }
@@ -2870,6 +2889,79 @@ export function HazardMap({
     }
   }, [shelters, nationalHotspots, selectedShelterId, showShelters, effectiveRegionId, activeHotspotId, isNationalZoom, viewportRev, mapReady]);
 
+  // 10e. Render National Real OSM Village Labels across ALL 48 regions when zoomed in (matching Semeru village labels 1:1)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+
+    for (const marker of nationalVillageMarkersRef.current.values()) {
+      marker.remove();
+    }
+    nationalVillageMarkersRef.current.clear();
+
+    if (!isFacilityZoom || map.getZoom() < 9.5 || !NATIONAL_MAP_VILLAGES.length) return;
+
+    const bounds = map.getBounds();
+    const padLat = 0.08;
+    const padLng = 0.08;
+    const south = bounds.getSouth() - padLat;
+    const north = bounds.getNorth() + padLat;
+    const west = bounds.getWest() - padLng;
+    const east = bounds.getEast() + padLng;
+
+    const visibleVillages = NATIONAL_MAP_VILLAGES.filter((nv) => {
+      if (hazardFilter !== "all") {
+        if (hazardFilter === "quake" && nv.hotspot_hazard_type !== "quake" && nv.hotspot_hazard_type !== "tsunami") {
+          return false;
+        }
+        if (hazardFilter !== "quake" && nv.hotspot_hazard_type !== hazardFilter) return false;
+      }
+      return nv.lat >= south && nv.lat <= north && nv.lng >= west && nv.lng <= east;
+    })
+      .sort((a, b) => {
+        const aActive = a.hotspot_id === activeHotspotId ? 0 : 1;
+        const bActive = b.hotspot_id === activeHotspotId ? 0 : 1;
+        return aActive - bActive;
+      })
+      .slice(0, 28);
+
+    for (const nv of visibleVillages) {
+      const vEl = document.createElement("div");
+      vEl.className = "pointer-events-none flex items-center gap-1";
+      vEl.style.zIndex = "8";
+
+      const dot = document.createElement("span");
+      dot.style.width = "5px";
+      dot.style.height = "5px";
+      dot.style.borderRadius = "9999px";
+      dot.style.backgroundColor = "#334155";
+      dot.style.border = "1.5px solid #FFFFFF";
+      dot.style.boxShadow = "0 1px 2px rgba(15,23,42,0.28)";
+
+      const lbl = document.createElement("span");
+      lbl.textContent = nv.name;
+      lbl.style.fontSize = "10px";
+      lbl.style.fontWeight = "600";
+      lbl.style.color = "#1E293B";
+      lbl.style.backgroundColor = "rgba(255,255,255,0.88)";
+      lbl.style.padding = "1px 6px";
+      lbl.style.borderRadius = "9999px";
+      lbl.style.lineHeight = "1.35";
+      lbl.style.whiteSpace = "nowrap";
+      lbl.style.boxShadow = "0 1px 3px rgba(15,23,42,0.12)";
+
+      vEl.append(dot, lbl);
+      const marker = new maplibregl.Marker({
+        element: vEl,
+        anchor: "left",
+        subpixelPositioning: true,
+      })
+        .setLngLat([nv.lng, nv.lat])
+        .addTo(map);
+      nationalVillageMarkersRef.current.set(nv.id, marker);
+    }
+  }, [isFacilityZoom, viewportRev, hazardFilter, activeHotspotId, mapReady]);
+
   // 11b. Popup & framing for selected Shelter
   useEffect(() => {
     const map = mapRef.current;
@@ -3003,7 +3095,8 @@ export function HazardMap({
                 <optgroup label={`Gempa Bumi & Tsunami (${groupedHotspots.quakes.length})`}>
                   {groupedHotspots.quakes.map((hs) => (
                     <option key={hs.id} value={hs.id}>
-                      {hs.name} · {hs.status_text}
+                      {hs.name}
+                      {hs.hazard_type === "tsunami" ? " · Potensi Tsunami" : ""}
                     </option>
                   ))}
                 </optgroup>

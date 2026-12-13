@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import rawSheltersFile from "../../data/semeru_shelters.json";
 import { db } from "@/db";
 import { getNationalHotspotDataset } from "./national-facilities";
-import { buildSafeSheltersForHotspot } from "./national-routing";
+import { buildSafeSheltersForHotspot, getNationalHotspotVillages } from "./national-routing";
 
 export type ShelterStatus = "OPEN" | "NEAR_FULL" | "FULL";
 
@@ -207,6 +207,7 @@ export function getNationalShelterCandidates(): ShelterRecord[] {
       .filter((f) => f.hotspot_id === hs.id && f.sector === "pu_bridge")
       .map((f) => f.asset_id);
     for (const s of hotspotShelters) {
+      const realVillages = getNationalHotspotVillages(hs.id).map((v) => v.name);
       list.push({
         id: s.id,
         name: s.name,
@@ -218,7 +219,7 @@ export function getNationalShelterCandidates(): ShelterRecord[] {
         current_evacuees: s.current_evacuees,
         vulnerable_count: s.vulnerable_count,
         status: s.status,
-        linked_villages: [hs.name],
+        linked_villages: realVillages.length > 0 ? realVillages : [hs.name],
         dependent_bridges: bridges,
         urgent_needs: [...s.urgent_needs],
         officer_note: s.officer_note,

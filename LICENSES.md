@@ -61,10 +61,10 @@ SOFTWARE.
 ## 3. Sumber Data Terbuka & Resmi Pendukung (Label Sumber Terpisah)
 
 ### OpenStreetMap (OSM) & Project OSRM
-- **Host resmi:** `https://tile.openstreetmap.org`, `https://router.project-osrm.org/route/v1/driving` (proxy server-side `/api/route/national`), serta Overpass API pada tahap *pre-build* (`scripts/fetch-hotspot-facilities.mjs`, `scripts/fetch-national-road-geometries.ts`).
+- **Host resmi:** `https://tile.openstreetmap.org`, `https://router.project-osrm.org/route/v1/driving` (proxy server-side `/api/route/national`), serta Overpass API pada tahap *pre-build* (`scripts/fetch-hotspot-facilities.mjs`, `scripts/fetch-national-villages.mjs`, `scripts/fetch-national-road-geometries.ts`).
 - **Lisensi:** **Open Database License (ODbL 1.0)** — `https://www.openstreetmap.org/copyright` (perangkat lunak OSRM: BSD-2-Clause).
 - **Penggunaan:**
-  - Peta dasar (*basemap* raster OSM), 660 fasilitas vital di 48/48 hotspot nasional lintas 5 sektor (`data/national-hotspot-facilities.json`), dan 1.739 segmen geometri jalan nyata (`data/national-road-geometries.json`).
+  - Peta dasar (*basemap* raster OSM), 660 fasilitas vital di 48/48 hotspot nasional lintas 5 sektor (`data/national-hotspot-facilities.json`), 281 desa/kelurahan nyata di 48/48 hotspot nasional (`data/national-hotspot-villages.json`), dan 2.648 segmen geometri jalan nyata (`data/national-road-geometries.json`).
   - Perhitungan rute jalan nasional di luar Koridor Semeru via `/api/route/national` (cache 15 menit, timeout 4,5 detik, fallback otomatis jarak lurus Haversine saat offline). Koridor Semeru tetap memakai graf lokal Dijkstra (`data/semeru_graph.json`) 100% offline.
 - **Label UI terpisah:** `"OpenStreetMap (ODbL 1.0) · OSRM"`.
 

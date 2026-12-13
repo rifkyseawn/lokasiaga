@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import semeruGraphRaw from "../../data/semeru_graph.json";
 import hazardZonesRaw from "../../data/hazard_zones_semeru.json";
+import nationalVillagesRaw from "../../data/national-hotspot-villages.json";
 import { extractNationalHazards } from "@/lib/national-hazards";
 import { getGeologicalHazardProfile } from "@/lib/hazard-profiles";
 import { mapHazardFilterToLogisticsType, type LogisticsHazardType } from "@/lib/logistics-engine";
@@ -75,6 +76,58 @@ const HAZARD_FILTER_OPTIONS: Array<{ id: NationalHazardFilter; label: string }> 
   { id: "tsunami", label: "Tsunami" },
   { id: "landslide", label: "Gerakan Tanah" },
 ];
+
+interface NationalVillageOption {
+  id: string;
+  name: string;
+  place_type: string;
+  lat: number;
+  lng: number;
+  hotspot_id: string;
+  hotspot_name: string;
+  hotspot_hazard_type: "volcano" | "quake" | "tsunami" | "landslide";
+  distance_to_hotspot_km: number;
+}
+
+const NATIONAL_VILLAGES_LIST: NationalVillageOption[] =
+  ((nationalVillagesRaw as unknown as { villages?: NationalVillageOption[] })?.villages ?? []);
+
+const NATIONAL_VILLAGES_BY_HOTSPOT: Record<string, NationalVillageOption[]> = {};
+const NATIONAL_VILLAGE_BY_ID: Record<string, NationalVillageOption> = {};
+for (const nv of NATIONAL_VILLAGES_LIST) {
+  NATIONAL_VILLAGE_BY_ID[nv.id] = nv;
+  (NATIONAL_VILLAGES_BY_HOTSPOT[nv.hotspot_id] ??= []).push(nv);
+}
+
+function parseCitizenLocationKey(key: string): {
+  hotspotId: string | null;
+  nationalVillageId: string | null;
+  semeruVillageName: string | null;
+} {
+  if (key.startsWith("nv:")) {
+    const rest = key.slice(3);
+    const sep = rest.indexOf(":");
+    if (sep > 0) {
+      return {
+        hotspotId: rest.slice(0, sep),
+        nationalVillageId: rest.slice(sep + 1),
+        semeruVillageName: null,
+      };
+    }
+  }
+  if (key.startsWith("hotspot:")) {
+    return {
+      hotspotId: key.slice("hotspot:".length),
+      nationalVillageId: null,
+      semeruVillageName: null,
+    };
+  }
+  return {
+    hotspotId: null,
+    nationalVillageId: null,
+    semeruVillageName: key,
+  };
+}
 
 const NATIONAL_TEST_LOCATIONS: Array<{ id: string; label: string; region: string; lat: number; lng: number }> = [
   { id: "merapi", label: "G. Merapi", region: "DIY / Jateng", lat: -7.542, lng: 110.446 },
@@ -867,6 +920,14 @@ export default function HomePage() {
         setActiveRoute(null);
         setLogisticsHazardType("volcano");
         if (sectorFilter === "evacuation_point") setSectorFilter("all");
+        if (mode === "public" && parseCitizenLocationKey(selectedVillage).hotspotId !== null) {
+          const nextKey = VILLAGE_OPTIONS[0]?.name ?? "Pronojiwo";
+          localAvoidedRef.current = [];
+          setLocalAvoidedAssetIds([]);
+          setVillageRouteData(null);
+          setSelectedVillage(nextKey);
+          try { sessionStorage.setItem("lokasiaga-village", nextKey); } catch { /* Optional browser preference. */ }
+        }
         return;
       }
       setSelectedAssetId(null);
@@ -877,8 +938,20 @@ export default function HomePage() {
       if (matched) {
         setLogisticsHazardType(mapHazardFilterToLogisticsType(matched.hazard_type));
       }
+      if (mode === "public" && parseCitizenLocationKey(selectedVillage).hotspotId !== regionId) {
+        const regionVillages = NATIONAL_VILLAGES_BY_HOTSPOT[regionId] ?? [];
+        const nextKey =
+          regionVillages.length > 0
+            ? `nv:${regionId}:${regionVillages[0].id}`
+            : `hotspot:${regionId}`;
+        localAvoidedRef.current = [];
+        setLocalAvoidedAssetIds([]);
+        setVillageRouteData(null);
+        setSelectedVillage(nextKey);
+        try { sessionStorage.setItem("lokasiaga-village", nextKey); } catch { /* Optional browser preference. */ }
+      }
     },
-    [nationalHotspots, sectorFilter],
+    [nationalHotspots, sectorFilter, mode, selectedVillage],
   );
 
   const handleCloseInspector = useCallback(() => {
@@ -898,8 +971,10 @@ export default function HomePage() {
       options?: { preserveSelectedPopup?: boolean },
     ) => {
       const { signal } = routeRequest.current.begin();
-      const isNationalRegion = locationKey.startsWith("hotspot:");
-      const hotspotIdParam = isNationalRegion ? locationKey.slice("hotspot:".length) : null;
+      const parsedLocation = parseCitizenLocationKey(locationKey);
+      const hotspotIdParam = parsedLocation.hotspotId;
+      const nationalVillageIdParam = parsedLocation.nationalVillageId;
+      const nationalVillageObj = nationalVillageIdParam ? NATIONAL_VILLAGE_BY_ID[nationalVillageIdParam] ?? null : null;
       const avoidList = (avoidAssetIds ?? []).filter(Boolean);
       stopExitSimulation();
       setGpsOwnsMap(false);
@@ -928,16 +1003,22 @@ export default function HomePage() {
       setRouteLoading(true);
       try {
         const params = new URLSearchParams(
-          hotspotIdParam ? { hotspot_id: hotspotIdParam } : { village_name: locationKey },
+          hotspotIdParam
+            ? nationalVillageIdParam
+              ? { hotspot_id: hotspotIdParam, national_village_id: nationalVillageIdParam }
+              : { hotspot_id: hotspotIdParam }
+            : { village_name: locationKey },
         );
         if (avoidList.length > 0) {
           params.set("avoid_asset_id", avoidList[0]);
           params.set("avoid_asset_ids", avoidList.join(","));
         }
         const matchesPayload = (value?: { data?: VillageRouteData } | null) =>
-          hotspotIdParam
-            ? value?.data?.village.id === hotspotIdParam
-            : value?.data?.village.name === locationKey;
+          nationalVillageIdParam
+            ? value?.data?.village.id === nationalVillageIdParam
+            : hotspotIdParam
+              ? value?.data?.village.id === hotspotIdParam
+              : value?.data?.village.name === locationKey;
 
         let result: { payload: { data?: VillageRouteData; meta?: ApiMeta }; cached: boolean } | null = null;
         if (avoidList.length > 0) {
@@ -983,18 +1064,24 @@ export default function HomePage() {
             );
           }
           setActiveRoute(chosenRoute);
-          const labelPrefix = hotspotIdParam ? "" : "Desa ";
+          const labelPrefix = hotspotIdParam && !nationalVillageIdParam ? "" : "Desa ";
           setHighlightedPoint({
             lat: json.data.village.lat,
             lng: json.data.village.lng,
             label: `${labelPrefix}${json.data.village.name}`,
           });
 
+          const isNationalPointInDanger = nationalVillageObj
+            ? nationalVillageObj.hotspot_hazard_type === "quake" || nationalVillageObj.hotspot_hazard_type === "tsunami"
+              ? nationalVillageObj.distance_to_hotspot_km <= 18
+              : nationalVillageObj.distance_to_hotspot_km <= 8
+            : true;
+
           const coords = chosenRoute?.geojson?.geometry?.coordinates;
           if (chosenRoute?.reachable && coords && coords.length >= 2) {
             const metrics = buildPolylineMetrics(coords);
             const startSample = sampleRouteState(metrics, 0);
-            const inZone = hotspotIdParam ? true : isPointInLocalHazardZones(startSample.lat, startSample.lng);
+            const inZone = hotspotIdParam ? isNationalPointInDanger : isPointInLocalHazardZones(startSample.lat, startSample.lng);
             setUserPosition({
               lat: startSample.lat,
               lng: startSample.lng,
@@ -1003,7 +1090,7 @@ export default function HomePage() {
               inHazardZone: inZone,
             });
           } else {
-            const inZone = hotspotIdParam ? true : isPointInLocalHazardZones(json.data.village.lat, json.data.village.lng);
+            const inZone = hotspotIdParam ? isNationalPointInDanger : isPointInLocalHazardZones(json.data.village.lat, json.data.village.lng);
             setUserPosition({
               lat: json.data.village.lat,
               lng: json.data.village.lng,
@@ -1394,10 +1481,15 @@ export default function HomePage() {
     roadReportVersion.current++;
     setRoadReportPending(false);
     setRoadReportStatus(null);
-    // Pertahankan wilayah bencana aktif saat beralih dari Mode Posko ke Mode Warga (jangan melompat balik ke Semeru!)
+    // Pertahankan wilayah bencana aktif saat beralih dari Mode Posko ke Mode Warga (langsung pilih desa nyata pertama di wilayah tersebut!)
     if (next === "public" && activeRegionId && activeRegionId !== SEMERU_REGION_ID) {
-      const targetKey = `hotspot:${activeRegionId}`;
-      if (selectedVillage !== targetKey) {
+      const currentParsed = parseCitizenLocationKey(selectedVillage);
+      if (currentParsed.hotspotId !== activeRegionId) {
+        const regionVillages = NATIONAL_VILLAGES_BY_HOTSPOT[activeRegionId] ?? [];
+        const targetKey =
+          regionVillages.length > 0
+            ? `nv:${activeRegionId}:${regionVillages[0].id}`
+            : `hotspot:${activeRegionId}`;
         localAvoidedRef.current = [];
         setLocalAvoidedAssetIds([]);
         setVillageRouteData(null);
@@ -1422,9 +1514,31 @@ export default function HomePage() {
     try { sessionStorage.setItem("lokasiaga-village", next); } catch { /* Optional browser preference. */ }
   };
 
-  const selectedCitizenHotspotId = selectedVillage.startsWith("hotspot:")
-    ? selectedVillage.slice("hotspot:".length)
-    : null;
+  const handleCitizenRegionChange = (nextRegionId: string) => {
+    if (nextRegionId === SEMERU_REGION_ID) {
+      handleVillageChange(VILLAGE_OPTIONS[0]?.name ?? "Pronojiwo");
+      return;
+    }
+    const regionVillages = NATIONAL_VILLAGES_BY_HOTSPOT[nextRegionId] ?? [];
+    const targetKey =
+      regionVillages.length > 0
+        ? `nv:${nextRegionId}:${regionVillages[0].id}`
+        : `hotspot:${nextRegionId}`;
+    handleVillageChange(targetKey);
+  };
+
+  const selectedCitizenParsed = useMemo(() => parseCitizenLocationKey(selectedVillage), [selectedVillage]);
+  const selectedCitizenHotspotId = selectedCitizenParsed.hotspotId;
+  const selectedCitizenNationalVillageId = selectedCitizenParsed.nationalVillageId;
+  const selectedCitizenRegionValue = selectedCitizenHotspotId ?? SEMERU_REGION_ID;
+  const selectedCitizenNationalVillages = useMemo(
+    () => (selectedCitizenHotspotId ? NATIONAL_VILLAGES_BY_HOTSPOT[selectedCitizenHotspotId] ?? [] : []),
+    [selectedCitizenHotspotId],
+  );
+  const selectedCitizenNationalVillage = useMemo(
+    () => (selectedCitizenNationalVillageId ? NATIONAL_VILLAGE_BY_ID[selectedCitizenNationalVillageId] ?? null : null),
+    [selectedCitizenNationalVillageId],
+  );
 
   const selectedCitizenHotspot = useMemo(
     () =>
@@ -1435,9 +1549,11 @@ export default function HomePage() {
   );
 
   const saveOfflineRoute = async () => {
-    const matchesSelected = selectedCitizenHotspotId
-      ? villageRouteData?.village.id === selectedCitizenHotspotId
-      : villageRouteData?.village.name === selectedVillage;
+    const matchesSelected = selectedCitizenNationalVillageId
+      ? villageRouteData?.village.id === selectedCitizenNationalVillageId
+      : selectedCitizenHotspotId
+        ? villageRouteData?.village.id === selectedCitizenHotspotId
+        : villageRouteData?.village.name === selectedVillage;
     if (!villageRouteData || !matchesSelected) return;
     setSavingRoute(true);
     try {
@@ -1477,7 +1593,19 @@ export default function HomePage() {
 
   const handleToggleLocalAvoidAsset = useCallback((asset: PriorityAssetItem) => {
     const isNationalAsset = asset.analysis_mode === "hazard_radius" && Boolean(asset.hotspot_id);
-    const targetLocationKey = isNationalAsset ? `hotspot:${asset.hotspot_id}` : selectedVillage;
+    const currentParsed = parseCitizenLocationKey(selectedVillage);
+    let targetLocationKey = selectedVillage;
+    if (isNationalAsset && asset.hotspot_id) {
+      if (currentParsed.hotspotId === asset.hotspot_id) {
+        targetLocationKey = selectedVillage;
+      } else {
+        const regionVillages = NATIONAL_VILLAGES_BY_HOTSPOT[asset.hotspot_id] ?? [];
+        targetLocationKey =
+          regionVillages.length > 0
+            ? `nv:${asset.hotspot_id}:${regionVillages[0].id}`
+            : `hotspot:${asset.hotspot_id}`;
+      }
+    }
     const switchedRegion = isNationalAsset && targetLocationKey !== selectedVillage;
     const baseIds = switchedRegion ? [] : localAvoidedRef.current;
 
@@ -1530,9 +1658,11 @@ export default function HomePage() {
   }, [mode, selectedVillage, loadVillageRoute, showAvoidToast]);
 
   const handleRoadReport = async () => {
-    const matchesSelected = selectedCitizenHotspotId
-      ? villageRouteData?.village.id === selectedCitizenHotspotId
-      : villageRouteData?.village.name === selectedVillage;
+    const matchesSelected = selectedCitizenNationalVillageId
+      ? villageRouteData?.village.id === selectedCitizenNationalVillageId
+      : selectedCitizenHotspotId
+        ? villageRouteData?.village.id === selectedCitizenHotspotId
+        : villageRouteData?.village.name === selectedVillage;
     if (!villageRouteData || !matchesSelected || routeLoading) return;
     const { name, primaryCorridorAssetId } = villageRouteData.village;
     const isNational = Boolean(selectedCitizenHotspotId);
@@ -1974,9 +2104,11 @@ export default function HomePage() {
     !savingRoute &&
     !routeLoading &&
     villageRouteData &&
-    (selectedCitizenHotspotId
-      ? villageRouteData.village.id === selectedCitizenHotspotId
-      : villageRouteData.village.name === selectedVillage) &&
+    (selectedCitizenNationalVillageId
+      ? villageRouteData.village.id === selectedCitizenNationalVillageId
+      : selectedCitizenHotspotId
+        ? villageRouteData.village.id === selectedCitizenHotspotId
+        : villageRouteData.village.name === selectedVillage) &&
     selectUsableRoute(
       villageRouteData.shelter_route,
       villageRouteData.alternate_evacuation_route,
@@ -1986,18 +2118,22 @@ export default function HomePage() {
 
   const publicZoneStatus = useMemo(() => {
     const inDanger = Boolean(zoneCheckData?.in_hazard_zone || userPosition?.inHazardZone);
-    const activeDisplayName = selectedCitizenHotspot?.name ?? `Desa ${selectedVillage}`;
+    const activeDisplayName = selectedCitizenNationalVillage
+      ? `Desa ${selectedCitizenNationalVillage.name} (${selectedCitizenHotspot?.name ?? selectedCitizenNationalVillage.hotspot_name})`
+      : selectedCitizenHotspot?.name ?? `Desa ${selectedVillage}`;
     if (inDanger) {
       return {
         level: "danger" as const,
         label: "DI DALAM ZONA BAHAYA",
         summary: zoneCheckData?.national_profile
           ? `Terdeteksi ${zoneCheckData.matched_zones.length} bahaya geologi PVMBG di sekitar titik ini.`
-          : selectedCitizenHotspot
-            ? `${selectedCitizenHotspot.name} berstatus aktif (${selectedCitizenHotspot.status_text}) — ikuti rute keluar aman di peta.`
-            : zoneCheckData?.matched_zones.length
-              ? `Posisi masuk ${zoneCheckData.matched_zones.length} zona rawan geofence Koridor Semeru.`
-              : `${activeDisplayName} berada dalam jangkauan zona rawan KRB / alur lahar Semeru.`,
+          : selectedCitizenNationalVillage && selectedCitizenHotspot
+            ? `Desa ${selectedCitizenNationalVillage.name} (${selectedCitizenNationalVillage.distance_to_hotspot_km.toFixed(1)} km dari ${selectedCitizenHotspot.name}) — ikuti rute keluar aman di peta.`
+            : selectedCitizenHotspot
+              ? `${selectedCitizenHotspot.name} berstatus aktif (${selectedCitizenHotspot.status_text}) — ikuti rute keluar aman di peta.`
+              : zoneCheckData?.matched_zones.length
+                ? `Posisi masuk ${zoneCheckData.matched_zones.length} zona rawan geofence Koridor Semeru.`
+                : `${activeDisplayName} berada dalam jangkauan zona rawan KRB / alur lahar Semeru.`,
         boxClass: "border-slate-200 border-l-2 border-l-red-600 bg-white text-slate-900",
         badgeVariant: "critical" as const,
       };
@@ -2010,9 +2146,11 @@ export default function HomePage() {
           ? `${localAvoidedAssetIds.length} ruas dihindari di rute lokal kamu — gunakan jalur alternatif biru di peta.`
           : villageRouteData?.corridor_disrupted
             ? `Koridor utama ${activeDisplayName} terdampak gangguan; ikuti rute aman alternatif.`
-            : selectedCitizenHotspot
-              ? `${selectedCitizenHotspot.name} (${selectedCitizenHotspot.status_text}) — pantau rute pengungsian aman.`
-              : `${officialSummary.volcanoName} berstatus ${officialSummary.statusText ?? "Siaga"} — pantau rute keluar.`,
+            : selectedCitizenNationalVillage && selectedCitizenHotspot
+              ? `Desa ${selectedCitizenNationalVillage.name} (${selectedCitizenNationalVillage.distance_to_hotspot_km.toFixed(1)} km dari ${selectedCitizenHotspot.name}) — pantau rute pengungsian aman.`
+              : selectedCitizenHotspot
+                ? `${selectedCitizenHotspot.name} (${selectedCitizenHotspot.status_text}) — pantau rute pengungsian aman.`
+                : `${officialSummary.volcanoName} berstatus ${officialSummary.statusText ?? "Siaga"} — pantau rute keluar.`,
         boxClass: "border-slate-200 border-l-2 border-l-amber-600 bg-white text-slate-900",
         badgeVariant: "warning" as const,
       };
@@ -2026,7 +2164,7 @@ export default function HomePage() {
       boxClass: "border-slate-200 border-l-2 border-l-emerald-600 bg-white text-slate-900",
       badgeVariant: "safe" as const,
     };
-  }, [zoneCheckData, userPosition, villageRouteData, localAvoidedAssetIds.length, selectedVillage, selectedCitizenHotspot, officialSummary]);
+  }, [zoneCheckData, userPosition, villageRouteData, localAvoidedAssetIds.length, selectedVillage, selectedCitizenHotspot, selectedCitizenNationalVillage, officialSummary]);
 
   const selectedAssetLinkedShelters = useMemo(() => {
     if (!selectedAsset) return [];
@@ -3189,65 +3327,101 @@ export default function HomePage() {
                 </div>
               </div>
 
-              {/* 2 Cara Langsung: Tombol Utama GPS + Dropdown Wilayah Seluruh Indonesia */}
-              <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-end">
-                <button
-                  type="button"
-                  onClick={publicGps.active ? () => publicGps.stop() : publicGps.start}
-                  disabled={!publicGps.active && (simulationActive || routeLoading || !isOnline)}
-                  className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition-[background-color,transform] duration-150 ease-out active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-500 ${
-                    publicGps.active
-                      ? "bg-red-600 text-white hover:bg-red-700"
-                      : "bg-slate-900 text-white hover:bg-slate-800"
-                  }`}
-                >
-                  <LocateFixed className="h-3.5 w-3.5 shrink-0" strokeWidth={2.1} aria-hidden="true" />
-                  <span>{publicGps.active ? "Hentikan GPS" : "Aktifkan GPS Saya"}</span>
-                </button>
+              {/* 2 Cara Langsung: Tombol Utama GPS + Pemilih Seragam 2 Tingkat (Wilayah Bencana → Desa/Kelurahan) untuk SELURUH Indonesia */}
+              <div className="mt-3.5 space-y-2.5">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-end">
+                  <button
+                    type="button"
+                    onClick={publicGps.active ? () => publicGps.stop() : publicGps.start}
+                    disabled={!publicGps.active && (simulationActive || routeLoading || !isOnline)}
+                    className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition-[background-color,transform] duration-150 ease-out active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-500 ${
+                      publicGps.active
+                        ? "bg-red-600 text-white hover:bg-red-700"
+                        : "bg-slate-900 text-white hover:bg-slate-800"
+                    }`}
+                  >
+                    <LocateFixed className="h-3.5 w-3.5 shrink-0" strokeWidth={2.1} aria-hidden="true" />
+                    <span>{publicGps.active ? "Hentikan GPS" : "Aktifkan GPS Saya"}</span>
+                  </button>
 
+                  <label className="block min-w-0">
+                    <span className="block text-[11px] font-semibold text-slate-600">
+                      1. Wilayah Bencana (Se-Indonesia · {nationalHotspots.length + 1} wilayah)
+                    </span>
+                    <select
+                      aria-label="Pilih wilayah bencana seluruh Indonesia"
+                      value={selectedCitizenRegionValue}
+                      onChange={(e) => handleCitizenRegionChange(e.target.value)}
+                      className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2 text-xs font-medium text-slate-900 transition-colors focus:border-slate-900 focus:bg-white focus:outline-none"
+                    >
+                      <optgroup label={`Gunung Api Aktif (${nationalHotspotsByHazard.volcanoes.length + 1})`}>
+                        <option value={SEMERU_REGION_ID}>
+                          Gunung Semeru · {officialSummary.statusText ?? "Level III (Siaga)"}
+                        </option>
+                        {nationalHotspotsByHazard.volcanoes.map((hs) => (
+                          <option key={hs.id} value={hs.id}>
+                            {hs.name} · {hs.status_text}
+                          </option>
+                        ))}
+                      </optgroup>
+                      {nationalHotspotsByHazard.quakes.length > 0 && (
+                        <optgroup label={`Gempa Bumi & Pesisir Tsunami (${nationalHotspotsByHazard.quakes.length})`}>
+                          {nationalHotspotsByHazard.quakes.map((hs) => (
+                            <option key={hs.id} value={hs.id}>
+                              {hs.name}
+                              {hs.hazard_type === "tsunami" ? " · Potensi Tsunami" : ""}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {nationalHotspotsByHazard.landslides.length > 0 && (
+                        <optgroup label={`Gerakan Tanah / Longsor (${nationalHotspotsByHazard.landslides.length})`}>
+                          {nationalHotspotsByHazard.landslides.map((hs) => (
+                            <option key={hs.id} value={hs.id}>
+                              {hs.name}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                    </select>
+                  </label>
+                </div>
+
+                {/* Tingkat 2: Pilih Desa / Kelurahan nyata pada wilayah bencana aktif (Semeru 10 desa · 48 wilayah nasional 281 desa OSM) */}
                 <label className="block min-w-0">
-                  <span className="block text-[11px] font-semibold text-slate-600">
-                    Atau pilih Desa / Wilayah Bencana (Se-Indonesia)
-                  </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-slate-600">
+                      2. Pilih Desa / Kelurahan Terdekat
+                    </span>
+                    <span className="mono-num text-[10px] text-slate-500">
+                      {selectedCitizenHotspotId
+                        ? `${selectedCitizenNationalVillages.length} desa · OpenStreetMap`
+                        : `${VILLAGE_OPTIONS.length} desa · adm4 Kemendagri`}
+                    </span>
+                  </div>
                   <select
-                    aria-label="Pilih desa atau wilayah bencana seluruh Indonesia"
+                    aria-label="Pilih desa atau kelurahan pada wilayah bencana aktif"
                     value={selectedVillage}
                     onChange={(e) => handleVillageChange(e.target.value)}
                     className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2 text-xs font-medium text-slate-900 transition-colors focus:border-slate-900 focus:bg-white focus:outline-none"
                   >
-                    <optgroup label="Gunung Semeru · Desa (Graf Jalan Penuh)">
-                      {VILLAGE_OPTIONS.map((v) => (
-                        <option key={v.id} value={v.name}>
-                          {v.name} · {v.district} ({v.population.toLocaleString("id-ID")} jiwa · adm4 {v.adm4})
+                    {selectedCitizenHotspotId ? (
+                      <>
+                        {selectedCitizenNationalVillages.map((nv) => (
+                          <option key={nv.id} value={`nv:${selectedCitizenHotspotId}:${nv.id}`}>
+                            Desa {nv.name} · {nv.distance_to_hotspot_km.toFixed(1)} km dari titik bahaya
+                          </option>
+                        ))}
+                        <option value={`hotspot:${selectedCitizenHotspotId}`}>
+                          Pusat Wilayah ({selectedCitizenHotspot?.name ?? selectedCitizenHotspotId})
                         </option>
-                      ))}
-                    </optgroup>
-                    {nationalHotspotsByHazard.volcanoes.length > 0 && (
-                      <optgroup label={`Gunung Api Aktif Indonesia (${nationalHotspotsByHazard.volcanoes.length})`}>
-                        {nationalHotspotsByHazard.volcanoes.map((hs) => (
-                          <option key={hs.id} value={`hotspot:${hs.id}`}>
-                            {hs.name} · {hs.status_text}
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                    {nationalHotspotsByHazard.quakes.length > 0 && (
-                      <optgroup label={`Gempa Bumi & Pesisir Tsunami (${nationalHotspotsByHazard.quakes.length})`}>
-                        {nationalHotspotsByHazard.quakes.map((hs) => (
-                          <option key={hs.id} value={`hotspot:${hs.id}`}>
-                            {hs.name} · {hs.status_text}
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                    {nationalHotspotsByHazard.landslides.length > 0 && (
-                      <optgroup label={`Gerakan Tanah / Longsor (${nationalHotspotsByHazard.landslides.length})`}>
-                        {nationalHotspotsByHazard.landslides.map((hs) => (
-                          <option key={hs.id} value={`hotspot:${hs.id}`}>
-                            {hs.name}
-                          </option>
-                        ))}
-                      </optgroup>
+                      </>
+                    ) : (
+                      VILLAGE_OPTIONS.map((v) => (
+                        <option key={v.id} value={v.name}>
+                          Desa {v.name} · {v.district} ({v.population.toLocaleString("id-ID")} jiwa · adm4 {v.adm4})
+                        </option>
+                      ))
                     )}
                   </select>
                 </label>
@@ -3500,7 +3674,7 @@ export default function HomePage() {
                       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
                         <MapPin className="h-3.5 w-3.5 text-p3-fg" strokeWidth={2} aria-hidden="true" />
                         <span>
-                          {selectedCitizenHotspotId
+                          {selectedCitizenHotspotId && !selectedCitizenNationalVillageId
                             ? `Dari ${villageRouteData.village.name}`
                             : `Dari Desa ${villageRouteData.village.name}`}
                         </span>

@@ -2,20 +2,26 @@ import { z } from "zod";
 import { ApiError, assetId, handle, query, routeNotice } from "@/lib/api-input";
 import { findVillageSafeRoute, getGraphData } from "@/lib/graph-engine";
 import { magmaResponse } from "@/lib/magma-response";
-import { findHotspotEvacuationRoutes, getNationalHotspotFacilities, getNationalHotspotRecord } from "@/lib/national-routing";
+import {
+  findHotspotEvacuationRoutes,
+  getNationalHotspotFacilities,
+  getNationalHotspotRecord,
+  getNationalHotspotVillageById,
+} from "@/lib/national-routing";
 import { cachedMeta, corridorAssetIds, operationalAssets, routeOutput, routingBlocks, villageShelterRoute } from "@/lib/operations";
 import { listNationalShelters } from "@/lib/shelter-store";
 
 const input = z.strictObject({
   village_name: z.string().trim().min(1).max(80).optional(),
   hotspot_id: z.string().trim().min(1).max(80).regex(/^[a-z0-9_-]+$/i).optional(),
+  national_village_id: z.string().trim().min(1).max(120).regex(/^[a-z0-9_-]+$/i).optional(),
   avoid_asset_id: assetId.optional(),
   avoid_asset_ids: z.string().max(1100).optional(),
 });
 
 export async function GET(request: Request) {
   return handle(async () => {
-    const { village_name, hotspot_id, avoid_asset_id, avoid_asset_ids } = query(request, input);
+    const { village_name, hotspot_id, national_village_id, avoid_asset_id, avoid_asset_ids } = query(request, input);
 
     const requestedAvoids = new Set<string>();
     if (avoid_asset_id) requestedAvoids.add(avoid_asset_id);
@@ -27,7 +33,7 @@ export async function GET(request: Request) {
       }
     }
 
-    // 1. National Hotspot Evacuation Routing (equal citizen routing for ALL 48+ disaster regions nationwide!)
+    // 1. National Hotspot Evacuation Routing (equal citizen routing for ALL 48+ disaster regions & 281 real OSM villages nationwide!)
     if (hotspot_id) {
       const hotspot = getNationalHotspotRecord(hotspot_id);
       if (!hotspot) throw new ApiError(404, "Wilayah bencana tidak ditemukan pada dataset nasional.");
@@ -38,9 +44,22 @@ export async function GET(request: Request) {
         }
       }
 
+      const selectedNationalVillage = national_village_id ? getNationalHotspotVillageById(national_village_id) : null;
+      if (national_village_id && (!selectedNationalVillage || selectedNationalVillage.hotspot_id !== hotspot_id)) {
+        throw new ApiError(404, "Desa tidak ditemukan pada wilayah bencana ini.");
+      }
+
       const [meta, nationalShelters] = await Promise.all([cachedMeta(), listNationalShelters()]);
       const avoidedList = [...requestedAvoids];
-      const nav = findHotspotEvacuationRoutes(hotspot_id, nationalShelters, avoidedList);
+      const originOverride = selectedNationalVillage
+        ? {
+            id: selectedNationalVillage.id,
+            lat: selectedNationalVillage.lat,
+            lng: selectedNationalVillage.lng,
+            label: selectedNationalVillage.name,
+          }
+        : undefined;
+      const nav = findHotspotEvacuationRoutes(hotspot_id, nationalShelters, avoidedList, originOverride);
       if (!nav) throw new ApiError(404, "Rute wilayah bencana tidak tersedia.");
 
       const primaryBridge = getNationalHotspotFacilities(hotspot_id).find((f) => f.sector === "pu_bridge");
@@ -48,17 +67,29 @@ export async function GET(request: Request) {
 
       return magmaResponse(
         {
-          village: {
-            id: hotspot.id,
-            nodeId: `origin_${hotspot.id}`,
-            name: hotspot.name,
-            district: hotspot.status_text,
-            lat: hotspot.lat,
-            lng: hotspot.lng,
-            population: hotspot.severity_level >= 3 ? 12400 : 6800,
-            primaryCorridorAssetId: primaryBridge?.asset_id ?? hotspot.id,
-            baselineLumajangKm: baselineKm,
-          },
+          village: selectedNationalVillage
+            ? {
+                id: selectedNationalVillage.id,
+                nodeId: selectedNationalVillage.id,
+                name: selectedNationalVillage.name,
+                district: hotspot.name,
+                lat: selectedNationalVillage.lat,
+                lng: selectedNationalVillage.lng,
+                population: 0,
+                primaryCorridorAssetId: primaryBridge?.asset_id ?? hotspot.id,
+                baselineLumajangKm: baselineKm,
+              }
+            : {
+                id: hotspot.id,
+                nodeId: `origin_${hotspot.id}`,
+                name: hotspot.name,
+                district: hotspot.status_text,
+                lat: hotspot.lat,
+                lng: hotspot.lng,
+                population: hotspot.severity_level >= 3 ? 12400 : 6800,
+                primaryCorridorAssetId: primaryBridge?.asset_id ?? hotspot.id,
+                baselineLumajangKm: baselineKm,
+              },
           corridor_disrupted: nav.corridorDisrupted,
           detour_delta_km: nav.detourDeltaKm,
           primary_route: nav.hospitalRoute,
@@ -67,7 +98,9 @@ export async function GET(request: Request) {
           target_shelter: nav.targetShelter,
           avoided_on_request: avoid_asset_id ?? avoidedList[0] ?? null,
           avoided_on_request_ids: avoidedList,
-          notice: `Rute keluar aman model lokal wilayah ${hotspot.name} (menghindari inti bahaya & ruas terputus). Ikuti arahan BPBD setempat.`,
+          notice: selectedNationalVillage
+            ? `Rute keluar aman model lokal dari Desa ${selectedNationalVillage.name} (${hotspot.name}) menghindari inti bahaya & ruas terputus. Ikuti arahan BPBD setempat.`
+            : `Rute keluar aman model lokal wilayah ${hotspot.name} (menghindari inti bahaya & ruas terputus). Ikuti arahan BPBD setempat.`,
         },
         meta,
       );

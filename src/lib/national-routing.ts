@@ -9,6 +9,7 @@
 
 import rawHotspotDataset from "../../data/national-hotspot-facilities.json";
 import rawNationalRoadGeometries from "../../data/national-road-geometries.json";
+import rawNationalVillages from "../../data/national-hotspot-villages.json";
 import type {
   BridgeImpactPayload,
   MinLogisticsEstimate,
@@ -87,6 +88,52 @@ function getRoadGeometriesMap(): Record<string, SnappedRoadEdge> {
 
 function dataset(): NationalHotspotDataset {
   return rawHotspotDataset as NationalHotspotDataset;
+}
+
+export interface NationalHotspotVillage {
+  id: string;
+  osm_id: string;
+  name: string;
+  place_type: string;
+  lat: number;
+  lng: number;
+  hotspot_id: string;
+  hotspot_name: string;
+  hotspot_hazard_type: "volcano" | "quake" | "tsunami" | "landslide";
+  distance_to_hotspot_km: number;
+}
+
+interface NationalHotspotVillagesFile {
+  generated_at: string;
+  source: string;
+  hotspot_count: number;
+  hotspot_covered_count: number;
+  village_count: number;
+  villages: NationalHotspotVillage[];
+}
+
+const ALL_NATIONAL_VILLAGES: NationalHotspotVillage[] =
+  ((rawNationalVillages as unknown as NationalHotspotVillagesFile)?.villages ?? []) as NationalHotspotVillage[];
+
+const NATIONAL_VILLAGES_BY_HOTSPOT = new Map<string, NationalHotspotVillage[]>();
+const NATIONAL_VILLAGE_BY_ID = new Map<string, NationalHotspotVillage>();
+for (const nv of ALL_NATIONAL_VILLAGES) {
+  NATIONAL_VILLAGE_BY_ID.set(nv.id, nv);
+  const bucket = NATIONAL_VILLAGES_BY_HOTSPOT.get(nv.hotspot_id) ?? [];
+  bucket.push(nv);
+  NATIONAL_VILLAGES_BY_HOTSPOT.set(nv.hotspot_id, bucket);
+}
+
+export function getAllNationalHotspotVillages(): NationalHotspotVillage[] {
+  return ALL_NATIONAL_VILLAGES;
+}
+
+export function getNationalHotspotVillages(hotspotId: string): NationalHotspotVillage[] {
+  return NATIONAL_VILLAGES_BY_HOTSPOT.get(hotspotId) ?? [];
+}
+
+export function getNationalHotspotVillageById(villageId: string): NationalHotspotVillage | null {
+  return NATIONAL_VILLAGE_BY_ID.get(villageId) ?? null;
 }
 
 export function getNationalHotspotRecord(hotspotId: string): RawHotspotRecord | null {
@@ -356,7 +403,7 @@ export function buildSafeSheltersForHotspot(hotspot: RawHotspotRecord): Array<{
 function buildHotspotLocalGraph(
   hotspot: RawHotspotRecord,
   shelters: ShelterItem[],
-  customOrigin?: { lat: number; lng: number; label?: string },
+  customOrigin?: { id?: string; lat: number; lng: number; label?: string },
 ): {
   nodes: Map<string, LocalNode>;
   adjacency: Map<string, LocalEdge[]>;
@@ -371,7 +418,7 @@ function buildHotspotLocalGraph(
 
   const nodes = new Map<string, LocalNode>();
 
-  // Determine citizen origin point: custom GPS/coord, OR closest populated facility/approach to the hazard
+  // Determine citizen origin point: custom GPS/village coord, OR closest populated facility/approach to the hazard
   const approachFacility = [...facilities].sort((a, b) => a.distance_to_hotspot_km - b.distance_to_hotspot_km)[0];
   const originCoord = customOrigin
     ? { lat: customOrigin.lat, lng: customOrigin.lng }
@@ -379,7 +426,10 @@ function buildHotspotLocalGraph(
       ? offsetCoord(approachFacility.lat, approachFacility.lng, 180, 0.6)
       : offsetCoord(hotspot.lat, hotspot.lng, 140, Math.min(coreRadiusKm * 0.7, 3.5));
 
-  const originNodeId = `origin_${hotspot.id}`;
+  // Keep custom/village origin ID distinct from default origin_<hotspotId> so pre-snapped default road edges never collide!
+  const originNodeId = customOrigin
+    ? customOrigin.id ?? `custom_origin_${hotspot.id}`
+    : `origin_${hotspot.id}`;
   nodes.set(originNodeId, {
     id: originNodeId,
     name: customOrigin?.label ?? `Zona Terdampak ${hotspot.name}`,
@@ -685,7 +735,7 @@ export function findHotspotEvacuationRoutes(
   hotspotId: string,
   allShelters: ShelterItem[],
   avoidAssetIds: string[] = [],
-  customOrigin?: { lat: number; lng: number; label?: string },
+  customOrigin?: { id?: string; lat: number; lng: number; label?: string },
 ): {
   hotspot: RawHotspotRecord;
   shelterRoute: RoutePayload | null;
@@ -845,12 +895,21 @@ export function analyzeNationalFacilityRouteAndImpact(
   const blockedWithBridge = new Set([...blocked, assetId]);
   const altEvac = findHotspotEvacuationRoutes(hotspot.id, hotspotShelters, [...blockedWithBridge]);
   const totalAffectedEvacuees = hotspotShelters.reduce((sum, s) => sum + s.current_evacuees, 0);
+  const hotspotVillages = getNationalHotspotVillages(hotspot.id)
+    .slice()
+    .sort(
+      (a, b) =>
+        haversineKmPure(facility.lat, facility.lng, a.lat, a.lng) -
+        haversineKmPure(facility.lat, facility.lng, b.lat, b.lng),
+    );
+  const affectedVillages =
+    hotspotVillages.length > 0 ? hotspotVillages.map((v) => v.name) : [hotspot.name];
 
   return {
     route: directRoute.reachable ? directRoute : altEvac?.shelterRoute ?? null,
     bridgeImpact: {
       asset_id: assetId,
-      affected_villages: [hotspot.name],
+      affected_villages: affectedVillages,
       affected_shelters: hotspotShelters.map((s) => ({
         id: s.id,
         name: s.name,
@@ -925,24 +984,46 @@ export function simulateNationalHotspotWhatIf(
     hotspot.severity_level >= 4 ? 18_500 : hotspot.severity_level === 3 ? 12_400 : 6_800;
   const affectedPop = Math.max(actualEvacuees, Math.round(baselineRegionPop * (cutSet.size > 0 ? 0.55 : 0.35)));
 
-  const villageRows = hotspotShelters.map((shelter) => {
-    const supply = findHotspotSupplyRoute(shelter, hotspotShelters, cutAssetIds);
-    const reachable = Boolean(supply?.route?.reachable);
-    const delta = supply?.detour_delta_km ?? 0;
-    const status = !reachable
-      ? ("strictly_disconnected" as const)
-      : delta >= 5
-        ? ("corridor_isolated" as const)
-        : delta > 0.5
-          ? ("detour_minor" as const)
-          : ("normal" as const);
-    return {
-      name: shelter.name,
-      status,
-      primary_route: supply?.route ?? null,
-      evacuation_route: evac?.hospitalRoute ?? evac?.shelterRoute ?? null,
-    };
-  });
+  const hotspotVillages = getNationalHotspotVillages(hotspotId);
+  const villageRows =
+    hotspotVillages.length > 0
+      ? hotspotVillages.map((nv) => {
+          const origin = { id: nv.id, lat: nv.lat, lng: nv.lng, label: nv.name };
+          const nvCut = findHotspotEvacuationRoutes(hotspotId, hotspotShelters, cutAssetIds, origin);
+          const reachable = Boolean(nvCut?.shelterRoute?.reachable || nvCut?.hospitalRoute?.reachable);
+          const delta = nvCut?.detourDeltaKm ?? 0;
+          const status = !reachable
+            ? ("strictly_disconnected" as const)
+            : delta >= 5
+              ? ("corridor_isolated" as const)
+              : delta > 0.5 || cutSet.size > 0 && nv.distance_to_hotspot_km <= 8
+                ? ("detour_minor" as const)
+                : ("normal" as const);
+          return {
+            name: nv.name,
+            status,
+            primary_route: nvCut?.shelterRoute ?? null,
+            evacuation_route: nvCut?.hospitalRoute ?? nvCut?.shelterRoute ?? null,
+          };
+        })
+      : hotspotShelters.map((shelter) => {
+          const supply = findHotspotSupplyRoute(shelter, hotspotShelters, cutAssetIds);
+          const reachable = Boolean(supply?.route?.reachable);
+          const delta = supply?.detour_delta_km ?? 0;
+          const status = !reachable
+            ? ("strictly_disconnected" as const)
+            : delta >= 5
+              ? ("corridor_isolated" as const)
+              : delta > 0.5
+                ? ("detour_minor" as const)
+                : ("normal" as const);
+          return {
+            name: shelter.name,
+            status,
+            primary_route: supply?.route ?? null,
+            evacuation_route: evac?.hospitalRoute ?? evac?.shelterRoute ?? null,
+          };
+        });
 
   const strictlyDisconnected = villageRows.filter((v) => v.status === "strictly_disconnected").map((v) => v.name);
   const affectedNames = villageRows
@@ -964,7 +1045,12 @@ export function simulateNationalHotspotWhatIf(
     cut_asset_ids: [...cutSet],
     assets: simulatedAssets,
     human_impact: {
-      affected_villages: affectedNames.length > 0 ? affectedNames : [hotspot.name],
+      affected_villages:
+        affectedNames.length > 0
+          ? affectedNames
+          : hotspotVillages.length > 0
+            ? hotspotVillages.slice(0, 3).map((v) => v.name)
+            : [hotspot.name],
       strictly_disconnected_villages: strictlyDisconnected,
       isolated_population_estimate: affectedPop,
       max_detour_km: Number(maxDetour.toFixed(1)),
@@ -1041,6 +1127,15 @@ export function collectTraversedNationalEdgesForPrebuild(
         if (f.sector === "pu_bridge") {
           findHotspotEvacuationRoutes(hs.id, hsh, [f.asset_id]);
         }
+      }
+      // Also record traversed edges from EVERY real OSM village in this hotspot so every village gets snapped curved roads!
+      for (const nv of getNationalHotspotVillages(hs.id)) {
+        findHotspotEvacuationRoutes(hs.id, hsh, [], {
+          id: nv.id,
+          lat: nv.lat,
+          lng: nv.lng,
+          label: nv.name,
+        });
       }
     }
     return [...recorder.values()];

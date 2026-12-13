@@ -1,4 +1,5 @@
 import rawHotspotDataset from "../../data/national-hotspot-facilities.json";
+import rawNationalVillages from "../../data/national-hotspot-villages.json";
 import type {
   AssetSector,
   NationalHotspotSummary,
@@ -275,13 +276,38 @@ function matchGroundMovement(hs: RawHotspotRecord, snapshot: NationalHazardsSnap
   return best?.item ?? null;
 }
 
+const COMPACT_QUAKE_PLACES: Record<string, string> = {
+  MALUKUBRTDAYA: "Maluku Barat Daya",
+  "SERAMBAGIANTIMUR-MALUKU": "Seram Bagian Timur, Maluku",
+  "KEBARMANOKWARI-PAPUABRT": "Kebar Manokwari, Papua Barat",
+  "GORONTALOUTARA-GORONTALO": "Gorontalo Utara",
+  "MEULABOH-ACEHBARAT": "Meulaboh, Aceh Barat",
+  "POHUWATO-GORONTALO": "Pohuwato, Gorontalo",
+  "MELONGUANE-SULUT": "Melonguane, Sulawesi Utara",
+  "LABUANBAJO-NTT": "Labuan Bajo, NTT",
+  "GUNUNGKIDUL-DIY": "Gunungkidul, DIY",
+  "LEBONG-BENGKULU": "Lebong, Bengkulu",
+  "TUAL-MALUKU": "Tual, Maluku",
+  TANIMBAR: "Kep. Tanimbar, Maluku",
+};
+
+function formatQuakePlaceName(rawPlace: string): string {
+  const key = rawPlace.trim().toUpperCase();
+  if (COMPACT_QUAKE_PLACES[key]) return COMPACT_QUAKE_PLACES[key];
+  return normalizeIndonesianRegionText(rawPlace.replace(/-/g, ", "));
+}
+
 function formatHotspotDisplayName(rawName: string, hazardType: "volcano" | "quake" | "tsunami" | "landslide"): string {
   if (hazardType === "landslide" && rawName.startsWith("Gerakan Tanah ")) {
     const place = normalizeIndonesianRegionText(rawName.slice("Gerakan Tanah ".length));
     return `Gerakan Tanah ${place}`;
   }
-  if ((hazardType === "quake" || hazardType === "tsunami") && rawName === rawName.toUpperCase()) {
-    return normalizeIndonesianRegionText(rawName);
+  if (hazardType === "quake" || hazardType === "tsunami") {
+    const mMatch = rawName.match(/^Gempa\s+M\s*([0-9.,—-]+)\s+(.+)$/i);
+    if (mMatch) {
+      return `Gempa M ${mMatch[1]} · ${formatQuakePlaceName(mMatch[2])}`;
+    }
+    return formatQuakePlaceName(rawName);
   }
   return rawName;
 }
@@ -352,8 +378,10 @@ export function scoreNationalHotspotFacilities(
         hazardType = eq.tsunamiPotential ? "tsunami" : "quake";
         severityLevel = eq.tsunamiPotential || (eq.magnitude !== null && eq.magnitude >= 6.5) ? 3 : 2;
         statusText = eq.tsunamiPotential
-          ? `Gempa M ${eq.magnitude?.toFixed(1) ?? "—"} · Berpotensi Tsunami`
-          : `Gempa M ${eq.magnitude?.toFixed(1) ?? "—"} · ${eq.location}`;
+          ? "Berpotensi Tsunami"
+          : eq.depthKm !== null
+            ? `Kedalaman ${eq.depthKm} km · Tidak berpotensi tsunami`
+            : "Tidak berpotensi tsunami";
         if (eq.lat !== null && eq.lng !== null) {
           lat = eq.lat;
           lng = eq.lng;
@@ -364,7 +392,7 @@ export function scoreNationalHotspotFacilities(
       const gm = matchGroundMovement(hs, snapshot);
       if (gm) {
         severityLevel = 2;
-        statusText = `Gerakan Tanah · ${[gm.regency, gm.province].filter(Boolean).join(", ") || "PVMBG"}`;
+        statusText = `Gerakan Tanah · ${normalizeIndonesianRegionText([gm.regency, gm.province].filter(Boolean).join(", ") || "PVMBG")}`;
         if (gm.lat !== null && gm.lng !== null) {
           lat = gm.lat;
           lng = gm.lng;
@@ -390,6 +418,13 @@ export function scoreNationalHotspotFacilities(
 
   const tierCounts = new Map<string, { total: number; p1: number; p2: number; p3: number }>();
   const scoredAssets: PriorityAssetItem[] = [];
+
+  const villagesByHotspot = new Map<string, Array<{ name: string; lat: number; lng: number }>>();
+  for (const nv of (rawNationalVillages as { villages?: Array<{ hotspot_id: string; name: string; lat: number; lng: number }> }).villages ?? []) {
+    const arr = villagesByHotspot.get(nv.hotspot_id) ?? [];
+    arr.push({ name: nv.name, lat: nv.lat, lng: nv.lng });
+    villagesByHotspot.set(nv.hotspot_id, arr);
+  }
 
   for (const fac of dataset.facilities) {
     const hsMeta = hotspotMetaById.get(fac.hotspot_id);
@@ -458,7 +493,15 @@ export function scoreNationalHotspotFacilities(
       },
       hazard_profile_available: true,
       structural_vulnerability: `${crit.label} · ${distKm.toFixed(1)} km dari ${formatHotspotDisplayName(hsMeta?.raw.name ?? fac.hotspot_name, hazardType)}`,
-      dependent_villages: [],
+      dependent_villages: (villagesByHotspot.get(fac.hotspot_id) ?? [])
+        .slice()
+        .sort(
+          (a, b) =>
+            haversineKmPure(fac.lat, fac.lng, a.lat, a.lng) -
+            haversineKmPure(fac.lat, fac.lng, b.lat, b.lng),
+        )
+        .slice(0, 4)
+        .map((v) => v.name),
       dependent_pop: 0,
       max_detour_km: null,
       disconnected_villages: [],
@@ -483,7 +526,7 @@ export function scoreNationalHotspotFacilities(
     return (a.distance_to_hazard_km ?? 99) - (b.distance_to_hazard_km ?? 99);
   });
 
-  const hotspots: NationalHotspotSummary[] = dataset.hotspots
+  const rawHotspots: NationalHotspotSummary[] = dataset.hotspots
     .map((hs) => {
       const hsMeta = hotspotMetaById.get(hs.id);
       const counts = tierCounts.get(hs.id) ?? { total: 0, p1: 0, p2: 0, p3: 0 };
@@ -510,6 +553,17 @@ export function scoreNationalHotspotFacilities(
       if (b.p1_count !== a.p1_count) return b.p1_count - a.p1_count;
       return b.facility_count - a.facility_count;
     });
+
+  // Disambiguate identical display names (e.g., two separate landslide reports in Gunung Talang, Solok)
+  const nameTotals = new Map<string, number>();
+  for (const hs of rawHotspots) nameTotals.set(hs.name, (nameTotals.get(hs.name) ?? 0) + 1);
+  const nameIdx = new Map<string, number>();
+  const hotspots = rawHotspots.map((hs) => {
+    if ((nameTotals.get(hs.name) ?? 0) <= 1) return hs;
+    const idx = (nameIdx.get(hs.name) ?? 0) + 1;
+    nameIdx.set(hs.name, idx);
+    return { ...hs, name: `${hs.name} (Titik ${idx})` };
+  });
 
   return {
     assets: scoredAssets,

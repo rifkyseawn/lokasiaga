@@ -29,10 +29,13 @@ import {
   analyzeNationalFacilityRouteAndImpact,
   findHotspotEvacuationRoutes,
   findHotspotSupplyRoute,
+  getAllNationalHotspotVillages,
   getHotspotHazardZonesById,
+  getNationalHotspotVillages,
   simulateNationalHotspotWhatIf,
 } from "../src/lib/national-routing";
 import { getNationalHotspotDataset, scoreNationalHotspotFacilities } from "../src/lib/national-facilities";
+import { extractNationalHazards } from "../src/lib/national-hazards";
 import varFixture from "../data/fixtures/var.json";
 import statusFixture from "../data/fixtures/status.json";
 
@@ -504,5 +507,50 @@ describe("Kesetaraan Nasional (Sama Rata Semeru & Seluruh Bencana/Daerah Indones
     const marapiEvac = findHotspotEvacuationRoutes("volcano_MAR", nationalShelters, []);
     expect(marapiEvac?.shelterRoute?.reachable).toBe(true);
     expect(marapiEvac?.shelterRoute?.geojson?.geometry.coordinates.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("menyediakan desa nyata OpenStreetMap di seluruh 48/48 wilayah nasional, merutekan dari desa Merapi, dan membersihkan label gempa/longsor", () => {
+    const dataset = getNationalHotspotDataset();
+    const allVillages = getAllNationalHotspotVillages();
+    expect(allVillages.length).toBeGreaterThanOrEqual(250);
+
+    for (const hs of dataset.hotspots) {
+      const hsVillages = getNationalHotspotVillages(hs.id);
+      expect(hsVillages.length, `${hs.id} (${hs.name}) harus memiliki minimal 1 desa OSM`).toBeGreaterThanOrEqual(1);
+    }
+
+    // Merapi villages route cleanly to a safe shelter and hospital, and appear in What-If + national shelters
+    const merapiVillages = getNationalHotspotVillages("volcano_MER");
+    expect(merapiVillages.length).toBeGreaterThanOrEqual(4);
+    const firstMerapiVillage = merapiVillages[0];
+
+    const nationalShelters = getNationalShelterCandidates();
+    const merapiShelters = nationalShelters.filter((s) => s.hotspot_id === "volcano_MER");
+    expect(merapiShelters.length).toBeGreaterThanOrEqual(2);
+    expect(merapiShelters[0].linked_villages).toContain(firstMerapiVillage.name);
+
+    const villageEvac = findHotspotEvacuationRoutes("volcano_MER", nationalShelters, [], {
+      id: firstMerapiVillage.id,
+      lat: firstMerapiVillage.lat,
+      lng: firstMerapiVillage.lng,
+      label: firstMerapiVillage.name,
+    });
+    expect(villageEvac?.shelterRoute?.reachable).toBe(true);
+    expect(villageEvac?.shelterRoute?.origin_node).toBe(firstMerapiVillage.id);
+    expect(villageEvac?.shelterRoute?.path_names[0]).toBe(firstMerapiVillage.name);
+
+    // What-If on Merapi evaluates real OSM villages instead of generic hotspot center
+    const bundle = scoreNationalHotspotFacilities(extractNationalHazards({}));
+    const merapiWhatIf = simulateNationalHotspotWhatIf("volcano_MER", [], bundle.assets, nationalShelters);
+    expect(merapiWhatIf?.human_impact.villages.map((v) => v.name)).toContain(firstMerapiVillage.name);
+
+    // Clean formatted earthquake & disambiguated landslide labels (zero ALL-CAPS duplicated codes!)
+    const quakeHotspots = bundle.hotspots.filter((h) => h.hazard_type === "quake" || h.hazard_type === "tsunami");
+    for (const q of quakeHotspots) {
+      expect(q.name).not.toMatch(/MALUKUBRTDAYA|SERAMBAGIANTIMUR|KEBARMANOKWARI/);
+      expect(q.status_text).not.toContain(q.name);
+    }
+    const uniqueNames = new Set(bundle.hotspots.map((h) => h.name));
+    expect(uniqueNames.size).toBe(bundle.hotspots.length);
   });
 });
