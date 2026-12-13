@@ -1,0 +1,6 @@
+# Audit Sprint 7
+
+- Laporan mesin: [`npm_audit_report.json`](npm_audit_report.json). Audit lengkap: 0 critical, 0 high, 4 moderate pada rantai alat pengembangan `drizzle-kit` → `@esbuild-kit` → `esbuild`. `npm audit --omit=dev`: 0. `npm audit fix --force` dapat mengganti versi Drizzle secara breaking; jalankan alat migrasi dari lingkungan tepercaya, jangan jalankan server pengembangan `esbuild` yang terdampak, dan retest sebelum mengganti alat migrasi.
+- `gitleaks git --redact=100 --log-opts=--all`: tidak ada temuan pada ref Git lokal yang diperiksa. Placeholder/konfigurasi Docker lokal berbeda dari kredensial deploy. `git ls-files` tidak memuat `.env` privat, isi `/uploads/` atau isi `/graphify-out/`. `.env.example` (template wajib) dan `src/app/api/uploads/[uuid]/route.ts` (kode handler) memang harus terlacak.
+- `npx impeccable@4.13.11 detect src/`: tidak ada temuan pada scan sumber (regex). Uji tambahan pada halaman Docker yang dirender masih melaporkan sebagian teks kecil, kontras dan label/marker peta bertumpuk. Tidak diklaim lulus audit aksesibilitas halaman.
+- SQL Supabase mengaktifkan RLS dan mencabut akses role API publik pada sepuluh tabel backend. Kredensial cron disimpan di Vault, bukan pada definisi jadwal. `docs/supabase-cron.sql` tidak mengandung nilai rahasia.

@@ -11,6 +11,8 @@ const sql =
   postgres(process.env.DATABASE_URL ?? "", {
     // Supabase Transaction Pooler does not support prepared statements.
     prepare: false,
+    // Reuse one connection per function instance; don't pipeline over Supavisor.
+    ...(process.env.VERCEL === "1" ? { max: 1, max_pipeline: 1, idle_timeout: 15, connect_timeout: 8 } : {}),
   });
 
 if (process.env.NODE_ENV === "development") {

@@ -14,7 +14,7 @@ import { GET as checkZone } from "@/app/api/public/zone-check/route";
 import { GET as getUpload } from "@/app/api/uploads/[uuid]/route";
 import { createSessionToken, CSRF_COOKIE, generateCsrfToken, SESSION_COOKIE } from "@/lib/auth";
 import { requestIp } from "@/lib/rate-limit";
-import { MAX_PHOTO_BYTES, photoUuidSchema, readEvidencePhoto, validateAndSaveEvidencePhoto } from "@/lib/upload-security";
+import { deleteEvidencePhoto, MAX_PHOTO_BYTES, photoUuidSchema, readEvidencePhoto, validateAndSaveEvidencePhoto } from "@/lib/upload-security";
 
 const mocks = vi.hoisted(() => ({
   cookies: new Map<string, string>(), sql: vi.fn(), insertSignal: vi.fn(), insertLog: vi.fn(),
@@ -161,18 +161,35 @@ describe("Sprint 3 | autentikasi & pagar unggah", () => {
   it("storage Supabase memakai objek privat, UUID dan JPEG yang sudah dibersihkan", async () => {
     vi.stubEnv("STORAGE_MODE", "supabase");
     vi.stubEnv("SUPABASE_URL", "https://storage.example.test");
-    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", randomBytes(24).toString("hex"));
+    const key = `sb_secret_${randomBytes(24).toString("hex")}`;
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", key);
     const fetchFake = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null, { status: 201 }))
-      .mockResolvedValueOnce(new Response(new Uint8Array([1])));
+      .mockResolvedValueOnce(new Response(new Uint8Array([1])))
+      .mockResolvedValueOnce(Response.json([]));
     vi.stubGlobal("fetch", fetchFake);
     const png = await sharp({ create: { width: 5, height: 5, channels: 3, background: "white" } }).png().toBuffer();
     const uuid = await validateAndSaveEvidencePhoto(new File([new Uint8Array(png)], "foto.png", { type: "image/png" }));
     const [url, options] = fetchFake.mock.calls[0];
     expect(url).toBe(`https://storage.example.test/storage/v1/object/evidence-photos/${uuid}.jpg`);
+    expect(new Headers(options?.headers).get("apikey")).toBe(key);
+    expect(new Headers(options?.headers).has("authorization")).toBe(false);
     const clean = await sharp(Buffer.from(options?.body as Uint8Array)).metadata();
     expect(clean.format).toBe("jpeg");
     await (await readEvidencePhoto(uuid)).arrayBuffer();
     expect(fetchFake.mock.calls[1][0]).toBe(`https://storage.example.test/storage/v1/object/authenticated/evidence-photos/${uuid}.jpg`);
+    await deleteEvidencePhoto(uuid);
+    expect(fetchFake.mock.calls[2]).toEqual([`https://storage.example.test/storage/v1/object/evidence-photos`,
+      expect.objectContaining({ method: "DELETE", body: JSON.stringify({ prefixes: [`${uuid}.jpg`] }) })]);
+  });
+
+  it("kunci Supabase publishable ditolak sebelum menghubungi storage", async () => {
+    vi.stubEnv("STORAGE_MODE", "supabase");
+    vi.stubEnv("SUPABASE_URL", "https://storage.example.test");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", `sb_publishable_${randomBytes(16).toString("hex")}`);
+    const fetchFake = vi.fn();
+    vi.stubGlobal("fetch", fetchFake);
+    await expect(readEvidencePhoto("00000000-0000-4000-8000-000000000000")).rejects.toMatchObject({ status: 503 });
+    expect(fetchFake).not.toHaveBeenCalled();
   });
 
   it("segmen parent bukan UUID dan ditolak 400 sebelum membuka storage", async () => {

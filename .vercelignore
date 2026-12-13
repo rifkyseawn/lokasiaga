@@ -1,0 +1,6 @@
+.env*
+/.vercel
+/uploads
+/graphify-out
+/.next
+/node_modules
