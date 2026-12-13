@@ -18,14 +18,27 @@ interface EvidenceProps {
 
 export interface PoskoPanelProps extends EvidenceProps {
   priority: ReactNode;
+  /** Tab Pengungsian & Logistik opsional (bila tidak dikirim, tetap 3 tab klasik agar kompatibel dengan tes Sprint 5) */
+  shelters?: ReactNode;
+  activeTab?: PoskoTabKey;
+  onTabChange?: (next: PoskoTabKey) => void;
   assets?: PriorityAssetItem[];
 }
 
-const tabs = [
+export type PoskoTabKey = "priority" | "shelters" | "evidence" | "what-if";
+
+const baseTabs: ReadonlyArray<{ key: PoskoTabKey; label: string }> = [
   { key: "priority", label: "Prioritas" },
   { key: "evidence", label: "Observasi" },
   { key: "what-if", label: "What-If" },
-] as const;
+];
+
+const fullTabs: ReadonlyArray<{ key: PoskoTabKey; label: string }> = [
+  { key: "priority", label: "Prioritas" },
+  { key: "shelters", label: "Pengungsian" },
+  { key: "evidence", label: "Observasi" },
+  { key: "what-if", label: "What-If" },
+];
 
 const secondary = "text-xs leading-relaxed text-slate-600";
 const focus = "focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-p3-fg";
@@ -358,11 +371,17 @@ export function PoskoEvidence({ overview, overviewMeta }: EvidenceProps) {
   );
 }
 
-export function PoskoPanel({ priority, overview, overviewMeta, assets }: PoskoPanelProps) {
-  const [active, setActive] = useState<(typeof tabs)[number]["key"]>("priority");
+export function PoskoPanel({ priority, shelters, activeTab, onTabChange, overview, overviewMeta, assets }: PoskoPanelProps) {
+  const [internalActive, setInternalActive] = useState<PoskoTabKey>("priority");
+  const effectiveTabs = shelters ? fullTabs : baseTabs;
+  const active: PoskoTabKey = activeTab ?? internalActive;
+  const setActive = (next: PoskoTabKey) => {
+    if (activeTab === undefined) setInternalActive(next);
+    onTabChange?.(next);
+  };
 
   return (
-    <Tabs ariaLabel="Panel Posko" tabs={tabs} activeKey={active} onChange={setActive}>
+    <Tabs ariaLabel="Panel Posko" tabs={effectiveTabs} activeKey={active} onChange={setActive}>
       {({ tabId, panelId }) => (
         <>
           <div
@@ -375,6 +394,18 @@ export function PoskoPanel({ priority, overview, overviewMeta, assets }: PoskoPa
           >
             {priority}
           </div>
+          {shelters && (
+            <div
+              role="tabpanel"
+              id={panelId("shelters")}
+              aria-labelledby={tabId("shelters")}
+              hidden={active !== "shelters"}
+              tabIndex={0}
+              className={`min-h-0 flex-1 flex-col overflow-hidden ${focus} ${active === "shelters" ? "flex" : "hidden"}`}
+            >
+              {shelters}
+            </div>
+          )}
           <div
             role="tabpanel"
             id={panelId("evidence")}

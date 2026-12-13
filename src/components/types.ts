@@ -225,6 +225,55 @@ export interface ZoneCheckData {
   simulation_banner: string | null;
 }
 
+export type ShelterStatus = "OPEN" | "NEAR_FULL" | "FULL";
+
+export interface ShelterSupplyRoutePayload {
+  hub_node_id: string;
+  hub_name: string;
+  corridor_status: "terbuka" | "pengalihan" | "terputus";
+  detour_delta_km: number | null;
+  route: RoutePayload | null;
+}
+
+export interface ShelterItem {
+  id: string;
+  name: string;
+  district: string;
+  lat: number;
+  lng: number;
+  graph_node_id: string | null;
+  capacity: number;
+  current_evacuees: number;
+  vulnerable_count: number;
+  status: ShelterStatus;
+  linked_villages: string[];
+  dependent_bridges: string[];
+  urgent_needs: string[];
+  officer_note: string | null;
+  supply_hub_preference: string | null;
+  scope: "corridor" | "national";
+  hotspot_id?: string | null;
+  hotspot_name?: string | null;
+  updated_by?: string | null;
+  updated_at?: string | null;
+  supply_route?: ShelterSupplyRoutePayload | null;
+}
+
+export interface BridgeImpactPayload {
+  asset_id: string;
+  affected_villages: string[];
+  affected_shelters: Array<{
+    id: string;
+    name: string;
+    current_evacuees: number;
+    capacity: number;
+    status: ShelterStatus;
+  }>;
+  total_affected_evacuees: number;
+  max_detour_km: number | null;
+  alternate_route: RoutePayload | null;
+}
+
 export interface VillageRouteData {
   village: {
     id: string;
@@ -241,6 +290,8 @@ export interface VillageRouteData {
   detour_delta_km: number | null;
   primary_route: RoutePayload | null;
   alternate_evacuation_route: RoutePayload | null;
+  shelter_route?: RoutePayload | null;
+  target_shelter?: ShelterItem | null;
   avoided_on_request: string | null;
   avoided_on_request_ids?: string[];
   notice: string;

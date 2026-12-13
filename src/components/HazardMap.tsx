@@ -13,6 +13,7 @@ import {
   Navigation,
   Radar,
   Route,
+  Tent,
   X,
 } from "lucide-react";
 import semeruGraphRaw from "../../data/semeru_graph.json";
@@ -27,11 +28,16 @@ import type {
   NationalHotspotSummary,
   PriorityAssetItem,
   RoutePayload,
+  ShelterItem,
   UserGpsPosition,
 } from "./types";
 
 export interface HazardMapProps {
   assets: PriorityAssetItem[];
+  /** Titik Pengungsian & Titik Kumpul Aman (Koridor Semeru) */
+  shelters?: ShelterItem[];
+  selectedShelterId?: string | null;
+  onSelectShelter?: (shelter: ShelterItem) => void;
   /** Fasilitas vital nasional di sekitar titik bahaya MAGMA (mode analisis radius 15 km; tampil hanya saat zoom >= 9 / hotspot aktif) */
   nationalAssets?: PriorityAssetItem[];
   /** Ringkasan hotspot MAGMA nasional yang memiliki data fasilitas vital OSM */
@@ -928,6 +934,125 @@ function buildPopupNode(asset: PriorityAssetItem, actions: PopupActions): HTMLEl
   return root;
 }
 
+function createShelterTentSvg(): SVGSVGElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", "12");
+  svg.setAttribute("height", "12");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2.2");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  for (const d of ["M3.5 21 14 3", "M20.5 21 10 3", "M15.5 21 12 15l-3.5 6", "M2 21h20"]) {
+    const p = document.createElementNS(ns, "path");
+    p.setAttribute("d", d);
+    svg.appendChild(p);
+  }
+  return svg;
+}
+
+function buildShelterPopupNode(
+  shelter: ShelterItem,
+  onInspect?: (s: ShelterItem) => void,
+): HTMLElement {
+  const root = document.createElement("div");
+  root.style.minWidth = "240px";
+  root.style.maxWidth = "292px";
+
+  const topRow = document.createElement("div");
+  topRow.style.display = "flex";
+  topRow.style.alignItems = "center";
+  topRow.style.justifyContent = "space-between";
+  topRow.style.gap = "8px";
+  topRow.style.minHeight = "24px";
+  topRow.style.paddingRight = "36px";
+
+  const statusBadge = document.createElement("span");
+  statusBadge.textContent =
+    shelter.status === "FULL" ? "Penuh" : shelter.status === "NEAR_FULL" ? "Hampir Penuh" : "Pengungsian · Buka";
+  statusBadge.style.backgroundColor =
+    shelter.status === "FULL" ? "#FEF2F2" : shelter.status === "NEAR_FULL" ? "#FFFBEB" : "#F0FDF4";
+  statusBadge.style.color =
+    shelter.status === "FULL" ? "#B91C1C" : shelter.status === "NEAR_FULL" ? "#B45309" : "#15803D";
+  statusBadge.style.fontSize = "10.5px";
+  statusBadge.style.fontWeight = "700";
+  statusBadge.style.padding = "2px 8px";
+  statusBadge.style.borderRadius = "9999px";
+
+  const occ = document.createElement("span");
+  occ.className = "mono-num";
+  occ.textContent = `${shelter.current_evacuees.toLocaleString("id-ID")} / ${shelter.capacity.toLocaleString("id-ID")}`;
+  occ.style.fontSize = "11px";
+  occ.style.fontWeight = "700";
+  occ.style.color = "#0F172A";
+  occ.style.whiteSpace = "nowrap";
+
+  topRow.append(statusBadge, occ);
+
+  const title = document.createElement("p");
+  title.textContent = shelter.name;
+  title.style.margin = "7px 0 3px";
+  title.style.fontSize = "13.5px";
+  title.style.fontWeight = "600";
+  title.style.lineHeight = "1.35";
+  title.style.color = "#0F172A";
+
+  const sub = document.createElement("p");
+  sub.textContent = `${shelter.district}${shelter.supply_route?.route?.distance_km ? ` · Suplai ${shelter.supply_route.route.distance_km.toFixed(1)} km` : ""}`;
+  sub.style.margin = "0";
+  sub.style.fontSize = "11px";
+  sub.style.color = "#475569";
+
+  root.append(topRow, title, sub);
+
+  if (shelter.urgent_needs.length > 0) {
+    const needsRow = document.createElement("div");
+    needsRow.style.display = "flex";
+    needsRow.style.flexWrap = "wrap";
+    needsRow.style.gap = "4px";
+    needsRow.style.marginTop = "7px";
+    for (const need of shelter.urgent_needs.slice(0, 4)) {
+      const chip = document.createElement("span");
+      chip.textContent = need;
+      chip.style.fontSize = "10px";
+      chip.style.fontWeight = "600";
+      chip.style.padding = "2px 7px";
+      chip.style.borderRadius = "9999px";
+      chip.style.backgroundColor = "#FFFBEB";
+      chip.style.color = "#92400E";
+      chip.style.border = "1px solid #FDE68A";
+      needsRow.appendChild(chip);
+    }
+    root.appendChild(needsRow);
+  }
+
+  if (onInspect) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = "Detail Pengungsian & Logistik";
+    btn.style.marginTop = "8px";
+    btn.style.width = "100%";
+    btn.style.backgroundColor = "#15803D";
+    btn.style.color = "#FFFFFF";
+    btn.style.border = "none";
+    btn.style.fontSize = "11px";
+    btn.style.fontWeight = "700";
+    btn.style.padding = "6px 10px";
+    btn.style.borderRadius = "9px";
+    btn.style.cursor = "pointer";
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      onInspect(shelter);
+    });
+    root.appendChild(btn);
+  }
+
+  return root;
+}
+
 function buildHotspotRadiusGeoJson(hotspot: NationalHotspotSummary | undefined, radiusKm = 15): GeoJSON.FeatureCollection {
   if (!hotspot) return { type: "FeatureCollection", features: [] };
   const steps = 48;
@@ -965,6 +1090,9 @@ function haversineKmMap(lat1: number, lng1: number, lat2: number, lng2: number):
 
 export function HazardMap({
   assets,
+  shelters = [],
+  selectedShelterId = null,
+  onSelectShelter,
   nationalAssets = [],
   nationalHotspots = [],
   activeHotspotId = null,
@@ -997,6 +1125,7 @@ export function HazardMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
+  const shelterMarkersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
   const nationalMarkersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
   const villageMarkersRef = useRef<maplibregl.Marker[]>([]);
   const summitMarkerRef = useRef<maplibregl.Marker | null>(null);
@@ -1007,6 +1136,8 @@ export function HazardMap({
   const activePopupRef = useRef<maplibregl.Popup | null>(null);
   const onSelectAssetRef = useRef(onSelectAsset);
   onSelectAssetRef.current = onSelectAsset;
+  const onSelectShelterRef = useRef(onSelectShelter);
+  onSelectShelterRef.current = onSelectShelter;
   const onSelectHotspotRef = useRef(onSelectHotspot);
   onSelectHotspotRef.current = onSelectHotspot;
   const onToggleLocalAvoidRef = useRef(onToggleLocalAvoidAsset);
@@ -1023,6 +1154,7 @@ export function HazardMap({
   const [showWms, setShowWms] = useState(false);
   const [wmsUnavailable, setWmsUnavailable] = useState(false);
   const [showZones, setShowZones] = useState(true);
+  const [showShelters, setShowShelters] = useState(true);
   const [showCorridors, setShowCorridors] = useState(false);
   const [layersMenuOpen, setLayersMenuOpen] = useState(false);
   const [legendOpen, setLegendOpen] = useState(false);
@@ -1777,6 +1909,10 @@ export function HazardMap({
         marker.remove();
       }
       markersRef.current.clear();
+      for (const marker of shelterMarkersRef.current.values()) {
+        marker.remove();
+      }
+      shelterMarkersRef.current.clear();
       for (const marker of nationalMarkersRef.current.values()) {
         marker.remove();
       }
@@ -1956,7 +2092,10 @@ export function HazardMap({
     for (const m of markersRef.current.values()) {
       m.getElement().style.display = hidden ? "none" : "";
     }
-  }, [isNationalZoom, assets, mapReady]);
+    for (const sm of shelterMarkersRef.current.values()) {
+      sm.getElement().style.display = hidden ? "none" : "";
+    }
+  }, [isNationalZoom, assets, shelters, mapReady]);
 
   // 7d. Sync national/corridor camera scope when toggled programmatically from Posko/Warga
   const prevScopeRef = useRef<MapScope>(effectiveScope);
@@ -2334,6 +2473,113 @@ export function HazardMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedAssetId, assets, nationalAssets, localAvoidedKey, canUploadPhoto, suppressPopups, activeRoute, effective3D, mapReady]);
 
+  // 10d. Render Safe Evacuation Shelters / Titik Pengungsian (ikon tenda hijau + badge keterisian, nol goyang)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+
+    for (const marker of shelterMarkersRef.current.values()) {
+      marker.remove();
+    }
+    shelterMarkersRef.current.clear();
+
+    if (!showShelters || !shelters.length) return;
+
+    for (const shelter of shelters) {
+      const isSelected = shelter.id === selectedShelterId;
+      const isFull = shelter.status === "FULL";
+      const isNearFull = shelter.status === "NEAR_FULL";
+
+      const wrapper = document.createElement("div");
+      wrapper.style.lineHeight = "0";
+      wrapper.style.zIndex = isSelected ? "32" : "24";
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.setAttribute(
+        "aria-label",
+        `Pengungsian ${shelter.name} (${shelter.current_evacuees} dari ${shelter.capacity} jiwa)`,
+      );
+      btn.style.display = "inline-flex";
+      btn.style.alignItems = "center";
+      btn.style.gap = "4px";
+      btn.style.height = "26px";
+      btn.style.padding = "0 8px";
+      btn.style.borderRadius = "9999px";
+      btn.style.backgroundColor = isSelected
+        ? "#0F172A"
+        : isFull
+          ? "#991B1B"
+          : isNearFull
+            ? "#B45309"
+            : "#15803D";
+      btn.style.color = "#FFFFFF";
+      btn.style.border = "2px solid #FFFFFF";
+      btn.style.boxShadow = isSelected
+        ? "0 8px 22px rgba(15,23,42,0.36)"
+        : "0 4px 12px rgba(21,128,61,0.32)";
+      btn.style.cursor = "pointer";
+      btn.style.fontSize = "10px";
+      btn.style.fontWeight = "700";
+      btn.style.lineHeight = "1";
+      btn.style.whiteSpace = "nowrap";
+      btn.style.transform = isSelected ? "scale(1.1)" : "scale(1)";
+
+      const svg = createShelterTentSvg();
+      btn.appendChild(svg);
+
+      const label = document.createElement("span");
+      label.className = "mono-num";
+      label.textContent = `${shelter.current_evacuees.toLocaleString("id-ID")}/${shelter.capacity.toLocaleString("id-ID")}`;
+      btn.appendChild(label);
+
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        onSelectShelterRef.current?.(shelter);
+      });
+
+      wrapper.appendChild(btn);
+
+      const marker = new maplibregl.Marker({
+        element: wrapper,
+        anchor: "center",
+        subpixelPositioning: true,
+      })
+        .setLngLat([shelter.lng, shelter.lat])
+        .addTo(map);
+      if (isNationalZoomRef.current) {
+        marker.getElement().style.display = "none";
+      }
+      shelterMarkersRef.current.set(shelter.id, marker);
+    }
+  }, [shelters, selectedShelterId, showShelters, mapReady]);
+
+  // 11b. Popup & framing for selected Shelter
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || !selectedShelterId || suppressPopups) return;
+    const shelter = shelters.find((s) => s.id === selectedShelterId);
+    if (!shelter) return;
+
+    activePopupRef.current?.remove();
+    activePopupRef.current = new maplibregl.Popup({ offset: 16, closeButton: true, closeOnClick: false })
+      .setLngLat([shelter.lng, shelter.lat])
+      .setDOMContent(
+        buildShelterPopupNode(shelter, (target) => onSelectShelterRef.current?.(target)),
+      )
+      .addTo(map);
+
+    if (!activeRoute?.reachable && !effective3D) {
+      map.easeTo({
+        center: [shelter.lng, shelter.lat],
+        zoom: Math.min(Math.max(map.getZoom(), 10.8), 11.6),
+        pitch: 0,
+        bearing: 0,
+        duration: 500,
+      });
+    }
+  }, [selectedShelterId, shelters, suppressPopups, activeRoute, effective3D, mapReady]);
+
   // Tutup popup aktif segera bila bottom-sheet mobile dibuka penuh
   useEffect(() => {
     if (suppressPopups) {
@@ -2514,6 +2760,23 @@ export function HazardMap({
 
               <button
                 type="button"
+                onClick={() => setShowShelters((prev) => !prev)}
+                aria-pressed={showShelters}
+                className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-[11.5px] font-medium transition-colors ${
+                  showShelters
+                    ? "bg-emerald-50 text-emerald-950 ring-1 ring-emerald-200"
+                    : "bg-slate-50 text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Tent className="h-3.5 w-3.5 text-emerald-700" strokeWidth={1.9} aria-hidden="true" />
+                  <span>Pengungsian Aman</span>
+                </span>
+                <span className="text-[10px] font-semibold">{showShelters ? "Aktif" : "Mati"}</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setShowZones((prev) => !prev)}
                 aria-pressed={showZones}
                 className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-[11.5px] font-medium transition-colors ${
@@ -2676,6 +2939,13 @@ export function HazardMap({
                     P3 Pantau
                   </span>
                   <span className="mono-num text-[10.5px] font-semibold text-p3-fg">&lt;40</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-2 text-slate-800">
+                    <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#15803D]" />
+                    Pengungsian Aman
+                  </span>
+                  <span className="mono-num text-[10px] font-semibold text-safe-fg">Shelter</span>
                 </div>
                 <div className="my-1 border-t border-slate-100" />
                 <div className="flex items-center gap-2">

@@ -3,10 +3,21 @@ import { z } from "zod";
 import { db } from "@/db";
 import { assets, assetHazardProfiles, inspectionLogs, roadSignals } from "@/db/schema";
 import { ApiError, routeNotice, sector, status } from "./api-input";
-import { analyzeBridgeCut, findSafeRoute, getGraphData, getSectorTargetNodes, type RouteResult } from "./graph-engine";
+import {
+  analyzeBridgeCut,
+  analyzeBridgeSupplyImpact,
+  findNearestNode,
+  findNearestShelterRoute,
+  findSafeRoute,
+  findSupplyRouteToShelter,
+  getGraphData,
+  getSectorTargetNodes,
+  type RouteResult,
+} from "./graph-engine";
 import { magmaOverview } from "./magma-client";
 import { extractNationalHazards } from "./national-hazards";
 import { computeMinLogistics, extractHazardContextFromMagma, isVonaActive, scoreAllAssets, type LiveHazardContext } from "./scoring-engine";
+import { listSemeruShelters, type ShelterRecord } from "./shelter-store";
 import { evidencePhotoUrl } from "./upload-security";
 import { readWeather } from "./weather-client";
 
@@ -143,7 +154,61 @@ export function facilityRoute(assetId: string, blocked: Set<string>) {
   const node = graphNodes.get(assetId);
   if (!node) throw new ApiError(404, "Aset tidak ada pada graf koridor.");
   const targets = getSectorTargetNodes("health_facility", new Set([node]));
-  return routeOutput(findSafeRoute(node, targets, blocked));
+  const direct = findSafeRoute(node, targets, blocked);
+  if (direct.reachable) return routeOutput(direct);
+  // Fallback: bila simpul aset berada di ruas terblokir/KRB III, hitung dari desa terdekat yang dapat dilalui
+  const origin = graph.nodes[node];
+  if (origin) {
+    const nearestVillage = findNearestNode(origin.lat, origin.lng, "village").nodeId;
+    const fromVillage = findSafeRoute(nearestVillage, targets, blocked);
+    if (fromVillage.reachable) return routeOutput(fromVillage);
+  }
+  return routeOutput(direct);
+}
+
+export async function enrichSemeruSheltersWithSupply(blocked: Set<string>, shelters?: ShelterRecord[]) {
+  const list = shelters ?? (await listSemeruShelters());
+  return list.map((shelter) => {
+    const supply = findSupplyRouteToShelter(shelter, blocked);
+    return {
+      ...shelter,
+      supply_route: supply
+        ? {
+            hub_node_id: supply.hubNodeId,
+            hub_name: supply.hubName,
+            corridor_status: supply.corridorStatus,
+            detour_delta_km: supply.detourDeltaKm,
+            route: routeOutput(supply.route),
+          }
+        : null,
+    };
+  });
+}
+
+export async function bridgeImpactForAsset(
+  assetId: string,
+  blocked: Set<string>,
+  dependentVillages: string[],
+) {
+  const shelters = await listSemeruShelters();
+  const impact = analyzeBridgeSupplyImpact(assetId, blocked, shelters, dependentVillages);
+  return {
+    asset_id: impact.assetId,
+    affected_villages: impact.affectedVillages,
+    affected_shelters: impact.affectedShelters,
+    total_affected_evacuees: impact.totalAffectedEvacuees,
+    max_detour_km: impact.maxDetourDeltaKm,
+    alternate_route: routeOutput(impact.alternateRoute),
+  };
+}
+
+export async function villageShelterRoute(villageNodeId: string, blocked: Set<string>) {
+  const shelters = await enrichSemeruSheltersWithSupply(blocked);
+  const result = findNearestShelterRoute(villageNodeId, shelters, blocked);
+  return {
+    shelter: result.shelter,
+    route: routeOutput(result.route),
+  };
 }
 
 export function impactOutput(analysis: ReturnType<typeof analyzeBridgeCut>) {

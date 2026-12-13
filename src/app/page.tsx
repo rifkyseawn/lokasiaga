@@ -30,7 +30,9 @@ import {
   ShieldAlert,
   ShieldCheck,
   Square,
+  Tent,
   TrainFront,
+  Truck,
   Users,
   Waves,
   Waypoints,
@@ -41,14 +43,16 @@ import {
 import semeruGraphRaw from "../../data/semeru_graph.json";
 import hazardZonesRaw from "../../data/hazard_zones_semeru.json";
 import { extractNationalHazards } from "@/lib/national-hazards";
+import { mapHazardFilterToLogisticsType, type LogisticsHazardType } from "@/lib/logistics-engine";
 import { ComplianceBanner } from "@/components/ComplianceBanner";
 import { ComplianceFooter } from "@/components/ComplianceFooter";
 import { FieldPhotoLightbox, FieldPhotoStrip } from "@/components/FieldPhotoGallery";
 import { HazardMap } from "@/components/HazardMap";
 import { TopCommandBar } from "@/components/TopCommandBar";
 import { OfficerAuthModal, OfficerRequestError, resetOfficerDemo, type OfficerSession } from "@/components/OfficerAuthModal";
-import { PoskoPanel } from "@/components/PoskoPanel";
+import { PoskoPanel, type PoskoTabKey } from "@/components/PoskoPanel";
 import { PrintableBrief, type BriefResponse } from "@/components/PrintableBrief";
+import { ShelterLogisticsPanel } from "@/components/ShelterLogisticsPanel";
 import { Badge } from "@/components/ui/badge";
 import { CollapsibleCard } from "@/components/ui/collapsible";
 import { Select } from "@/components/ui/select";
@@ -60,6 +64,7 @@ import type {
   AppMode,
   AssetSector,
   BmkgNowcastData,
+  BridgeImpactPayload,
   MapScope,
   NationalHazardFilter,
   NationalHotspotSummary,
@@ -68,6 +73,7 @@ import type {
   PriorityTier,
   RoutePayload,
   SectorFilter,
+  ShelterItem,
   UserGpsPosition,
   VillageRouteData,
   WeatherContextData,
@@ -434,6 +440,13 @@ export default function HomePage() {
   const [assets, setAssets] = useState<PriorityAssetItem[]>([]);
   const [nationalAssets, setNationalAssets] = useState<PriorityAssetItem[]>([]);
   const [nationalHotspots, setNationalHotspots] = useState<NationalHotspotSummary[]>([]);
+  const [shelters, setShelters] = useState<ShelterItem[]>([]);
+  const [nationalShelters, setNationalShelters] = useState<ShelterItem[]>([]);
+  const [selectedShelterId, setSelectedShelterId] = useState<string | null>(null);
+  const [poskoTab, setPoskoTab] = useState<PoskoTabKey>("priority");
+  const [logisticsHazardType, setLogisticsHazardType] = useState<LogisticsHazardType>("volcano");
+  const [bridgeImpact, setBridgeImpact] = useState<BridgeImpactPayload | null>(null);
+  const [citizenRouteTarget, setCitizenRouteTarget] = useState<"shelter" | "hospital">("shelter");
   const [activeHotspotId, setActiveHotspotId] = useState<string | null>(null);
   const [showHotspotRecommendation, setShowHotspotRecommendation] = useState(false);
   const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
@@ -527,6 +540,8 @@ export default function HomePage() {
   const avoidToastTimerRef = useRef<number | null>(null);
   const localAvoidedRef = useRef<string[]>(localAvoidedAssetIds);
   localAvoidedRef.current = localAvoidedAssetIds;
+  const citizenRouteTargetRef = useRef<"shelter" | "hospital">(citizenRouteTarget);
+  citizenRouteTargetRef.current = citizenRouteTarget;
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 1023px)");
@@ -583,7 +598,7 @@ export default function HomePage() {
     setIsLoading(true);
     setLoadError(null);
     try {
-      const [overviewResult, priorityResult, bmkgRes] = await Promise.all([
+      const [overviewResult, priorityResult, sheltersResult, bmkgRes] = await Promise.all([
         fetchSnapshot<{ meta?: ApiMeta; data?: Record<string, unknown> }>(
           "magma_overview", "/api/magma/overview", signal, (value) => Boolean(value?.data && !value.data.error)),
         fetchSnapshot<{
@@ -596,15 +611,28 @@ export default function HomePage() {
           };
         }>(
           "assets_priority", "/api/assets/priority", signal, (value) => Array.isArray(value?.data?.assets)),
+        fetchSnapshot<{
+          meta?: ApiMeta;
+          data?: {
+            shelters?: ShelterItem[];
+            national_shelters?: ShelterItem[];
+          };
+        }>(
+          "shelters_all", "/api/shelters", signal, (value) => Array.isArray(value?.data?.shelters)),
         navigator.onLine ? fetch("/api/weather/bmkg-nowcast", { cache: "no-store", signal }).catch(() => null) : null,
       ]);
       const overviewJson = overviewResult?.payload;
       const priorityJson = priorityResult?.payload;
+      const sheltersJson = sheltersResult?.payload;
       const bmkgJson = bmkgRes?.ok ? await bmkgRes.json().catch(() => null) as BmkgNowcastData | null : null;
       if (signal.aborted) return;
       setHasOfflineDashboard(Boolean(overviewResult?.cached || priorityResult?.cached));
       if (bmkgJson) {
         setBmkgNowcast(bmkgJson);
+      }
+      if (sheltersJson?.data) {
+        if (Array.isArray(sheltersJson.data.shelters)) setShelters(sheltersJson.data.shelters);
+        if (Array.isArray(sheltersJson.data.national_shelters)) setNationalShelters(sheltersJson.data.national_shelters);
       }
 
       if (overviewJson?.data && !overviewJson.data.error) {
@@ -695,6 +723,7 @@ export default function HomePage() {
   const loadAssetEvacuationRoute = useCallback(async (asset: PriorityAssetItem) => {
     const { signal } = routeRequest.current.begin();
     setActiveRoute(null);
+    setBridgeImpact(null);
     setRouteLoading(true);
     try {
       const params = new URLSearchParams({
@@ -703,10 +732,18 @@ export default function HomePage() {
       });
       const res = await fetch(`/api/route/evacuation?${params.toString()}`, { cache: "no-store", signal });
       if (!res.ok || signal.aborted) return;
-      const json = (await res.json()) as { data?: { route?: RoutePayload | null } };
-      if (!signal.aborted) setActiveRoute(selectUsableRoute(json.data?.route));
+      const json = (await res.json()) as {
+        data?: { route?: RoutePayload | null; bridge_impact?: BridgeImpactPayload | null };
+      };
+      if (!signal.aborted) {
+        setBridgeImpact(json.data?.bridge_impact ?? null);
+        setActiveRoute(selectUsableRoute(json.data?.route, json.data?.bridge_impact?.alternate_route));
+      }
     } catch {
-      if (!signal.aborted) setActiveRoute(null);
+      if (!signal.aborted) {
+        setActiveRoute(null);
+        setBridgeImpact(null);
+      }
     } finally {
       if (!signal.aborted) setRouteLoading(false);
     }
@@ -715,7 +752,12 @@ export default function HomePage() {
   const handleSelectAsset = useCallback(
     (asset: PriorityAssetItem) => {
       setSelectedAssetId(asset.asset_id);
+      setSelectedShelterId(null);
+      setBridgeImpact(null);
       setHighlightedPoint(null);
+      if (mode === "posko") {
+        setPoskoTab("priority");
+      }
       if (asset.analysis_mode === "hazard_radius") {
         routeRequest.current.cancel();
         setActiveRoute(null);
@@ -738,6 +780,53 @@ export default function HomePage() {
     },
     [mode, loadAssetEvacuationRoute],
   );
+
+  const handleSelectShelter = useCallback(
+    (shelter: ShelterItem | null) => {
+      setSelectedShelterId(shelter?.id ?? null);
+      if (!shelter) {
+        if (mode === "posko") {
+          setActiveRoute(null);
+        }
+        return;
+      }
+      setSelectedAssetId(null);
+      setBridgeImpact(null);
+      setHighlightedPoint(null);
+      if (mode === "posko") {
+        setPoskoTab("shelters");
+        routeRequest.current.cancel();
+        setRouteLoading(false);
+        setActiveRoute(selectUsableRoute(shelter.supply_route?.route));
+      }
+    },
+    [mode],
+  );
+
+  const handleShowSupplyRoute = useCallback(
+    (shelter: ShelterItem) => {
+      const supplyRoute = selectUsableRoute(shelter.supply_route?.route);
+      if (!supplyRoute) {
+        showAvoidToast(`Rute distribusi menuju ${shelter.name} belum tersedia pada graf koridor.`);
+        return;
+      }
+      setSelectedShelterId(shelter.id);
+      setActiveRoute(supplyRoute);
+      setMapScope("corridor");
+      if (isMobileViewport) {
+        setSheetSnap("collapsed");
+      }
+      showAvoidToast(
+        `Menampilkan rute distribusi dari ${shelter.supply_route?.hub_name ?? "Simpul Suplai"} ke ${shelter.name} (${supplyRoute.distance_km?.toFixed(1) ?? "--"} km).`,
+      );
+    },
+    [isMobileViewport, showAvoidToast],
+  );
+
+  const handleShelterUpdated = useCallback((updated: ShelterItem) => {
+    setShelters((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+    setNationalShelters((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+  }, []);
 
   const handleSelectHotspot = useCallback((hotspotId: string | null) => {
     setActiveHotspotId(hotspotId);
@@ -764,6 +853,8 @@ export default function HomePage() {
   const handleCloseInspector = useCallback(() => {
     routeRequest.current.cancel();
     setSelectedAssetId(null);
+    setSelectedShelterId(null);
+    setBridgeImpact(null);
     setActiveRoute(null);
     setRouteLoading(false);
   }, []);
@@ -826,7 +917,10 @@ export default function HomePage() {
           setZoneMeta(json.meta ?? null);
           setRouteFromCache(result.cached);
           setOfflineRouteStatus(result.cached ? "Rute tersimpan dipulihkan untuk " + villageName + "." : null);
-          const chosenRoute = selectUsableRoute(json.data.alternate_evacuation_route, json.data.primary_route);
+          const chosenRoute =
+            citizenRouteTargetRef.current === "shelter"
+              ? selectUsableRoute(json.data.shelter_route, json.data.alternate_evacuation_route, json.data.primary_route)
+              : selectUsableRoute(json.data.alternate_evacuation_route, json.data.primary_route, json.data.shelter_route);
           if (!chosenRoute) {
             setRouteFeedback("Tidak ada rute keluar yang dapat digambar oleh model untuk pilihan ini.");
           } else if (avoidList.length > 0) {
@@ -984,7 +1078,9 @@ export default function HomePage() {
           ? `TIBA · ${(activeRoute.target_name ?? "TITIK AMAN").toUpperCase()}`
           : inZone
             ? "KELUAR ZONA RAWAN"
-            : "JALUR AMAN · MENUJU FASKES",
+            : citizenRouteTargetRef.current === "shelter"
+              ? "JALUR AMAN · MENUJU PENGUNGSIAN"
+              : "JALUR AMAN · MENUJU FASKES",
         inHazardZone: inZone,
       });
       setTraveledCoordinates(sample.traveledCoords);
@@ -1144,6 +1240,32 @@ export default function HomePage() {
     suspended: mode !== "public" || simulationActive || routeLoading || !isOnline,
   });
 
+  const handleCitizenRouteTargetChange = useCallback(
+    (next: "shelter" | "hospital") => {
+      if (next === citizenRouteTargetRef.current) return;
+      citizenRouteTargetRef.current = next;
+      setCitizenRouteTarget(next);
+      stopExitSimulation();
+      setNavProgress(null);
+      setTraveledCoordinates(null);
+      if (!villageRouteData) return;
+      const nextRoute =
+        next === "shelter"
+          ? selectUsableRoute(
+              villageRouteData.shelter_route,
+              villageRouteData.alternate_evacuation_route,
+              villageRouteData.primary_route,
+            )
+          : selectUsableRoute(
+              villageRouteData.alternate_evacuation_route,
+              villageRouteData.primary_route,
+              villageRouteData.shelter_route,
+            );
+      setActiveRoute(nextRoute);
+    },
+    [villageRouteData, stopExitSimulation],
+  );
+
   const handleModeChange = (next: AppMode) => {
     if (next === mode) return;
     routeRequest.current.cancel();
@@ -1226,7 +1348,10 @@ export default function HomePage() {
       return;
     }
 
-    const before = selectUsableRoute(villageRouteData?.alternate_evacuation_route, villageRouteData?.primary_route);
+    const before =
+      citizenRouteTargetRef.current === "shelter"
+        ? selectUsableRoute(villageRouteData?.shelter_route, villageRouteData?.alternate_evacuation_route, villageRouteData?.primary_route)
+        : selectUsableRoute(villageRouteData?.alternate_evacuation_route, villageRouteData?.primary_route);
     void loadVillageRoute(selectedVillage, nextIds, before, { preserveSelectedPopup: true });
   }, [mode, selectedVillage, villageRouteData, loadVillageRoute, sendCitizenRoadSignal, showAvoidToast]);
 
@@ -1248,7 +1373,10 @@ export default function HomePage() {
       const nextIds = [...localAvoidedRef.current, primaryCorridorAssetId].slice(0, 10);
       localAvoidedRef.current = nextIds;
       setLocalAvoidedAssetIds(nextIds);
-      const before = selectUsableRoute(villageRouteData.alternate_evacuation_route, villageRouteData.primary_route);
+      const before =
+        citizenRouteTargetRef.current === "shelter"
+          ? selectUsableRoute(villageRouteData.shelter_route, villageRouteData.alternate_evacuation_route, villageRouteData.primary_route)
+          : selectUsableRoute(villageRouteData.alternate_evacuation_route, villageRouteData.primary_route);
       void loadVillageRoute(name, nextIds, before, { preserveSelectedPopup: false });
       showAvoidToast(`Menghindari ${targetAsset?.name ?? `ruas utama ${name}`} — rute alternatif dihitung ulang.`);
     }
@@ -1383,7 +1511,10 @@ export default function HomePage() {
   }, [mode, nationalAssets, activeHotspotId, hazardFilter, sectorFilter, priorityFilter]);
 
   const avoidedCorridorAssets = useMemo(() => {
-    const avoided = new Set<string>(villageRouteData?.alternate_evacuation_route?.avoided_asset_ids ?? []);
+    const avoided = new Set<string>([
+      ...(villageRouteData?.shelter_route?.avoided_asset_ids ?? []),
+      ...(villageRouteData?.alternate_evacuation_route?.avoided_asset_ids ?? []),
+    ]);
     if (villageRouteData?.avoided_on_request) {
       avoided.add(villageRouteData.avoided_on_request);
     }
@@ -1565,7 +1696,11 @@ export default function HomePage() {
     !savingRoute &&
     !routeLoading &&
     villageRouteData?.village.name === selectedVillage &&
-    selectUsableRoute(villageRouteData.alternate_evacuation_route, villageRouteData.primary_route),
+    selectUsableRoute(
+      villageRouteData.shelter_route,
+      villageRouteData.alternate_evacuation_route,
+      villageRouteData.primary_route,
+    ),
   );
 
   const publicZoneStatus = useMemo(() => {
@@ -1607,10 +1742,80 @@ export default function HomePage() {
     };
   }, [zoneCheckData, userPosition, villageRouteData, localAvoidedAssetIds.length, selectedVillage, officialSummary]);
 
+  const selectedAssetLinkedShelters = useMemo(() => {
+    if (!selectedAsset || selectedAsset.analysis_mode === "hazard_radius") return [];
+    const fromApiIds = new Set((bridgeImpact?.affected_shelters ?? []).map((s) => s.id));
+    return shelters.filter(
+      (s) =>
+        fromApiIds.has(s.id) ||
+        s.dependent_bridges.includes(selectedAsset.asset_id) ||
+        s.linked_villages.some((v) => selectedAsset.dependent_villages.includes(v)),
+    );
+  }, [selectedAsset, bridgeImpact, shelters]);
+
+  const selectedAssetAffectedEvacuees = useMemo(() => {
+    if (bridgeImpact && bridgeImpact.total_affected_evacuees > 0) {
+      return bridgeImpact.total_affected_evacuees;
+    }
+    return selectedAssetLinkedShelters.reduce((sum, s) => sum + s.current_evacuees, 0);
+  }, [bridgeImpact, selectedAssetLinkedShelters]);
+
+  const handleViewBridgeAlternateRoute = useCallback(() => {
+    const routeToShow = selectUsableRoute(bridgeImpact?.alternate_route, activeRoute);
+    if (!routeToShow) return;
+    setActiveRoute(routeToShow);
+    setMapScope("corridor");
+    if (isMobileViewport) {
+      setSheetSnap("collapsed");
+    }
+    showAvoidToast(
+      `Menampilkan rute pengalihan aman menuju ${routeToShow.target_name ?? "titik aman"} (${routeToShow.distance_km?.toFixed(1) ?? "--"} km).`,
+    );
+  }, [bridgeImpact, activeRoute, isMobileViewport, showAvoidToast]);
+
+  const handleOpenLinkedShelter = useCallback(
+    (shelter: ShelterItem | null) => {
+      setSelectedAssetId(null);
+      setBridgeImpact(null);
+      setPoskoTab("shelters");
+      if (shelter) {
+        setSelectedShelterId(shelter.id);
+        setActiveRoute(selectUsableRoute(shelter.supply_route?.route));
+      }
+    },
+    [],
+  );
+
   const panelBody = (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white">
       {mode === "posko" ? (
-        <PoskoPanel overview={overview} overviewMeta={overviewMeta} assets={assets} priority={selectedAsset ? (
+        <PoskoPanel
+          overview={overview}
+          overviewMeta={overviewMeta}
+          assets={assets}
+          activeTab={poskoTab}
+          onTabChange={setPoskoTab}
+          shelters={
+            <ShelterLogisticsPanel
+              shelters={shelters}
+              nationalShelters={
+                activeHotspotId
+                  ? nationalShelters.filter((s) => s.hotspot_id === activeHotspotId)
+                  : nationalShelters
+              }
+              selectedShelterId={selectedShelterId}
+              onSelectShelter={handleSelectShelter}
+              onShowSupplyRoute={handleShowSupplyRoute}
+              hazardType={logisticsHazardType}
+              onHazardTypeChange={setLogisticsHazardType}
+              vonaActive={Boolean(officialSummary.vonaCode && officialSummary.vonaCode !== "GREEN")}
+              isNationalContext={isNationalAssetContext}
+              officer={officer}
+              onRequestOfficerLogin={() => openOfficer(null)}
+              onShelterUpdated={handleShelterUpdated}
+            />
+          }
+          priority={selectedAsset ? (
           /* MASTER-DETAIL INSPECTOR (Airbnb Listing Detail × Linear Issue Inspector) */
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white">
             <div className="z-10 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-slate-200/80 bg-white px-5">
@@ -1748,12 +1953,69 @@ export default function HomePage() {
                         </p>
                       </div>
                     </div>
+                  ) : selectedAsset.sector === "pu_bridge" ? (
+                    <div className="mt-4 space-y-2.5 rounded-xl border border-amber-200/90 bg-amber-50/55 p-3.5 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-amber-700 shadow-2xs ring-1 ring-amber-200/80">
+                            <Route className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="font-semibold text-slate-950">Dampak Jalur &amp; Rute Pengalihan</p>
+                            <p className="mt-0.5 text-[11px] leading-snug text-slate-600">
+                              {routeLoading
+                                ? "Menghitung dampak jalur dan rute pengalihan..."
+                                : (bridgeImpact?.alternate_route?.reachable || activeRoute?.reachable)
+                                  ? `Jalur pengalihan aman menuju ${(bridgeImpact?.alternate_route ?? activeRoute)?.target_name ?? "simpul aman"} tersedia.`
+                                  : "Ruas ini memengaruhi akses koridor Semeru; pantau pengalihan via jalur Malang / Lumajang."}
+                            </p>
+                          </div>
+                        </div>
+                        {(bridgeImpact?.max_detour_km ?? selectedAsset.max_detour_km) !== null &&
+                          (bridgeImpact?.max_detour_km ?? selectedAsset.max_detour_km ?? 0) > 0 && (
+                            <span className="mono-num shrink-0 rounded-full bg-amber-900 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                              +{(bridgeImpact?.max_detour_km ?? selectedAsset.max_detour_km ?? 0).toFixed(1)} km
+                            </span>
+                          )}
+                      </div>
+
+                      {((bridgeImpact?.affected_villages.length ?? 0) > 0 || selectedAssetLinkedShelters.length > 0) && (
+                        <div className="space-y-1.5 rounded-lg bg-white/90 px-3 py-2 ring-1 ring-amber-200/70">
+                          {selectedAssetLinkedShelters.length > 0 && (
+                            <p className="text-[11px] text-slate-700">
+                              <span className="font-semibold text-slate-950">Posko suplai terkait: </span>
+                              {selectedAssetLinkedShelters.map((s) => s.name).join(", ")}
+                            </p>
+                          )}
+                          {(bridgeImpact?.affected_villages ?? selectedAsset.dependent_villages).length > 0 && (
+                            <p className="text-[11px] text-slate-600">
+                              <span className="font-semibold text-slate-800">Desa bergantung: </span>
+                              {(bridgeImpact?.affected_villages ?? selectedAsset.dependent_villages).join(", ")}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      {(bridgeImpact?.alternate_route?.reachable || activeRoute?.reachable) && (
+                        <button
+                          type="button"
+                          onClick={handleViewBridgeAlternateRoute}
+                          className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3 text-xs font-semibold text-white transition-colors hover:bg-slate-800"
+                        >
+                          <Route className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                          <span>
+                            Lihat Rute Alternatif di Peta (
+                            {(bridgeImpact?.alternate_route ?? activeRoute)?.distance_km?.toFixed(1) ?? "--"} km)
+                          </span>
+                        </button>
+                      )}
+                    </div>
                   ) : (
                     <div className="mt-4 rounded-xl border border-slate-200/90 bg-slate-50/80 p-3.5">
                       {routeLoading ? (
                         <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
                           <Route className="h-4 w-4 animate-pulse text-p3-fg" strokeWidth={2} aria-hidden="true" />
-                          <span>Menghitung rute aman ke fasilitas kesehatan terdekat...</span>
+                          <span>Menghitung rute aman ke titik rujukan terdekat...</span>
                         </div>
                       ) : activeRoute?.reachable ? (
                         <div className="flex items-start gap-3">
@@ -1775,9 +2037,12 @@ export default function HomePage() {
                           </div>
                         </div>
                       ) : (
-                        <p className="text-xs font-medium text-slate-600">
-                          Rute evakuasi belum tersedia untuk titik ini.
-                        </p>
+                        <div className="flex items-start gap-2.5 text-xs text-slate-700">
+                          <Truck className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" strokeWidth={2} aria-hidden="true" />
+                          <p className="leading-snug">
+                            Akses operasional aset ini dipantau dari simpul koridor aman Lumajang dan Malang.
+                          </p>
+                        </div>
                       )}
                     </div>
                   )}
@@ -1957,34 +2222,83 @@ export default function HomePage() {
                       )}
                     </section>
 
-                    {/* Estimasi Kebutuhan Minimum Awal */}
+                    {/* Suplai Logistik & Titik Pengungsian Terkait (fokus logistik multi-hari berada di tab Pengungsian) */}
                     <section className="border-t border-slate-100 pt-4">
-                      <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-slate-900">
-                        Kebutuhan minimum awal
-                      </h3>
-                      <div className="mt-3 grid grid-cols-3 gap-2.5">
-                        <div className="rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-200/70">
-                          <span className="block text-[10.5px] font-medium text-slate-500">Air / hari</span>
-                          <span className="mono-num mt-0.5 block text-sm font-bold text-slate-950">
-                            {selectedAsset.min_logistics.air_bersih_liter_per_hari.toLocaleString("id-ID")} L
-                          </span>
-                        </div>
-                        <div className="rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-200/70">
-                          <span className="block text-[10.5px] font-medium text-slate-500">Masker VONA</span>
-                          <span className="mono-num mt-0.5 block text-sm font-bold text-slate-950">
-                            {selectedAsset.min_logistics.masker_abu_vulkanik.toLocaleString("id-ID")}
-                          </span>
-                        </div>
-                        <div className="rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-200/70">
-                          <span className="block text-[10.5px] font-medium text-slate-500">Posko 30%</span>
-                          <span className="mono-num mt-0.5 block text-sm font-bold text-slate-950">
-                            {selectedAsset.min_logistics.estimasi_kapasitas_posko.toLocaleString("id-ID")}
-                          </span>
-                        </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-slate-900">
+                          {selectedAsset.sector === "pu_bridge"
+                            ? "Jalur Suplai ke Pengungsian"
+                            : "Terkait Pengungsian & Logistik"}
+                        </h3>
+                        <Badge variant="safe" className="text-[10px]">
+                          Basis Pengungsi × Hari
+                        </Badge>
                       </div>
-                      <p className="mt-2.5 text-[11px] leading-relaxed text-slate-500">
-                        {selectedAsset.min_logistics.catatan}
-                      </p>
+
+                      <div className="mt-2.5 space-y-2.5 rounded-xl border border-emerald-200/85 bg-emerald-50/45 p-3.5 text-xs">
+                        <p className="leading-snug text-slate-800">
+                          {selectedAsset.sector === "pu_bridge" ? (
+                            selectedAssetLinkedShelters.length > 0 ? (
+                              <>
+                                Jembatan ini menopang jalur suplai ke{" "}
+                                <span className="font-semibold text-slate-950">
+                                  {selectedAssetLinkedShelters.map((s) => s.name).join(", ")}
+                                </span>{" "}
+                                —{" "}
+                                <span className="mono-num font-bold text-emerald-900">
+                                  {selectedAssetAffectedEvacuees.toLocaleString("id-ID")} pengungsi terdata
+                                </span>
+                                .
+                              </>
+                            ) : (
+                              <>
+                                Jembatan ini melayani koridor{" "}
+                                <span className="font-semibold text-slate-950">
+                                  {selectedAsset.dependent_villages.join(", ") || "Semeru"}
+                                </span>
+                                . Kalkulasi kebutuhan air, pangan, masker, dan tenda multi-hari kini terpusat pada masing-masing titik pengungsian.
+                              </>
+                            )
+                          ) : (
+                            <>
+                              Estimasi kebutuhan logistik multi-hari (1/3/7/14 hari) untuk 4 jenis bencana dan permintaan lapangan petugas dihitung per{" "}
+                              <span className="font-semibold text-slate-950">Titik Pengungsian</span> agar tidak menumpuk di kartu aset.
+                            </>
+                          )}
+                        </p>
+
+                        {selectedAssetLinkedShelters.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {selectedAssetLinkedShelters.map((shelter) => (
+                              <button
+                                key={shelter.id}
+                                type="button"
+                                onClick={() => handleOpenLinkedShelter(shelter)}
+                                className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-950 ring-1 ring-emerald-300/90 transition-colors hover:bg-emerald-100"
+                              >
+                                <Tent className="h-3 w-3 text-emerald-700" strokeWidth={2.2} aria-hidden="true" />
+                                <span>{shelter.name}</span>
+                                <span className="mono-num text-[10px] text-emerald-700">
+                                  {shelter.current_evacuees.toLocaleString("id-ID")}/{shelter.capacity.toLocaleString("id-ID")}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => handleOpenLinkedShelter(selectedAssetLinkedShelters[0] ?? null)}
+                          className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 text-xs font-semibold text-white transition-colors hover:bg-emerald-800"
+                        >
+                          <Tent className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                          <span>
+                            {selectedAssetLinkedShelters[0]
+                              ? `Lihat Detail ${selectedAssetLinkedShelters[0].name}`
+                              : "Buka Tab Pengungsian & Logistik"}
+                          </span>
+                        </button>
+                      </div>
                     </section>
                   </>
                 )}
@@ -2052,6 +2366,7 @@ export default function HomePage() {
                         onClick={() => {
                           const next = active ? "all" : item.kind;
                           setHazardFilter(next);
+                          setLogisticsHazardType(mapHazardFilterToLogisticsType(next));
                           if (activeHotspotObj && next !== "all" && activeHotspotObj.hazard_type !== next) {
                             setActiveHotspotId(null);
                           }
@@ -2894,34 +3209,137 @@ export default function HomePage() {
                       </Badge>
                     </div>
 
-                    <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 bg-slate-50/70">
-                      {villageRouteData.alternate_evacuation_route && (
-                        <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs">
-                          <div className="min-w-0">
-                            <span className="block text-[11px] font-semibold text-p3-fg">
-                              Tujuan aman terdekat (RS / Faskes)
-                            </span>
-                            <span className="block truncate text-[13px] font-semibold text-slate-950">
-                              {villageRouteData.alternate_evacuation_route.target_name ?? "Belum tersedia"}
-                            </span>
-                          </div>
-                          <span className="mono-num shrink-0 rounded-full bg-slate-900 px-2.5 py-0.5 text-xs font-bold text-white">
-                            {villageRouteData.alternate_evacuation_route.distance_km !== null
-                              ? `${villageRouteData.alternate_evacuation_route.distance_km.toFixed(1)} km`
-                              : "--"}
-                          </span>
-                        </div>
-                      )}
+                    {/* Toggle Tujuan Evakuasi: Default Pengungsian Aman vs RS Rujukan (Medis) */}
+                    <div
+                      role="group"
+                      aria-label="Pilih tujuan rute evakuasi"
+                      className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleCitizenRouteTargetChange("shelter")}
+                        aria-pressed={citizenRouteTarget === "shelter"}
+                        className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-all ${
+                          citizenRouteTarget === "shelter"
+                            ? "bg-emerald-700 text-white shadow-xs"
+                            : "text-slate-700 hover:bg-white/70 hover:text-slate-950"
+                        }`}
+                      >
+                        <Tent className="h-3.5 w-3.5 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+                        <span>Pengungsian Aman</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCitizenRouteTargetChange("hospital")}
+                        aria-pressed={citizenRouteTarget === "hospital"}
+                        className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-all ${
+                          citizenRouteTarget === "hospital"
+                            ? "bg-slate-900 text-white shadow-xs"
+                            : "text-slate-700 hover:bg-white/70 hover:text-slate-950"
+                        }`}
+                      >
+                        <Hospital className="h-3.5 w-3.5 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+                        <span>RS Rujukan (Medis)</span>
+                      </button>
+                    </div>
 
-                      {villageRouteData.primary_route && (
-                        <div className="flex items-center justify-between gap-3 px-3.5 py-2 text-xs">
-                          <span className="text-slate-600">Jalur ke RSUD dr. Haryoto Lumajang</span>
-                          <span className="mono-num font-semibold text-slate-900">
-                            {villageRouteData.primary_route.distance_km !== null
-                              ? `${villageRouteData.primary_route.distance_km.toFixed(1)} km`
-                              : "Terputus"}
-                          </span>
-                        </div>
+                    <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 bg-slate-50/70">
+                      {citizenRouteTarget === "shelter" ? (
+                        <>
+                          {villageRouteData.shelter_route && (
+                            <div className="space-y-2 px-3.5 py-2.5 text-xs">
+                              <div className="flex items-start justify-between gap-3">
+                                <div className="min-w-0">
+                                  <span className="block text-[11px] font-semibold text-emerald-700">
+                                    Titik pengungsian / kumpul aman terdekat
+                                  </span>
+                                  <span className="block text-[13px] font-semibold leading-snug text-slate-950">
+                                    {villageRouteData.target_shelter?.name ??
+                                      villageRouteData.shelter_route.target_name ??
+                                      "Belum tersedia"}
+                                  </span>
+                                </div>
+                                <span className="mono-num shrink-0 rounded-full bg-emerald-700 px-2.5 py-0.5 text-xs font-bold text-white">
+                                  {villageRouteData.shelter_route.distance_km !== null
+                                    ? `${villageRouteData.shelter_route.distance_km.toFixed(1)} km`
+                                    : "--"}
+                                </span>
+                              </div>
+                              {villageRouteData.target_shelter && (
+                                <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600 tabular-nums">
+                                  <Badge
+                                    variant={
+                                      villageRouteData.target_shelter.status === "FULL"
+                                        ? "critical"
+                                        : villageRouteData.target_shelter.status === "NEAR_FULL"
+                                          ? "warning"
+                                          : "safe"
+                                    }
+                                    className="px-2 py-0 text-[10px]"
+                                  >
+                                    {villageRouteData.target_shelter.status === "FULL"
+                                      ? "Penuh"
+                                      : villageRouteData.target_shelter.status === "NEAR_FULL"
+                                        ? "Hampir Penuh"
+                                        : "Buka"}
+                                  </Badge>
+                                  <span>
+                                    Terisi{" "}
+                                    <strong className="text-slate-900">
+                                      {villageRouteData.target_shelter.current_evacuees.toLocaleString("id-ID")}
+                                    </strong>{" "}
+                                    / {villageRouteData.target_shelter.capacity.toLocaleString("id-ID")} jiwa
+                                  </span>
+                                  <span className="text-slate-400">· info posko (baca-saja)</span>
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {villageRouteData.alternate_evacuation_route && (
+                            <div className="flex items-center justify-between gap-3 px-3.5 py-2 text-xs">
+                              <span className="truncate text-slate-600">
+                                Darurat medis: {villageRouteData.alternate_evacuation_route.target_name ?? "Faskes terdekat"}
+                              </span>
+                              <span className="mono-num shrink-0 font-semibold text-slate-900">
+                                {villageRouteData.alternate_evacuation_route.distance_km !== null
+                                  ? `${villageRouteData.alternate_evacuation_route.distance_km.toFixed(1)} km`
+                                  : "--"}
+                              </span>
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          {villageRouteData.alternate_evacuation_route && (
+                            <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs">
+                              <div className="min-w-0">
+                                <span className="block text-[11px] font-semibold text-p3-fg">
+                                  Tujuan aman terdekat (RS / Faskes)
+                                </span>
+                                <span className="block truncate text-[13px] font-semibold text-slate-950">
+                                  {villageRouteData.alternate_evacuation_route.target_name ?? "Belum tersedia"}
+                                </span>
+                              </div>
+                              <span className="mono-num shrink-0 rounded-full bg-slate-900 px-2.5 py-0.5 text-xs font-bold text-white">
+                                {villageRouteData.alternate_evacuation_route.distance_km !== null
+                                  ? `${villageRouteData.alternate_evacuation_route.distance_km.toFixed(1)} km`
+                                  : "--"}
+                              </span>
+                            </div>
+                          )}
+
+                          {villageRouteData.primary_route && (
+                            <div className="flex items-center justify-between gap-3 px-3.5 py-2 text-xs">
+                              <span className="text-slate-600">Jalur ke RSUD dr. Haryoto Lumajang</span>
+                              <span className="mono-num font-semibold text-slate-900">
+                                {villageRouteData.primary_route.distance_km !== null
+                                  ? `${villageRouteData.primary_route.distance_km.toFixed(1)} km`
+                                  : "Terputus"}
+                              </span>
+                            </div>
+                          )}
+                        </>
                       )}
                     </div>
 
@@ -3345,6 +3763,9 @@ export default function HomePage() {
         >
           <HazardMap
             assets={mapAssets}
+            shelters={shelters}
+            selectedShelterId={selectedShelterId}
+            onSelectShelter={handleSelectShelter}
             nationalAssets={mapNationalAssets}
             nationalHotspots={nationalHotspots}
             activeHotspotId={activeHotspotId}

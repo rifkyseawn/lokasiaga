@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ApiError, assetId, handle, query, routeNotice } from "@/lib/api-input";
 import { findVillageSafeRoute, getGraphData } from "@/lib/graph-engine";
 import { magmaResponse } from "@/lib/magma-response";
-import { cachedMeta, corridorAssetIds, operationalAssets, routeOutput, routingBlocks } from "@/lib/operations";
+import { cachedMeta, corridorAssetIds, operationalAssets, routeOutput, routingBlocks, villageShelterRoute } from "@/lib/operations";
 
 const input = z.strictObject({
   village_name: z.string().trim().min(1).max(80),
@@ -36,9 +36,12 @@ export async function GET(request: Request) {
     }
     const avoidedList = [...requestedAvoids];
     const result = findVillageSafeRoute(village.id, blocked)!;
+    const shelterNav = await villageShelterRoute(village.nodeId, blocked);
     return magmaResponse({
       village: result.village, corridor_disrupted: result.corridorDisrupted, detour_delta_km: result.detourDeltaKm,
       primary_route: routeOutput(result.primaryRoute), alternate_evacuation_route: routeOutput(result.alternateEvacuationRoute),
+      shelter_route: shelterNav.route,
+      target_shelter: shelterNav.shelter,
       avoided_on_request: avoid_asset_id ?? avoidedList[0] ?? null,
       avoided_on_request_ids: avoidedList,
       notice: routeNotice,
