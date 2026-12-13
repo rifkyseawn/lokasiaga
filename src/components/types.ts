@@ -76,6 +76,15 @@ export interface MinLogisticsEstimate {
   catatan: string;
 }
 
+export interface FieldPhotoItem {
+  uuid: string;
+  url: string;
+  created_at: string | null;
+  status: InspectionStatus;
+  note: string | null;
+  updated_by: string | null;
+}
+
 export interface PriorityAssetItem {
   asset_id: string;
   name: string;
@@ -96,6 +105,8 @@ export interface PriorityAssetItem {
   min_logistics: MinLogisticsEstimate;
   road_signals_count: number;
   evidence_photo_url: string | null;
+  /** Kumpulan foto bukti lapangan dari petugas (read-only publik via /api/uploads/[uuid]) */
+  field_photos?: FieldPhotoItem[];
   /** "full_graph" (Koridor Semeru Dijkstra + isolasi desa) atau "hazard_radius" (hotspot MAGMA nasional via OSM ODbL 1.0) */
   analysis_mode?: AnalysisMode;
   facility_type?: string | null;
@@ -231,6 +242,7 @@ export interface VillageRouteData {
   primary_route: RoutePayload | null;
   alternate_evacuation_route: RoutePayload | null;
   avoided_on_request: string | null;
+  avoided_on_request_ids?: string[];
   notice: string;
 }
 

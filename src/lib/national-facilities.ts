@@ -360,6 +360,7 @@ export function scoreNationalHotspotFacilities(
       min_logistics: computeMinLogistics(0, Boolean(hsMeta?.vonaActive)),
       road_signals_count: 0,
       evidence_photo_url: null,
+      field_photos: [],
       analysis_mode: "hazard_radius",
       facility_type: fac.facility_type,
       hotspot_id: fac.hotspot_id,

@@ -12,9 +12,10 @@ import ven from "../data/fixtures/ven.json";
 import vona from "../data/fixtures/vona.json";
 import { PoskoEvidence } from "../src/components/PoskoPanel";
 import { ComplianceFooter } from "../src/components/ComplianceFooter";
+import { FieldPhotoLightbox, FieldPhotoStrip, resolveAssetFieldPhotos } from "../src/components/FieldPhotoGallery";
 import { PrintableBrief, type BriefResponse } from "../src/components/PrintableBrief";
 import { WhatIfPanel } from "../src/components/WhatIfPanel";
-import type { ApiMeta } from "../src/components/types";
+import type { ApiMeta, PriorityAssetItem } from "../src/components/types";
 import {
   getNationalHotspotDataset,
   OSM_SOURCE_LABEL,
@@ -323,5 +324,100 @@ describe("National MAGMA hotspot vital facilities (pre-built OSM + deterministic
       expect(html).toContain("BMKG");
       expect(html).toContain("OpenStreetMap (ODbL 1.0)");
     }
+  });
+});
+
+describe("Field photo gallery strip & Lightbox (Pasal 7.1 read-only publik)", () => {
+  const baseAsset: PriorityAssetItem = {
+    asset_id: "bridge_curah_kobokan",
+    name: "Perlintasan & Jembatan Curah Kobokan",
+    sector: "pu_bridge",
+    lat: -8.18,
+    lng: 113.02,
+    inspection_status: "ditutup",
+    priority: "P1",
+    priority_label: "P1 - Prioritas Inspeksi Operasional Utama",
+    total_score: 70,
+    score_breakdown: {
+      profile_my_location_max30: 20,
+      profile_detail: { volcano_indga: 12, lahar_advisory: 6, ground_movement: 2, earthquake_zone: 0, tsunami_zone: 0 },
+      exposure_magma_weather_max35: 25,
+      exposure_detail: { volcano_activity_proximity: 16, vona_ash_exposure: 5, earthquake_tsunami_release: 0, weather_context_open_meteo: 4 },
+      criticality_network_max35: 25,
+      criticality_detail: { betweenness_networkx: 12, dependent_population: 11, citizen_road_signals: 0, disruption_status_bonus: 2 },
+    },
+    hazard_profile_available: true,
+    structural_vulnerability: "Jembatan rangka baja",
+    dependent_villages: ["Pronojiwo"],
+    dependent_pop: 9000,
+    max_detour_km: 158,
+    disconnected_villages: [],
+    min_logistics: {
+      air_bersih_liter_per_hari: 135000,
+      masker_abu_vulkanik: 0,
+      estimasi_kapasitas_posko: 2700,
+      catatan: "Estimasi awal",
+    },
+    road_signals_count: 0,
+    evidence_photo_url: null,
+    field_photos: [],
+    analysis_mode: "full_graph",
+  };
+
+  it("renders a clean empty state without broken img tags and hides upload controls from citizens", () => {
+    const html = renderToStaticMarkup(
+      createElement(FieldPhotoStrip, {
+        asset: baseAsset,
+        canUpload: false,
+        onOpenGallery: vi.fn(),
+        onUploadPhoto: vi.fn(),
+      }),
+    );
+    expect(html).toContain("Foto Kondisi Lapangan");
+    expect(html).toContain("Belum ada foto lapangan dari petugas di titik ini.");
+    expect(html).not.toContain("<img");
+    expect(html).not.toContain("Tambah Foto Lapangan");
+  });
+
+  it("renders multi-photo thumbnails with +N overflow and enforces officer-only upload CTA", () => {
+    const photos = Array.from({ length: 5 }, (_, i) => ({
+      uuid: `00000000-0000-4000-8000-00000000000${i + 1}`,
+      url: `/api/uploads/00000000-0000-4000-8000-00000000000${i + 1}`,
+      created_at: "2026-12-13T10:35:00.000Z",
+      status: "ditutup" as const,
+      note: `Material lahar menutup badan jalan #${i + 1}`,
+      updated_by: "operator_pu",
+    }));
+    const withPhotos: PriorityAssetItem = { ...baseAsset, field_photos: photos };
+
+    const citizenHtml = renderToStaticMarkup(
+      createElement(FieldPhotoStrip, { asset: withPhotos, canUpload: false, onOpenGallery: vi.fn(), onUploadPhoto: vi.fn() }),
+    );
+    expect(citizenHtml).toContain("5 foto");
+    expect(citizenHtml).toContain("+1 foto");
+    expect(citizenHtml).not.toContain("Tambah Foto Lapangan");
+
+    const officerHtml = renderToStaticMarkup(
+      createElement(FieldPhotoStrip, { asset: withPhotos, canUpload: true, onOpenGallery: vi.fn(), onUploadPhoto: vi.fn() }),
+    );
+    expect(officerHtml).toContain("Tambah Foto Lapangan");
+
+    const lightboxHtml = renderToStaticMarkup(
+      createElement(FieldPhotoLightbox, { asset: withPhotos, initialIndex: 0, canUpload: false, onClose: vi.fn() }),
+    );
+    expect(lightboxHtml).toContain('role="dialog"');
+    expect(lightboxHtml).toContain("z-50");
+    expect(lightboxHtml).toContain("Foto 1 / 5");
+    expect(lightboxHtml).toContain("Ditutup petugas");
+    expect(lightboxHtml).toContain("17:35 WIB");
+    expect(lightboxHtml).toContain("Material lahar menutup badan jalan #1");
+    expect(lightboxHtml).not.toContain("Tambah Foto");
+  });
+
+  it("falls back cleanly to legacy single evidence_photo_url when field_photos is absent", () => {
+    const legacy = { ...baseAsset, field_photos: undefined, evidence_photo_url: "/api/uploads/11111111-1111-4111-8111-111111111111" };
+    const resolved = resolveAssetFieldPhotos(legacy);
+    expect(resolved).toHaveLength(1);
+    expect(resolved[0].uuid).toBe("11111111-1111-4111-8111-111111111111");
   });
 });

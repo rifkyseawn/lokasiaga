@@ -57,19 +57,69 @@ export async function cachedMeta() {
 }
 
 export async function operationalAssets() {
-  const [rows, signals] = await Promise.all([
+  const [rows, signals, photoLogs] = await Promise.all([
     db.select({ asset: assets, profile: assetHazardProfiles }).from(assets)
       .leftJoin(assetHazardProfiles, eq(assets.assetId, assetHazardProfiles.assetId)).orderBy(assets.assetId),
     db.select({ assetId: roadSignals.assetId, count: count() }).from(roadSignals).groupBy(roadSignals.assetId),
+    db.select({
+      assetId: inspectionLogs.assetId,
+      uuid: inspectionLogs.evidencePhotoUuid,
+      status: inspectionLogs.newStatus,
+      note: inspectionLogs.note,
+      updatedBy: inspectionLogs.updatedBy,
+      updatedAt: inspectionLogs.updatedAt,
+    }).from(inspectionLogs)
+      .where(isNotNull(inspectionLogs.evidencePhotoUuid))
+      .orderBy(desc(inspectionLogs.updatedAt), desc(inspectionLogs.id)),
   ]);
   if (!rows.length) throw new ApiError(503, "Data aset belum di-seed.");
   const counts = new Map(signals.map((row) => [row.assetId, row.count]));
-  return rows.map(({ asset, profile }) => ({
-    ...asset, sector: sector.parse(asset.sector), inspectionStatus: status.parse(asset.inspectionStatus),
-    dependentVillages: villagesSchema.parse(JSON.parse(asset.dependentVillages)), roadSignalsCount: counts.get(asset.assetId) ?? 0,
-    hazardProfile: profile ?? { volcanoIndga: 0, hasLaharAdvisory: 0, groundMovementRisk: "", earthquakeRisk: "", tsunamiRisk: "" },
-    hazardProfileAvailable: profile !== null,
-  }));
+  const photosByAsset = new Map<string, Array<{
+    uuid: string;
+    url: string;
+    created_at: string | null;
+    status: "perlu_inspeksi" | "aman" | "ditutup";
+    note: string | null;
+    updated_by: string | null;
+  }>>();
+  for (const log of photoLogs) {
+    const url = evidencePhotoUrl(log.uuid);
+    if (!log.uuid || !url) continue;
+    const list = photosByAsset.get(log.assetId) ?? [];
+    if (list.some((item) => item.uuid === log.uuid)) continue;
+    const parsedStatus = status.safeParse(log.status);
+    list.push({
+      uuid: log.uuid,
+      url,
+      created_at: log.updatedAt instanceof Date ? log.updatedAt.toISOString() : null,
+      status: parsedStatus.success ? parsedStatus.data : "perlu_inspeksi",
+      note: log.note ?? null,
+      updated_by: log.updatedBy ?? null,
+    });
+    photosByAsset.set(log.assetId, list);
+  }
+  return rows.map(({ asset, profile }) => {
+    const parsedStatus = status.parse(asset.inspectionStatus);
+    const fieldPhotos = [...(photosByAsset.get(asset.assetId) ?? [])];
+    const currentUrl = evidencePhotoUrl(asset.evidencePhotoUuid);
+    if (asset.evidencePhotoUuid && currentUrl && !fieldPhotos.some((p) => p.uuid === asset.evidencePhotoUuid)) {
+      fieldPhotos.unshift({
+        uuid: asset.evidencePhotoUuid,
+        url: currentUrl,
+        created_at: asset.statusUpdatedAt instanceof Date ? asset.statusUpdatedAt.toISOString() : null,
+        status: parsedStatus,
+        note: asset.inspectionNote ?? null,
+        updated_by: asset.statusUpdatedBy ?? null,
+      });
+    }
+    return {
+      ...asset, sector: sector.parse(asset.sector), inspectionStatus: parsedStatus,
+      dependentVillages: villagesSchema.parse(JSON.parse(asset.dependentVillages)), roadSignalsCount: counts.get(asset.assetId) ?? 0,
+      fieldPhotos,
+      hazardProfile: profile ?? { volcanoIndga: 0, hasLaharAdvisory: 0, groundMovementRisk: "", earthquakeRisk: "", tsunamiRisk: "" },
+      hazardProfileAvailable: profile !== null,
+    };
+  });
 }
 
 export type OperationalAsset = Awaited<ReturnType<typeof operationalAssets>>[number];
@@ -135,6 +185,7 @@ export function priorityAssets(rows: OperationalAsset[], context: LiveHazardCont
       disconnected_villages: affected.filter((v) => v.isolationStatus === "strictly_disconnected").map((v) => v.villageName),
       min_logistics: item.minLogistics, road_signals_count: item.roadSignalsCount,
       evidence_photo_url: evidencePhotoUrl(row.evidencePhotoUuid),
+      field_photos: row.fieldPhotos,
       analysis_mode: "full_graph" as const,
     };
   });

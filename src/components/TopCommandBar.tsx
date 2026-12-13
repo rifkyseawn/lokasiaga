@@ -47,7 +47,7 @@ export function TopCommandBar({
         };
 
   return (
-    <header className="no-print h-[52px] shrink-0 border-b border-white/10 bg-topbar text-slate-50">
+    <header className="no-print relative z-40 h-[52px] shrink-0 border-b border-white/10 bg-topbar text-slate-50">
       <div className="flex h-full items-center justify-between gap-1.5 px-2 sm:gap-3 sm:px-5">
         {/* Kiri: Brand LokaSiaga bersih + konteks koridor + status koneksi (NOL logo instansi) */}
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">

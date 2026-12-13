@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import semeruGraphRaw from "../../data/semeru_graph.json";
 import hazardZonesRaw from "../../data/hazard_zones_semeru.json";
+import { resolveAssetFieldPhotos } from "./FieldPhotoGallery";
 import type {
   AppMode,
   AssetSector,
@@ -41,6 +42,17 @@ export interface HazardMapProps {
   selectedAssetId: string | null;
   hoveredAssetId?: string | null;
   onSelectAsset: (asset: PriorityAssetItem) => void;
+  /** Daftar asset_id ruas jalan/jembatan yang dihindari secara lokal pada sesi warga */
+  localAvoidedAssetIds?: string[];
+  /** Toggle penghindaran ruas jalan/jembatan di sesi lokal langsung dari card fasilitas peta */
+  onToggleLocalAvoidAsset?: (asset: PriorityAssetItem) => void;
+  /** Buka modal Lightbox galeri foto lapangan untuk aset tertentu */
+  onOpenPhotoGallery?: (asset: PriorityAssetItem, startIndex: number) => void;
+  /** HANYA true bila Petugas Posko sudah login (Pasal 7.1: NOL tombol upload publik/warga) */
+  canUploadPhoto?: boolean;
+  onOfficerUploadPhoto?: (asset: PriorityAssetItem) => void;
+  /** Tutup popup aktif bila mobile bottom-sheet dibuka penuh agar nol overlap */
+  suppressPopups?: boolean;
   onClearRoute?: () => void;
   activeRoute: RoutePayload | null;
   disruptedAssetIds: string[];
@@ -146,6 +158,9 @@ const graphNodes = semeruGraphRaw.nodes as Record<string, GraphNodeEntry>;
 const graphEdges = semeruGraphRaw.edges as GraphEdgeEntry[];
 const corridorVillages = semeruGraphRaw.villages as VillageEntry[];
 const hazardZones = hazardZonesRaw.zones as HazardZoneEntry[];
+const corridorRoutableAssetIds = new Set<string>(
+  graphEdges.map((edge) => edge.assetId).filter((id): id is string => Boolean(id)),
+);
 
 /**
  * Hitung sudut pandang 3D yang lembut & ramah mata (maks ±18° dari Utara)
@@ -352,7 +367,8 @@ function buildNationalEventPopupNode(
   topRow.style.flexWrap = "wrap";
   topRow.style.alignItems = "center";
   topRow.style.gap = "6px";
-  topRow.style.paddingRight = "18px";
+  topRow.style.minHeight = "24px";
+  topRow.style.paddingRight = "36px";
 
   const mainBadge = document.createElement("span");
   mainBadge.textContent = badgeLabel;
@@ -596,18 +612,29 @@ function markerStyle(
   };
 }
 
-function buildPopupNode(asset: PriorityAssetItem): HTMLElement {
+interface PopupActions {
+  canAvoidLocally: boolean;
+  isLocallyAvoided: boolean;
+  onToggleAvoid?: (asset: PriorityAssetItem) => void;
+  onOpenPhotoGallery?: (asset: PriorityAssetItem, startIndex: number) => void;
+  canUploadPhoto: boolean;
+  onOfficerUploadPhoto?: (asset: PriorityAssetItem) => void;
+}
+
+function buildPopupNode(asset: PriorityAssetItem, actions: PopupActions): HTMLElement {
   const isRadiusMode = asset.analysis_mode === "hazard_radius";
   const root = document.createElement("div");
-  root.style.minWidth = "230px";
-  root.style.maxWidth = "285px";
+  root.style.minWidth = "244px";
+  root.style.maxWidth = "296px";
 
+  // Header bebas overlap: paddingRight 36px menjaga skor 70/100 selalu rapi di kiri tombol tutup X
   const topRow = document.createElement("div");
   topRow.style.display = "flex";
   topRow.style.alignItems = "center";
   topRow.style.justifyContent = "space-between";
-  topRow.style.gap = "10px";
-  topRow.style.paddingRight = "18px";
+  topRow.style.gap = "8px";
+  topRow.style.minHeight = "24px";
+  topRow.style.paddingRight = "36px";
 
   const badge = document.createElement("span");
   const isClosed = asset.inspection_status === "ditutup";
@@ -639,6 +666,7 @@ function buildPopupNode(asset: PriorityAssetItem): HTMLElement {
   badge.style.fontWeight = "600";
   badge.style.padding = "2px 8px";
   badge.style.borderRadius = "9999px";
+  badge.style.whiteSpace = "nowrap";
   topRow.appendChild(badge);
 
   const score = document.createElement("span");
@@ -647,6 +675,8 @@ function buildPopupNode(asset: PriorityAssetItem): HTMLElement {
   score.style.fontSize = "12px";
   score.style.fontWeight = "700";
   score.style.color = "#0F172A";
+  score.style.flexShrink = "0";
+  score.style.whiteSpace = "nowrap";
   topRow.appendChild(score);
 
   const modeBadge = document.createElement("span");
@@ -679,6 +709,185 @@ function buildPopupNode(asset: PriorityAssetItem): HTMLElement {
   popLine.style.color = "#475569";
 
   root.append(topRow, modeBadge, title, popLine);
+
+  // Aksi kontekstual langsung di card lokasi (khusus jembatan / ruas koridor Semeru)
+  if (actions.canAvoidLocally && actions.onToggleAvoid) {
+    const avoidWrap = document.createElement("div");
+    avoidWrap.style.marginTop = "8px";
+    avoidWrap.style.paddingTop = "8px";
+    avoidWrap.style.borderTop = "1px solid #E2E8F0";
+
+    if (actions.isLocallyAvoided) {
+      const avoidRow = document.createElement("div");
+      avoidRow.style.display = "flex";
+      avoidRow.style.alignItems = "center";
+      avoidRow.style.justifyContent = "space-between";
+      avoidRow.style.gap = "6px";
+      avoidRow.style.flexWrap = "wrap";
+
+      const avoidedBadge = document.createElement("span");
+      avoidedBadge.textContent = "Dihindari di Rute Kamu";
+      avoidedBadge.style.backgroundColor = "#FEF2F2";
+      avoidedBadge.style.color = "#B91C1C";
+      avoidedBadge.style.border = "1px solid #FECACA";
+      avoidedBadge.style.fontSize = "10.5px";
+      avoidedBadge.style.fontWeight = "700";
+      avoidedBadge.style.padding = "3px 8px";
+      avoidedBadge.style.borderRadius = "9999px";
+
+      const undoBtn = document.createElement("button");
+      undoBtn.type = "button";
+      undoBtn.textContent = "Batalkan / Pakai Lagi";
+      undoBtn.style.backgroundColor = "#F1F5F9";
+      undoBtn.style.color = "#0F172A";
+      undoBtn.style.border = "1px solid #CBD5E1";
+      undoBtn.style.fontSize = "11px";
+      undoBtn.style.fontWeight = "600";
+      undoBtn.style.padding = "5px 10px";
+      undoBtn.style.borderRadius = "8px";
+      undoBtn.style.cursor = "pointer";
+      undoBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        actions.onToggleAvoid?.(asset);
+      });
+
+      avoidRow.append(avoidedBadge, undoBtn);
+      avoidWrap.appendChild(avoidRow);
+    } else {
+      const avoidBtn = document.createElement("button");
+      avoidBtn.type = "button";
+      avoidBtn.textContent = "Jalur Ini Terputus? Cari Rute Lain";
+      avoidBtn.style.width = "100%";
+      avoidBtn.style.backgroundColor = "#FEF2F2";
+      avoidBtn.style.color = "#991B1B";
+      avoidBtn.style.border = "1px solid #FECACA";
+      avoidBtn.style.fontSize = "11.5px";
+      avoidBtn.style.fontWeight = "700";
+      avoidBtn.style.padding = "7px 10px";
+      avoidBtn.style.borderRadius = "10px";
+      avoidBtn.style.cursor = "pointer";
+      avoidBtn.style.textAlign = "center";
+      avoidBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        actions.onToggleAvoid?.(asset);
+      });
+      avoidWrap.appendChild(avoidBtn);
+    }
+
+    root.appendChild(avoidWrap);
+  }
+
+  // Album Mini Foto Kondisi Lapangan (read-only publik via /api/uploads/[uuid]; tombol upload HANYA petugas login)
+  const fieldPhotos = resolveAssetFieldPhotos(asset);
+  const photoBox = document.createElement("div");
+  photoBox.style.marginTop = "8px";
+  photoBox.style.paddingTop = "8px";
+  photoBox.style.borderTop = "1px solid #E2E8F0";
+
+  const photoHeader = document.createElement("div");
+  photoHeader.style.display = "flex";
+  photoHeader.style.alignItems = "center";
+  photoHeader.style.justifyContent = "space-between";
+  photoHeader.style.gap = "6px";
+  photoHeader.style.marginBottom = "5px";
+
+  const photoTitle = document.createElement("p");
+  photoTitle.textContent =
+    fieldPhotos.length > 0 ? `Foto Kondisi Lapangan (${fieldPhotos.length})` : "Foto Kondisi Lapangan";
+  photoTitle.style.margin = "0";
+  photoTitle.style.fontSize = "10.5px";
+  photoTitle.style.fontWeight = "700";
+  photoTitle.style.color = "#334155";
+  photoHeader.appendChild(photoTitle);
+
+  if (actions.canUploadPhoto && !isRadiusMode && actions.onOfficerUploadPhoto) {
+    const upBtn = document.createElement("button");
+    upBtn.type = "button";
+    upBtn.textContent = "+ Tambah Foto";
+    upBtn.style.backgroundColor = "#0F172A";
+    upBtn.style.color = "#FFFFFF";
+    upBtn.style.border = "none";
+    upBtn.style.fontSize = "10px";
+    upBtn.style.fontWeight = "600";
+    upBtn.style.padding = "2px 8px";
+    upBtn.style.borderRadius = "9999px";
+    upBtn.style.cursor = "pointer";
+    upBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      actions.onOfficerUploadPhoto?.(asset);
+    });
+    photoHeader.appendChild(upBtn);
+  }
+
+  photoBox.appendChild(photoHeader);
+
+  if (fieldPhotos.length === 0) {
+    const emptyMsg = document.createElement("p");
+    emptyMsg.textContent = "Belum ada foto lapangan dari petugas di titik ini";
+    emptyMsg.style.margin = "0";
+    emptyMsg.style.fontSize = "10.5px";
+    emptyMsg.style.color = "#64748B";
+    emptyMsg.style.backgroundColor = "#F8FAFC";
+    emptyMsg.style.border = "1px dashed #CBD5E1";
+    emptyMsg.style.borderRadius = "8px";
+    emptyMsg.style.padding = "5px 8px";
+    photoBox.appendChild(emptyMsg);
+  } else {
+    const strip = document.createElement("div");
+    strip.style.display = "grid";
+    strip.style.gridTemplateColumns = "repeat(3, minmax(0, 1fr))";
+    strip.style.gap = "5px";
+    const maxThumbs = 3;
+    const overflow = Math.max(0, fieldPhotos.length - maxThumbs);
+    fieldPhotos.slice(0, maxThumbs).forEach((photo, idx) => {
+      const thumbBtn = document.createElement("button");
+      thumbBtn.type = "button";
+      thumbBtn.setAttribute("aria-label", `Buka foto lapangan ${idx + 1} dari ${fieldPhotos.length}`);
+      thumbBtn.style.position = "relative";
+      thumbBtn.style.aspectRatio = "4 / 3";
+      thumbBtn.style.overflow = "hidden";
+      thumbBtn.style.borderRadius = "7px";
+      thumbBtn.style.border = "1px solid #CBD5E1";
+      thumbBtn.style.padding = "0";
+      thumbBtn.style.backgroundColor = "#F1F5F9";
+      thumbBtn.style.cursor = "pointer";
+
+      const img = document.createElement("img");
+      img.src = photo.url;
+      img.alt = `Foto lapangan ${asset.name} (${idx + 1})`;
+      img.style.width = "100%";
+      img.style.height = "100%";
+      img.style.objectFit = "cover";
+      img.style.display = "block";
+      img.onerror = () => {
+        thumbBtn.style.display = "none";
+      };
+      thumbBtn.appendChild(img);
+
+      if (idx === maxThumbs - 1 && overflow > 0) {
+        const more = document.createElement("span");
+        more.textContent = `+${overflow} foto`;
+        more.style.position = "absolute";
+        more.style.inset = "0";
+        more.style.display = "flex";
+        more.style.alignItems = "center";
+        more.style.justifyContent = "center";
+        more.style.backgroundColor = "rgba(15,23,42,0.68)";
+        more.style.color = "#FFFFFF";
+        more.style.fontSize = "10.5px";
+        more.style.fontWeight = "700";
+        thumbBtn.appendChild(more);
+      }
+
+      thumbBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        actions.onOpenPhotoGallery?.(asset, idx);
+      });
+      strip.appendChild(thumbBtn);
+    });
+    photoBox.appendChild(strip);
+  }
+  root.appendChild(photoBox);
 
   if (isRadiusMode && asset.official_recommendation) {
     const recBox = document.createElement("div");
@@ -763,6 +972,12 @@ export function HazardMap({
   selectedAssetId,
   hoveredAssetId = null,
   onSelectAsset,
+  localAvoidedAssetIds = [],
+  onToggleLocalAvoidAsset,
+  onOpenPhotoGallery,
+  canUploadPhoto = false,
+  onOfficerUploadPhoto,
+  suppressPopups = false,
   onClearRoute,
   activeRoute,
   disruptedAssetIds,
@@ -794,6 +1009,12 @@ export function HazardMap({
   onSelectAssetRef.current = onSelectAsset;
   const onSelectHotspotRef = useRef(onSelectHotspot);
   onSelectHotspotRef.current = onSelectHotspot;
+  const onToggleLocalAvoidRef = useRef(onToggleLocalAvoidAsset);
+  onToggleLocalAvoidRef.current = onToggleLocalAvoidAsset;
+  const onOpenPhotoGalleryRef = useRef(onOpenPhotoGallery);
+  onOpenPhotoGalleryRef.current = onOpenPhotoGallery;
+  const onOfficerUploadPhotoRef = useRef(onOfficerUploadPhoto);
+  onOfficerUploadPhotoRef.current = onOfficerUploadPhoto;
   const nationalHotspotsRef = useRef<NationalHotspotSummary[]>(nationalHotspots);
   nationalHotspotsRef.current = nationalHotspots;
 
@@ -843,9 +1064,13 @@ export function HazardMap({
   );
 
   const zonesGeoJson = useMemo(() => buildHazardZonesGeoJson(), []);
-  const disruptedKey = useMemo(() => [...disruptedAssetIds].sort().join(","), [disruptedAssetIds]);
+  const localAvoidedKey = useMemo(() => [...localAvoidedAssetIds].sort().join(","), [localAvoidedAssetIds]);
+  const disruptedKey = useMemo(
+    () => [...new Set([...disruptedAssetIds, ...localAvoidedAssetIds])].sort().join(","),
+    [disruptedAssetIds, localAvoidedAssetIds],
+  );
   const corridorsGeoJson = useMemo(
-    () => buildCorridorGeoJson(new Set(disruptedAssetIds)),
+    () => buildCorridorGeoJson(new Set([...disruptedAssetIds, ...localAvoidedAssetIds])),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [disruptedKey],
   );
@@ -2057,22 +2282,43 @@ export function HazardMap({
     }
   }, [nationalAssets, activeHotspotId, isFacilityZoom, viewportRev, selectedAssetId, hoveredAssetId, mapReady]);
 
-  // 11. Popup & contextual camera framing (Semeru & National MAGMA hotspots)
+  // 11. Popup & contextual camera framing (Semeru & National MAGMA hotspots; tutup saat drawer mobile penuh)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
     activePopupRef.current?.remove();
     activePopupRef.current = null;
 
-    if (!selectedAssetId) return;
+    if (!selectedAssetId || suppressPopups) return;
     const asset =
       assets.find((a) => a.asset_id === selectedAssetId) ??
       nationalAssets.find((a) => a.asset_id === selectedAssetId);
     if (!asset) return;
 
+    const isLocallyAvoided = localAvoidedAssetIds.includes(asset.asset_id);
+    const canAvoidLocally =
+      asset.analysis_mode !== "hazard_radius" &&
+      corridorRoutableAssetIds.has(asset.asset_id) &&
+      Boolean(onToggleLocalAvoidRef.current);
+
     const popup = new maplibregl.Popup({ offset: 16, closeButton: true, closeOnClick: false })
       .setLngLat([asset.lng, asset.lat])
-      .setDOMContent(buildPopupNode(asset))
+      .setDOMContent(
+        buildPopupNode(asset, {
+          canAvoidLocally,
+          isLocallyAvoided,
+          onToggleAvoid: onToggleLocalAvoidRef.current
+            ? (target) => onToggleLocalAvoidRef.current?.(target)
+            : undefined,
+          onOpenPhotoGallery: onOpenPhotoGalleryRef.current
+            ? (target, startIdx) => onOpenPhotoGalleryRef.current?.(target, startIdx)
+            : undefined,
+          canUploadPhoto,
+          onOfficerUploadPhoto: onOfficerUploadPhotoRef.current
+            ? (target) => onOfficerUploadPhotoRef.current?.(target)
+            : undefined,
+        }),
+      )
       .addTo(map);
     activePopupRef.current = popup;
 
@@ -2085,7 +2331,16 @@ export function HazardMap({
         duration: 500,
       });
     }
-  }, [selectedAssetId, assets, nationalAssets, activeRoute, effective3D, mapReady]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedAssetId, assets, nationalAssets, localAvoidedKey, canUploadPhoto, suppressPopups, activeRoute, effective3D, mapReady]);
+
+  // Tutup popup aktif segera bila bottom-sheet mobile dibuka penuh
+  useEffect(() => {
+    if (suppressPopups) {
+      activePopupRef.current?.remove();
+      activePopupRef.current = null;
+    }
+  }, [suppressPopups]);
 
   const handleFocusNational = () => {
     if (effective3D) setNavigation3D(false);
@@ -2132,7 +2387,7 @@ export function HazardMap({
   };
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-slate-200">
+    <div className="relative isolate z-0 h-full w-full overflow-hidden bg-slate-200">
       <div ref={containerRef} className="h-full w-full" aria-label="Peta Operasional LokaSiaga Nasional Indonesia dan Koridor Semeru" />
 
       {/* Floating Single-Row Pill Toolbar (Google Maps / Felt craft — 1 baris ringkas, layer sekunder di popover) */}
