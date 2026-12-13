@@ -1,8 +1,14 @@
 "use client";
 
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { extractPoskoEvidence, type EvidenceFeed } from "./posko-evidence";
+import { useId, useRef, useState, type ReactNode } from "react";
+import { formatWibTimestamp } from "@/lib/format";
+import { extractPoskoEvidence, type EvidenceFeed, type EvidenceField } from "./posko-evidence";
 import type { ApiMeta, PriorityAssetItem } from "./types";
+import { Alert } from "./ui/alert";
+import { Badge, type BadgeVariant } from "./ui/badge";
+import { Card } from "./ui/card";
+import { CheckboxField } from "./ui/checkbox";
+import { Tabs } from "./ui/tabs";
 import { WhatIfPanel } from "./WhatIfPanel";
 
 interface EvidenceProps {
@@ -21,27 +27,107 @@ const tabs = [
   { key: "what-if", label: "What-If" },
 ] as const;
 
-const card = "min-w-0 rounded-2xl border border-border-subtle/70 bg-card p-4";
-const secondary = "text-sm leading-relaxed text-ink-secondary";
+const secondary = "text-xs leading-relaxed text-slate-600";
 const focus = "focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-p3-fg";
-const official = "whitespace-pre-wrap wrap-anywhere text-sm leading-relaxed text-ink-primary";
+const official = "whitespace-pre-wrap wrap-anywhere text-[13px] leading-[1.6] text-slate-800";
+
+const DELTA_FEED_LABELS: Record<string, { label: string; variant: BadgeVariant }> = {
+  status: { label: "Status", variant: "critical" },
+  var: { label: "VAR", variant: "info" },
+  ven: { label: "VEN", variant: "critical" },
+  vona: { label: "VONA", variant: "vona" },
+  cap: { label: "CAP", variant: "warning" },
+  earthquake_tsunami: { label: "Gempa", variant: "warning" },
+  earthquake_tsunami_list: { label: "Gempa", variant: "warning" },
+  ground_movement: { label: "Longsor", variant: "warning" },
+  ground_movement_list: { label: "Longsor", variant: "warning" },
+  rektek: { label: "Rektek", variant: "neutral" },
+  press_release: { label: "Pers", variant: "neutral" },
+};
+
+function deltaCategory(feed: string | null): { label: string; variant: BadgeVariant } | null {
+  if (!feed) return null;
+  return DELTA_FEED_LABELS[feed] ?? { label: feed.toUpperCase(), variant: "neutral" };
+}
+
+function statusBadgeVariant(value: string): BadgeVariant {
+  const lower = value.toLowerCase();
+  if (lower.includes("awas") || lower.includes("siaga") || lower.includes("iv") || lower.includes("iii")) {
+    return "critical";
+  }
+  if (lower.includes("waspada") || lower.includes("ii")) {
+    return "warning";
+  }
+  if (lower.includes("normal")) {
+    return "safe";
+  }
+  return "neutral";
+}
+
+function vonaBadgeVariant(value: string): BadgeVariant {
+  const upper = value.toUpperCase();
+  if (upper === "RED") return "critical";
+  if (upper === "ORANGE" || upper === "YELLOW") return "vona";
+  if (upper === "GREEN") return "safe";
+  return "neutral";
+}
+
+function WibTime({ raw, className }: { raw: string | null | undefined; className?: string }) {
+  if (!raw) return <span>Tidak tersedia</span>;
+  return (
+    <time dateTime={raw} title={raw} className={`tabular-nums ${className ?? ""}`}>
+      {formatWibTimestamp(raw)}
+    </time>
+  );
+}
 
 function FeedTimestamps({ feed, release }: { feed: EvidenceFeed; release?: string | null }) {
   const releasedAt = feed?.releasedAt ?? release;
   return (
-    <div className="space-y-2 rounded-lg bg-panel px-3 py-2 text-xs text-ink-secondary">
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
-        <dt>Waktu rilis</dt>
-        <dd className="mono-num wrap-anywhere">{releasedAt ? <time>{releasedAt}</time> : "Tidak tersedia"}</dd>
-        <dt>Diambil</dt>
-        <dd className="mono-num wrap-anywhere">{feed?.fetchedAt ? <time>{feed.fetchedAt}</time> : "Tidak tersedia"}</dd>
+    <div className="space-y-1.5 rounded-xl bg-slate-50/90 px-3 py-2 text-[11.5px] text-slate-600 ring-1 ring-slate-200/70">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5">
+        <dt className="text-slate-500">Waktu rilis</dt>
+        <dd className="wrap-anywhere font-medium text-slate-800">
+          <WibTime raw={releasedAt} />
+        </dd>
+        <dt className="text-slate-500">Diambil</dt>
+        <dd className="wrap-anywhere font-medium text-slate-800">
+          <WibTime raw={feed?.fetchedAt} />
+        </dd>
       </dl>
       {feed?.stale === true && (
-        <p className="rounded-md border border-warn-border bg-warn-bg px-2 py-1 font-semibold text-warn-fg">
+        <p className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-950">
           Cache lebih dari 15 menit. Bukan data real-time.
         </p>
       )}
-      {typeof feed?.stale !== "boolean" && <p>Status kesegaran cache tidak tersedia.</p>}
+      {typeof feed?.stale !== "boolean" && <p className="text-[11px] text-slate-500">Status kesegaran cache tidak tersedia.</p>}
+    </div>
+  );
+}
+
+function EvidenceFieldItem({ field }: { field: EvidenceField }) {
+  if (field.value === null) return null;
+  const startsWithRekomendasi =
+    field.kind === "recommendation" && /^rekomendasi\b/i.test(field.value.trimStart());
+
+  return (
+    <div className="space-y-1">
+      <dt className={startsWithRekomendasi ? "sr-only" : "text-[11px] font-semibold text-slate-500"}>
+        {field.label}
+      </dt>
+      <dd>
+        {field.kind === "status" ? (
+          <Badge variant={statusBadgeVariant(field.value)} className="px-2.5 py-1 text-xs">
+            {field.value}
+          </Badge>
+        ) : field.kind === "vona" ? (
+          <Badge variant={vonaBadgeVariant(field.value)} className="px-2.5 py-1 text-xs">
+            VONA {field.value}
+          </Badge>
+        ) : (
+          <div className={official}>{field.value}</div>
+        )}
+      </dd>
     </div>
   );
 }
@@ -52,12 +138,16 @@ function MediaFigure({ src, title }: { src: string; title: string }) {
   const [state, setState] = useState<"initial" | "failed" | "retrying" | "loaded">("initial");
   const [retryAt, setRetryAt] = useState(0);
   const showFallback = state === "failed" || state === "retrying";
-  const status = state === "failed" ? "Pratinjau tidak tersedia."
-    : state === "retrying" ? "Memuat ulang gambar..."
-    : state === "loaded" && retryAt ? "Gambar berhasil dimuat." : "";
+  const status =
+    state === "failed"
+      ? "Pratinjau tidak tersedia."
+      : state === "retrying"
+        ? "Memuat ulang gambar..."
+        : state === "loaded" && retryAt
+          ? "Gambar berhasil dimuat."
+          : "";
 
   function retry() {
-    // Keep keyboard focus in the figure when its retry button is removed.
     figureRef.current?.focus();
     const now = Date.now();
     setRetryAt((previous) => Math.max(previous + 1, now));
@@ -65,26 +155,51 @@ function MediaFigure({ src, title }: { src: string; title: string }) {
   }
 
   return (
-    <figure ref={figureRef} tabIndex={-1} aria-labelledby={captionId}
-      className={`min-w-0 overflow-hidden rounded-lg border border-border-subtle/70 bg-panel ${focus}`}>
+    <figure
+      ref={figureRef}
+      tabIndex={-1}
+      aria-labelledby={captionId}
+      className={`min-w-0 overflow-hidden rounded-xl border border-slate-200/80 bg-slate-50 ${focus}`}
+    >
       <div className="relative aspect-video min-h-24">
         {state !== "failed" && (
           // Retry through the same allowlisted proxy with a fresh browser cache key.
-          <img src={retryAt ? `${src}?retry=${retryAt}` : src} alt={title} loading={retryAt ? "eager" : "lazy"}
-            decoding="async" onError={() => setState("failed")} onLoad={() => setState("loaded")}
-            className="h-full w-full object-contain" />
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={retryAt ? `${src}?retry=${retryAt}` : src}
+            alt={title}
+            loading={retryAt ? "eager" : "lazy"}
+            decoding="async"
+            onError={() => setState("failed")}
+            onLoad={() => setState("loaded")}
+            className="h-full w-full object-contain"
+          />
         )}
-        <div className={showFallback ? "absolute inset-0 flex flex-col items-center justify-center gap-1 bg-panel px-2 text-center" : "sr-only"}>
-          <p role="status" className="text-xs text-ink-secondary">{status}</p>
+        <div
+          className={
+            showFallback
+              ? "absolute inset-0 flex flex-col items-center justify-center gap-1 bg-slate-50 px-2 text-center"
+              : "sr-only"
+          }
+        >
+          <p role="status" className="text-xs text-slate-600">
+            {status}
+          </p>
           {state === "failed" && (
-            <button type="button" onClick={retry} aria-describedby={captionId}
-              className={`min-h-11 rounded-lg px-3 text-sm font-semibold text-p3-fg underline underline-offset-2 hover:bg-card ${focus}`}>
+            <button
+              type="button"
+              onClick={retry}
+              aria-describedby={captionId}
+              className={`min-h-11 rounded-lg px-3 text-xs font-semibold text-p3-fg underline underline-offset-2 hover:bg-white ${focus}`}
+            >
               Coba lagi
             </button>
           )}
         </div>
       </div>
-      <figcaption id={captionId} className="wrap-anywhere px-3 py-2 text-xs font-medium">{title}</figcaption>
+      <figcaption id={captionId} className="wrap-anywhere px-3 py-2 text-xs font-medium text-slate-800">
+        {title}
+      </figcaption>
     </figure>
   );
 }
@@ -98,162 +213,191 @@ export function PoskoEvidence({ overview, overviewMeta }: EvidenceProps) {
     evidence.rektek.feed;
 
   return (
-    <div className="space-y-3 p-3 sm:space-y-4 sm:p-5">
-      <header>
-        <h2 className="text-base font-semibold">Observasi PVMBG</h2>
-        <p className={secondary}>Sumber: {overviewMeta?.source || "MAGMA Indonesia, PVMBG"}</p>
-        <p className={secondary}>{overviewMeta?.disclaimer || "Bukan kanal peringatan resmi PVMBG"}</p>
-        {overviewMeta?.is_simulation && <p className="mt-2 rounded-lg bg-warn-bg px-3 py-2 text-sm font-semibold text-warn-fg">Data contoh, bukan rilis live PVMBG.</p>}
-        {!hasFeeds && <p className="mt-2 text-sm font-medium">Cache observasi belum tersedia.</p>}
+    <div className="space-y-3 p-3 pb-10 sm:space-y-4 sm:p-5 sm:pb-10">
+      <header className="space-y-1">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold tracking-[-0.01em] text-slate-950">Observasi PVMBG</h2>
+          <Badge variant="neutral">{overviewMeta?.source || "MAGMA Indonesia, PVMBG"}</Badge>
+        </div>
+        <p className="text-[11px] leading-snug text-slate-500">
+          {overviewMeta?.disclaimer || "Bukan kanal peringatan resmi PVMBG"}
+        </p>
+        {overviewMeta?.is_simulation && (
+          <Alert variant="simulation" className="mt-2 font-semibold">
+            Data contoh, bukan rilis live PVMBG.
+          </Alert>
+        )}
+        {!hasFeeds && <p className="pt-1 text-sm font-medium text-slate-800">Cache observasi belum tersedia.</p>}
       </header>
 
-      <section className={`${card} space-y-2`}>
-        <h3 className="font-semibold">Delta rilis</h3>
+      <Card className="space-y-2.5">
+        <h3 className="text-sm font-semibold text-slate-950">Delta rilis</h3>
         {evidence.deltas.length ? (
-          <ul className="divide-y divide-border-subtle/70">
-            {evidence.deltas.map(({ id, summary, feed, detectedAt }, index) => (
-              <li key={typeof id === "number" ? id : index} className="space-y-1 py-2 text-sm">
-                {(feed || detectedAt) && <p className="wrap-anywhere text-xs text-ink-secondary">{feed}{feed && detectedAt ? " / " : ""}{detectedAt && <time className="mono-num">{detectedAt}</time>}</p>}
-                <p className={official}>{summary}</p>
-              </li>
-            ))}
+          <ul className="divide-y divide-slate-100">
+            {evidence.deltas.map(({ id, summary, feed, detectedAt }, index) => {
+              const cat = deltaCategory(feed);
+              return (
+                <li key={typeof id === "number" ? id : index} className="space-y-1.5 py-2.5 first:pt-0 last:pb-0">
+                  {(cat || detectedAt) && (
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                      {cat && <Badge variant={cat.variant}>{cat.label}</Badge>}
+                      {detectedAt && <WibTime raw={detectedAt} />}
+                    </div>
+                  )}
+                  <p className={official}>{summary}</p>
+                </li>
+              );
+            })}
           </ul>
-        ) : <p className={secondary}>{evidence.hasDeltaHistory && hasFeeds
-          ? "Belum ada perubahan yang tercatat di cache."
-          : "Riwayat perubahan belum tersedia."}</p>}
-      </section>
+        ) : (
+          <p className={secondary}>
+            {evidence.hasDeltaHistory && hasFeeds
+              ? "Belum ada perubahan yang tercatat di cache."
+              : "Riwayat perubahan belum tersedia."}
+          </p>
+        )}
+      </Card>
 
       {evidence.official.map(({ name, feed, fields, release }) => (
-        <section key={name} className={`${card} space-y-3`}>
-          <h3 className="font-semibold">{name}</h3>
+        <Card key={name} className="space-y-3">
+          <h3 className="text-sm font-semibold text-slate-950">{name}</h3>
           <FeedTimestamps feed={feed} release={release} />
           {fields.some(({ value }) => value !== null) ? (
             <dl className="space-y-3">
-              {fields.map(({ label, value }) => value !== null && (
-                <div key={label}>
-                  <dt className="text-xs font-semibold text-ink-secondary">{label}</dt>
-                  <dd className={official}>{value}</dd>
-                </div>
+              {fields.map((field) => (
+                <EvidenceFieldItem key={field.label} field={field} />
               ))}
             </dl>
-          ) : <p className={secondary}>Data Semeru belum tersedia.</p>}
-        </section>
+          ) : (
+            <p className="rounded-xl bg-slate-50 px-3 py-2.5 text-xs leading-relaxed text-slate-600 ring-1 ring-slate-200/70">
+              Data Semeru belum tersedia. Rilis aktif terakhir pada feed ini berasal dari gunung api lain atau belum masuk ke cache.
+            </p>
+          )}
+        </Card>
       ))}
 
       {evidence.national.map(({ name, feed, fields, release }) => (
-        <section key={name} className={`${card} space-y-3`}>
-          <h3 className="font-semibold">{name}</h3>
+        <Card key={name} className="space-y-3">
+          <h3 className="text-sm font-semibold text-slate-950">{name}</h3>
           <FeedTimestamps feed={feed} release={release} />
           {fields.some(({ value }) => value !== null) ? (
             <dl className="space-y-3">
-              {fields.map(({ label, value }) => value !== null && (
-                <div key={label}>
-                  <dt className="text-xs font-semibold text-ink-secondary">{label}</dt>
-                  <dd className={official}>{value}</dd>
-                </div>
+              {fields.map((field) => (
+                <EvidenceFieldItem key={field.label} field={field} />
               ))}
             </dl>
-          ) : <p className={secondary}>Data nasional belum tersedia.</p>}
-        </section>
+          ) : (
+            <p className={secondary}>Data nasional belum tersedia.</p>
+          )}
+        </Card>
       ))}
 
       {evidence.media.map(({ name, feed, items }) => (
-        <section key={name} className={`${card} space-y-3`}>
-          <h3 className="font-semibold">{name}</h3>
+        <Card key={name} className="space-y-3">
+          <h3 className="text-sm font-semibold text-slate-950">{name}</h3>
           <FeedTimestamps feed={feed} />
           {items.length ? (
-            <details className="space-y-2">
-              <summary className={`min-h-11 cursor-pointer rounded-lg bg-panel px-3 py-3 text-sm font-semibold ${focus}`}>Lihat {items.length} gambar {name}</summary>
-              <p className="text-xs text-ink-secondary">Cuplikan feed PVMBG; lokasi tidak selalu Semeru.</p>
+            <details className="space-y-2.5">
+              <summary
+                className={`min-h-11 cursor-pointer rounded-xl bg-slate-50 px-3 py-3 text-xs font-semibold text-slate-800 ring-1 ring-slate-200/70 transition-colors hover:bg-slate-100 ${focus}`}
+              >
+                Lihat {items.length} gambar {name}
+              </summary>
+              <p className="text-[11px] text-slate-500">Cuplikan feed PVMBG; lokasi tidak selalu Semeru.</p>
               <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">
-                {items.map((item, index) => <MediaFigure key={item.id} src={item.src} title={item.title ?? `${name} ${index + 1}`} />)}
+                {items.map((item, index) => (
+                  <MediaFigure key={item.id} src={item.src} title={item.title ?? `${name} ${index + 1}`} />
+                ))}
               </div>
             </details>
-          ) : <p className={secondary}>Gambar {name} belum tersedia dari cache.</p>}
-        </section>
+          ) : (
+            <p className={secondary}>Gambar {name} belum tersedia dari cache.</p>
+          )}
+        </Card>
       ))}
 
-      <section className={`${card} space-y-3`}>
-        <h3 className="font-semibold">Checklist Rektek</h3>
+      <Card className="space-y-3">
+        <h3 className="text-sm font-semibold text-slate-950">Checklist Rektek</h3>
         <FeedTimestamps feed={evidence.rektek.feed} />
         {evidence.rektek.items.length ? (
           <>
-            <p className={secondary}>Tandai rilis yang sudah dibaca. Tanda hanya berlaku di panel ini. Bukan rekomendasi khusus Semeru.</p>
-            <ul className="divide-y divide-border-subtle/70">
+            <p className={secondary}>
+              Tandai rilis yang sudah dibaca. Tanda hanya berlaku di panel ini. Bukan rekomendasi khusus Semeru.
+            </p>
+            <ul className="space-y-2">
               {evidence.rektek.items.map(({ key, label, context, date, href }) => (
-                <li key={`${key}:${date}:${context}`} className="py-1 text-sm">
-                  <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2">
-                    <input type="checkbox" className={`mt-0.5 size-4 shrink-0 accent-topbar ${focus}`} />
-                    <span className="min-w-0">
-                      <span className="block text-xs font-semibold text-ink-secondary">{label}</span>
-                      <span className={`block ${official}`}>{context}</span>
-                      {date && <time className="mono-num block wrap-anywhere text-xs text-ink-secondary">{date}</time>}
-                    </span>
-                  </label>
-                  {href && <a href={href} target="_blank" rel="noopener noreferrer" className={`ml-7 inline-flex min-h-11 items-center rounded px-1 text-sm font-medium text-p3-fg underline underline-offset-2 ${focus}`}>
-                    Buka rilis {label} (tab baru)
-                  </a>}
+                <li key={`${key}:${date}:${context}`} className="space-y-1">
+                  <CheckboxField className="items-start">
+                    <span className="block text-[11px] font-semibold text-slate-500">{label}</span>
+                    <span className={`mt-0.5 block ${official}`}>{context}</span>
+                    {date && (
+                      <span className="mt-1 block text-[11px] text-slate-500">
+                        <WibTime raw={date} />
+                      </span>
+                    )}
+                  </CheckboxField>
+                  {href && (
+                    <a
+                      href={href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`ml-1 inline-flex min-h-10 items-center rounded-lg px-2 text-xs font-semibold text-p3-fg underline underline-offset-2 hover:bg-slate-50 ${focus}`}
+                    >
+                      Buka rilis {label} (tab baru)
+                    </a>
+                  )}
                 </li>
               ))}
             </ul>
           </>
-        ) : <p className={secondary}>Rilis Rektek belum tersedia dari cache.</p>}
-      </section>
+        ) : (
+          <p className={secondary}>Rilis Rektek belum tersedia dari cache.</p>
+        )}
+      </Card>
     </div>
   );
 }
 
 export function PoskoPanel({ priority, overview, overviewMeta, assets }: PoskoPanelProps) {
-  const id = useId();
   const [active, setActive] = useState<(typeof tabs)[number]["key"]>("priority");
-  const refs = useRef<(HTMLButtonElement | null)[]>([]);
-
-  function moveTab(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    const next = event.key === "Home" ? 0
-      : event.key === "End" ? tabs.length - 1
-      : event.key === "ArrowLeft" ? (index + tabs.length - 1) % tabs.length
-      : event.key === "ArrowRight" ? (index + 1) % tabs.length : null;
-    if (next === null) return;
-    event.preventDefault();
-    setActive(tabs[next].key);
-    refs.current[next]?.focus();
-  }
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div role="tablist" aria-label="Panel Posko" className="grid shrink-0 grid-cols-3 gap-2 border-b border-border-subtle/70 bg-card px-3 sm:px-5">
-        {tabs.map(({ key, label }, index) => (
-          <button
-            key={key}
-            ref={(node) => { refs.current[index] = node; }}
-            type="button"
-            role="tab"
-            id={`${id}-tab-${key}`}
-            aria-controls={`${id}-panel-${key}`}
-            aria-selected={active === key}
-            tabIndex={active === key ? 0 : -1}
-            onClick={() => setActive(key)}
-            onKeyDown={(event) => moveTab(event, index)}
-            className={`min-h-11 min-w-0 cursor-pointer wrap-anywhere border-b-2 px-1 text-sm font-semibold active:bg-panel ${focus} ${
-              active === key ? "border-topbar text-ink-primary" : "border-transparent text-ink-secondary hover:bg-panel"
-            }`}
-          >{label}</button>
-        ))}
-      </div>
-      <div role="tabpanel" id={`${id}-panel-priority`} aria-labelledby={`${id}-tab-priority`}
-        hidden={active !== "priority"} tabIndex={0} className={`min-h-0 flex-1 flex-col overflow-hidden ${focus} ${active === "priority" ? "flex" : "hidden"}`}>
-        {priority}
-      </div>
-      <div role="tabpanel" id={`${id}-panel-evidence`} aria-labelledby={`${id}-tab-evidence`}
-        hidden={active !== "evidence"} tabIndex={0} className={`ops-scroll min-h-0 flex-1 overflow-y-auto bg-panel ${focus}`}>
-        <PoskoEvidence overview={overview} overviewMeta={overviewMeta} />
-      </div>
-      <div role="tabpanel" id={`${id}-panel-what-if`} aria-labelledby={`${id}-tab-what-if`}
-        hidden={active !== "what-if"} tabIndex={0} className={`ops-scroll min-h-0 flex-1 overflow-y-auto bg-panel ${focus}`}>
-        {active === "what-if" && <WhatIfPanel assets={assets} />}
-      </div>
-    </div>
+    <Tabs ariaLabel="Panel Posko" tabs={tabs} activeKey={active} onChange={setActive}>
+      {({ tabId, panelId }) => (
+        <>
+          <div
+            role="tabpanel"
+            id={panelId("priority")}
+            aria-labelledby={tabId("priority")}
+            hidden={active !== "priority"}
+            tabIndex={0}
+            className={`min-h-0 flex-1 flex-col overflow-hidden ${focus} ${active === "priority" ? "flex" : "hidden"}`}
+          >
+            {priority}
+          </div>
+          <div
+            role="tabpanel"
+            id={panelId("evidence")}
+            aria-labelledby={tabId("evidence")}
+            hidden={active !== "evidence"}
+            tabIndex={0}
+            className={`ops-scroll min-h-0 flex-1 overflow-y-auto bg-panel ${focus}`}
+          >
+            <PoskoEvidence overview={overview} overviewMeta={overviewMeta} />
+          </div>
+          <div
+            role="tabpanel"
+            id={panelId("what-if")}
+            aria-labelledby={tabId("what-if")}
+            hidden={active !== "what-if"}
+            tabIndex={0}
+            className={`ops-scroll min-h-0 flex-1 overflow-y-auto bg-panel ${focus}`}
+          >
+            {active === "what-if" && <WhatIfPanel assets={assets} />}
+          </div>
+        </>
+      )}
+    </Tabs>
   );
 }
 

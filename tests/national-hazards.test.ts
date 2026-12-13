@@ -20,6 +20,7 @@ import {
   parseIndonesianCoordsFromText,
   stripHtmlPreserveLines,
 } from "../src/lib/national-hazards";
+import { formatWibTimestamp, normalizeIndonesianRegionText, truncateAtWord } from "../src/lib/format";
 
 const meta: ApiMeta = {
   source: "MAGMA Indonesia, PVMBG",
@@ -173,5 +174,24 @@ describe("PVMBG WMS same-origin proxy (/api/media/wms)", () => {
     expect(oobRes.status).toBe(200);
     expect(oobRes.headers.get("content-type")).toBe("image/png");
     expect(oobRes.headers.get("x-wms-status")).toBe("out_of_extent");
+  });
+});
+
+describe("Design system formatting & UI polish helpers", () => {
+  it("converts ISO UTC, +07:00, and space-separated timestamps cleanly into local WIB", () => {
+    expect(formatWibTimestamp("2026-12-13T10:35:10.137Z")).toContain("17:35 WIB");
+    expect(formatWibTimestamp("2026-11-22 14:54:39")).toContain("14:54 WIB");
+    expect(formatWibTimestamp("2026-11-25T12:21:00+07:00")).toContain("12:21 WIB");
+    expect(formatWibTimestamp("2026-12-10")).toContain("2026");
+  });
+
+  it("normalizes ALL-CAPS Indonesian region names and truncates strictly on word boundaries", () => {
+    expect(normalizeIndonesianRegionText("MELONGUANE-SULUT")).toBe("Melonguane, Sulut");
+    expect(normalizeIndonesianRegionText("KABUPATEN MANDAILING NATAL, SUMATERA UTARA")).toBe(
+      "Kab. Mandailing Natal, Sumatera Utara",
+    );
+    const truncated = truncateAtWord("Kondisi morfologi Berdasarkan hasil pengamatan lapangan sangat landai", 32);
+    expect(truncated.endsWith("…")).toBe(true);
+    expect(truncated).not.toMatch(/\bBerdasarkan h…$/);
   });
 });

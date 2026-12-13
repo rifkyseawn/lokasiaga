@@ -43,6 +43,8 @@ import { TopCommandBar } from "@/components/TopCommandBar";
 import { OfficerAuthModal, OfficerRequestError, resetOfficerDemo, type OfficerSession } from "@/components/OfficerAuthModal";
 import { PoskoPanel } from "@/components/PoskoPanel";
 import { PrintableBrief, type BriefResponse } from "@/components/PrintableBrief";
+import { Badge } from "@/components/ui/badge";
+import { CollapsibleCard } from "@/components/ui/collapsible";
 import { fetchSnapshot, prepareOfflineShell, readSnapshot, saveSnapshot } from "@/lib/offline-db";
 import { PublicVillageView } from "@/components/PublicVillageView";
 import { createLatestRequest, selectUsableRoute, submitRoadSignal } from "@/components/public-workflow";
@@ -1569,19 +1571,19 @@ export default function HomePage() {
           /* MASTER QUEUE VIEW — Satu kontainer scroll terpadu agar selalu bisa naik-turun di semua tinggi layar */
           <div className="ops-scroll min-h-0 flex-1 overflow-y-auto bg-white">
             {/* Header Situasi 4 Bencana Nasional + Koridor Semeru & Filter */}
-            <div className="border-b border-slate-200/80 bg-white px-5 pt-3.5 pb-3">
+            <div className="border-b border-slate-200/80 bg-white px-4 pt-3.5 pb-3 sm:px-5">
               {/* Strip Ringkasan 4 Bencana Geologi (Nasional — MAGMA Indonesia, PVMBG) */}
               <div className="mb-3">
-                <div className="mb-1.5 flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
-                    <Globe2 className="h-3.5 w-3.5 text-slate-500" strokeWidth={2} aria-hidden="true" />
-                    <span>4 Bencana Geologi Nasional (PVMBG)</span>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <span className="inline-flex min-w-0 items-center gap-1.5 text-[11.5px] font-semibold text-slate-700">
+                    <Globe2 className="h-3.5 w-3.5 shrink-0 text-slate-500" strokeWidth={2} aria-hidden="true" />
+                    <span className="leading-tight">4 Bencana Geologi Nasional (PVMBG)</span>
                   </span>
-                  <div className="flex items-center gap-1">
+                  <div className="flex shrink-0 items-center gap-1">
                     <button
                       type="button"
                       onClick={() => setMapScope((cur) => (cur === "national" ? "corridor" : "national"))}
-                      className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[10.5px] font-semibold text-slate-700 transition-colors hover:bg-slate-200 hover:text-slate-950"
+                      className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition-[background-color,color,transform] duration-150 ease-out hover:bg-slate-200 hover:text-slate-950 active:scale-[0.98]"
                     >
                       {mapScope === "national" ? "Fokus Semeru" : "Peta Nasional"}
                     </button>
@@ -1591,7 +1593,7 @@ export default function HomePage() {
                       disabled={isLoading}
                       aria-label="Segarkan data dari cache server"
                       title="Segarkan dari cache server"
-                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-500 transition-[background-color,color,transform] duration-150 ease-out hover:bg-slate-100 hover:text-slate-900 active:scale-[0.96] disabled:opacity-50"
                     >
                       <RefreshCw
                         className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`}
@@ -1602,7 +1604,7 @@ export default function HomePage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Ringkasan 4 bencana geologi nasional">
+                <div className="grid grid-cols-2 gap-2" role="group" aria-label="Ringkasan 4 bencana geologi nasional">
                   {nationalHazards.summaryCards.map((item) => {
                     const active = hazardFilter === item.kind;
                     const Icon =
@@ -1613,12 +1615,12 @@ export default function HomePage() {
                           : item.kind === "tsunami"
                             ? Waves
                             : Mountain;
-                    const dotClass =
+                    const severityMeta =
                       item.severity === "critical"
-                        ? "bg-red-600"
+                        ? { dot: "bg-red-600", label: "Kritis", tone: active ? "text-red-300" : "text-red-700" }
                         : item.severity === "high"
-                          ? "bg-amber-500"
-                          : "bg-emerald-500";
+                          ? { dot: "bg-amber-500", label: "Siaga", tone: active ? "text-amber-300" : "text-amber-800" }
+                          : { dot: "bg-emerald-500", label: "Aman", tone: active ? "text-emerald-300" : "text-emerald-700" };
                     return (
                       <button
                         key={item.kind}
@@ -1631,32 +1633,35 @@ export default function HomePage() {
                           }
                         }}
                         aria-pressed={active}
-                        className={`flex flex-col rounded-xl border px-2.5 py-2 text-left transition-all ${
+                        className={`flex min-h-[82px] flex-col rounded-xl border px-2.5 py-2 text-left transition-[background-color,border-color,transform] duration-150 ease-out active:scale-[0.98] ${
                           active
                             ? "border-slate-900 bg-slate-900 text-white shadow-2xs"
                             : "border-slate-200/85 bg-slate-50/75 text-slate-900 hover:border-slate-300 hover:bg-white"
                         }`}
                       >
                         <div className="flex items-center justify-between gap-1.5">
-                          <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold">
+                          <span className="inline-flex min-w-0 items-center gap-1 text-[10.5px] font-semibold">
                             <Icon
                               className={`h-3 w-3 shrink-0 ${active ? "text-slate-200" : "text-slate-500"}`}
                               strokeWidth={2}
                               aria-hidden="true"
                             />
-                            <span>{item.title}</span>
+                            <span className="truncate">{item.title}</span>
                           </span>
-                          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`} aria-hidden="true" />
+                          <span className={`inline-flex shrink-0 items-center gap-1 text-[9.5px] font-semibold ${severityMeta.tone}`}>
+                            <span className={`h-1.5 w-1.5 rounded-full ${severityMeta.dot}`} aria-hidden="true" />
+                            <span>{severityMeta.label}</span>
+                          </span>
                         </div>
                         <span
-                          className={`mt-1 truncate text-[11px] font-semibold ${
+                          className={`mt-1 line-clamp-2 text-[11.5px] font-semibold leading-snug tabular-nums ${
                             active ? "text-white" : "text-slate-950"
                           }`}
                         >
                           {item.headline}
                         </span>
                         <span
-                          className={`truncate text-[10px] ${
+                          className={`mt-0.5 line-clamp-2 text-[10.5px] leading-snug tabular-nums ${
                             active ? "text-slate-300" : "text-slate-500"
                           }`}
                         >
@@ -1671,144 +1676,113 @@ export default function HomePage() {
               {/* Baris 1: Koridor Detail Semeru (Status PVMBG + VONA) */}
               <div className="flex items-start justify-between gap-2 border-t border-slate-100 pt-2.5">
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h1 className="text-[14.5px] font-semibold tracking-[-0.015em] text-slate-950">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h1 className="text-[14px] font-semibold tracking-[-0.015em] text-slate-950">
                       Koridor Detail: {officialSummary.volcanoName}
                     </h1>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                    <Badge variant="critical" className="px-2.5 py-0.5">
                       {officialSummary.statusText ?? "Menunggu cache"}
-                    </span>
+                    </Badge>
                     {officialSummary.vonaCode && (
-                      <span className="mono-num inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800 ring-1 ring-amber-200">
-                        VONA {officialSummary.vonaCode}
-                      </span>
+                      <Badge variant="vona">VONA {officialSummary.vonaCode}</Badge>
                     )}
                   </div>
                 </div>
               </div>
 
-              {/* Strip Rekomendasi Resmi PVMBG (ringkas 1 baris + buka utuh) */}
+              {/* Accordion Rekomendasi Resmi PVMBG (shadcn CollapsibleCard) */}
               {officialSummary.recommendation && (
-                <div className="mt-2.5 rounded-xl bg-slate-50 px-3 py-2 ring-1 ring-slate-200/80">
-                  <button
-                    type="button"
-                    onClick={() => setShowFullRecommendation((v) => !v)}
-                    aria-expanded={showFullRecommendation}
-                    className="flex w-full items-center justify-between gap-2 text-left text-[11.5px]"
-                  >
-                    <span className="min-w-0 truncate text-slate-600">
+                <CollapsibleCard
+                  open={showFullRecommendation}
+                  onToggle={() => setShowFullRecommendation((v) => !v)}
+                  toggleLabel={showFullRecommendation ? "Tutup" : "Utuh"}
+                  className="mt-2.5 bg-slate-50 ring-slate-200/80"
+                  trigger={
+                    <span className="line-clamp-2 text-[11.5px] leading-snug text-slate-600">
                       <span className="font-semibold text-slate-900">Rekomendasi PVMBG: </span>
                       {firstMeaningfulLine(officialSummary.recommendation)}
                     </span>
-                    <span className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-slate-900">
-                      <span>{showFullRecommendation ? "Tutup" : "Utuh"}</span>
-                      {showFullRecommendation ? (
-                        <ChevronUp className="h-3.5 w-3.5 text-slate-500" />
-                      ) : (
-                        <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
-                      )}
-                    </span>
-                  </button>
-                  {showFullRecommendation && (
-                    <p className="ops-scroll mt-2 max-h-44 overflow-y-auto whitespace-pre-line border-t border-slate-200/80 pt-2 text-[11.5px] leading-relaxed text-slate-700">
-                      {officialSummary.recommendation}
-                    </p>
-                  )}
-                </div>
+                  }
+                >
+                  <p className="ops-scroll max-h-48 overflow-y-auto whitespace-pre-line border-t border-slate-200/80 pt-2 text-[12px] leading-[1.6] text-slate-700">
+                    {officialSummary.recommendation}
+                  </p>
+                </CollapsibleCard>
               )}
 
-              {/* Kartu Ringkas Peringatan Cuaca BMKG (Jawa Timur) — Atribusi Terpisah dari PVMBG & Open-Meteo */}
+              {/* Accordion Peringatan Cuaca BMKG (Jawa Timur) — Atribusi Terpisah dari PVMBG & Open-Meteo */}
               {bmkgNowcast && (
-                <div
-                  className={`mt-2 rounded-xl px-3 py-2 ring-1 ${
+                <CollapsibleCard
+                  open={showFullBmkg}
+                  onToggle={() => setShowFullBmkg((v) => !v)}
+                  toggleLabel={showFullBmkg ? "Tutup" : "Detail"}
+                  className={`mt-2 ${
                     bmkgNowcast.has_active_alert
                       ? "bg-amber-50/75 ring-amber-200/90"
                       : "bg-slate-50/80 ring-slate-200/80"
                   }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setShowFullBmkg((v) => !v)}
-                    aria-expanded={showFullBmkg}
-                    className="flex w-full items-center justify-between gap-2 text-left text-[11.5px]"
-                  >
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <CloudLightning
-                        className={`h-3.5 w-3.5 shrink-0 ${
-                          bmkgNowcast.has_active_alert ? "text-amber-700" : "text-slate-400"
-                        }`}
-                        strokeWidth={2}
-                        aria-hidden="true"
-                      />
-                      <span className="truncate font-semibold text-slate-900">
-                        Peringatan Cuaca BMKG (Jawa Timur)
-                      </span>
-                      <span
-                        className={`shrink-0 rounded-full px-2 py-0.2 text-[10px] font-semibold ${
-                          bmkgNowcast.has_active_alert
-                            ? "bg-amber-600 text-white"
-                            : "bg-slate-200/80 text-slate-600"
-                        }`}
-                      >
-                        {bmkgNowcast.has_active_alert
-                          ? bmkgNowcast.corridor_affected
-                            ? "Koridor terdampak"
-                            : "Aktif"
-                          : "Kondusif"}
-                      </span>
-                    </span>
-                    <span className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-slate-700">
-                      <span>{showFullBmkg ? "Tutup" : "Detail"}</span>
-                      {showFullBmkg ? (
-                        <ChevronUp className="h-3.5 w-3.5 text-slate-500" />
-                      ) : (
-                        <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
-                      )}
-                    </span>
-                  </button>
-
-                  <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-[10.5px] text-slate-600">
-                    <span className="truncate font-medium text-slate-800">{bmkgNowcast.title}</span>
-                    <span className="shrink-0 font-medium text-slate-500">
-                      Sumber Peringatan Cuaca: BMKG
-                    </span>
-                  </div>
-
-                  {showFullBmkg && (
-                    <div className="mt-2 space-y-1.5 border-t border-amber-200/70 pt-2 text-[11px] leading-relaxed text-slate-700">
-                      {bmkgNowcast.corridor_areas.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1">
-                          <span className="text-[10.5px] font-semibold text-amber-950">
-                            Kecamatan koridor:
-                          </span>
-                          {bmkgNowcast.corridor_areas.map((area) => (
-                            <span
-                              key={area}
-                              className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-amber-900 ring-1 ring-amber-200"
-                            >
-                              {area}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                      <p className="ops-scroll max-h-28 overflow-y-auto text-[11px] text-slate-700">
-                        {bmkgNowcast.description}
-                      </p>
-                      <p className="mono-num text-[10px] text-slate-500">
-                        Terbit: {formatClockWib(bmkgNowcast.published_at)}
-                        {bmkgNowcast.expires_at ? ` · Berlaku s.d. ${formatClockWib(bmkgNowcast.expires_at)}` : ""}
-                        {" · "}Konteks potensi hujan pemicu lahar &amp; longsor
+                  trigger={
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <CloudLightning
+                          className={`h-3.5 w-3.5 shrink-0 ${
+                            bmkgNowcast.has_active_alert ? "text-amber-700" : "text-slate-400"
+                          }`}
+                          strokeWidth={2}
+                          aria-hidden="true"
+                        />
+                        <span className="text-[11.5px] font-semibold leading-snug text-slate-900">
+                          Peringatan Cuaca BMKG (Jawa Timur)
+                        </span>
+                        <Badge variant={bmkgNowcast.has_active_alert ? "warning" : "safe"} className="text-[10px]">
+                          {bmkgNowcast.has_active_alert
+                            ? bmkgNowcast.corridor_affected
+                              ? "Koridor terdampak"
+                              : "Aktif"
+                            : "Kondusif"}
+                        </Badge>
+                      </div>
+                      <p className="line-clamp-2 text-[10.5px] leading-snug text-slate-600">
+                        <span className="font-medium text-slate-800">{bmkgNowcast.title}</span>
+                        {" · "}
+                        <span className="text-slate-500">Sumber Peringatan Cuaca: BMKG</span>
                       </p>
                     </div>
-                  )}
-                </div>
+                  }
+                >
+                  <div className="space-y-1.5 border-t border-amber-200/70 pt-2 text-[11.5px] leading-relaxed text-slate-700">
+                    {bmkgNowcast.corridor_areas.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className="text-[10.5px] font-semibold text-amber-950">
+                          Kecamatan koridor:
+                        </span>
+                        {bmkgNowcast.corridor_areas.map((area) => (
+                          <span
+                            key={area}
+                            className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-amber-900 ring-1 ring-amber-200"
+                          >
+                            {area}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <p className="ops-scroll max-h-28 overflow-y-auto text-[11.5px] text-slate-700">
+                      {bmkgNowcast.description}
+                    </p>
+                    <p className="text-[10.5px] text-slate-500 tabular-nums">
+                      Terbit: {formatClockWib(bmkgNowcast.published_at)}
+                      {bmkgNowcast.expires_at ? ` · Berlaku s.d. ${formatClockWib(bmkgNowcast.expires_at)}` : ""}
+                      {" · "}Konteks potensi hujan pemicu lahar &amp; longsor
+                    </p>
+                  </div>
+                </CollapsibleCard>
               )}
 
-              {/* Filter Jenis Bencana (4 Bencana Geologi) */}
+              {/* Filter Jenis Bencana (4 Bencana Geologi) dengan fade-edge scroll indicator */}
               <div
                 role="group"
                 aria-label="Filter jenis bencana geologi"
-                className="no-scrollbar mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5"
+                className="no-scrollbar scroll-fade-x mt-2.5 flex items-center gap-1.5 overflow-x-auto pr-6 pb-0.5"
               >
                 {HAZARD_FILTER_OPTIONS.map((opt) => {
                   const active = hazardFilter === opt.id;
@@ -1818,7 +1792,7 @@ export default function HomePage() {
                       type="button"
                       aria-pressed={active}
                       onClick={() => setHazardFilter(opt.id)}
-                      className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                      className={`inline-flex min-h-8 shrink-0 items-center rounded-full px-3 py-1 text-[11.5px] font-semibold transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98] ${
                         active
                           ? "bg-slate-900 text-white shadow-2xs"
                           : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50 hover:text-slate-950"
@@ -1830,11 +1804,11 @@ export default function HomePage() {
                 })}
               </div>
 
-              {/* Filter Sektor ala Airbnb Pill Bar */}
+              {/* Filter Sektor ala Airbnb Pill Bar dengan fade-edge scroll indicator */}
               <div
                 role="tablist"
                 aria-label="Filter sektor fasilitas vital"
-                className="no-scrollbar mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5"
+                className="no-scrollbar scroll-fade-x mt-2 flex items-center gap-1.5 overflow-x-auto pr-6 pb-0.5"
               >
                 {SECTOR_OPTIONS.map((opt) => {
                   const active = sectorFilter === opt.id;
@@ -1845,7 +1819,7 @@ export default function HomePage() {
                       role="tab"
                       aria-selected={active}
                       onClick={() => setSectorFilter(opt.id)}
-                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
+                      className={`inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98] ${
                         active
                           ? "bg-slate-900 text-white shadow-2xs"
                           : "bg-slate-100/90 text-slate-600 hover:bg-slate-200/70 hover:text-slate-950"
@@ -1853,7 +1827,7 @@ export default function HomePage() {
                     >
                       <span>{opt.shortLabel}</span>
                       <span
-                        className={`mono-num text-[10.5px] ${
+                        className={`text-[11px] font-semibold tabular-nums ${
                           active ? "text-slate-300" : "text-slate-400"
                         }`}
                       >
@@ -1864,7 +1838,7 @@ export default function HomePage() {
                 })}
               </div>
 
-              {/* Filter Prioritas Ringkas + Konteks Cuaca Open-Meteo */}
+              {/* Filter Prioritas Ringkas + Konteks Cuaca Open-Meteo (konsisten tabular-nums) */}
               <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
                 <div className="flex items-center gap-1" role="group" aria-label="Filter prioritas">
                   {(
@@ -1899,7 +1873,7 @@ export default function HomePage() {
                         type="button"
                         onClick={() => togglePriorityFilter(item.tier)}
                         aria-pressed={isSelected}
-                        className={`mono-num inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-all ${
+                        className={`inline-flex min-h-7 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98] ${
                           isSelected ? item.active : item.idle
                         }`}
                       >
@@ -1915,7 +1889,7 @@ export default function HomePage() {
                     <button
                       type="button"
                       onClick={() => setPriorityFilter("all")}
-                      className="ml-1 text-[11px] font-medium text-slate-500 hover:text-slate-900"
+                      className="ml-1 text-[11px] font-semibold text-slate-500 hover:text-slate-900"
                     >
                       Reset
                     </button>
@@ -1924,37 +1898,28 @@ export default function HomePage() {
 
                 {weather && (
                   <div
-                    className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-500"
+                    className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-500 tabular-nums"
                     title="Sumber Konteks Cuaca & Udara: Open-Meteo (CC BY 4.0)"
                   >
                     <span>Open-Meteo (CC BY 4.0){weather.is_stale ? " · cache" : ""}</span>
                     <span className="inline-flex items-center gap-1">
                       <CloudRain className="h-3 w-3 text-p3-fg" strokeWidth={2} aria-hidden="true" />
-                      <span className="mono-num font-medium text-slate-800">
-                        {weather.rainMm1h.toFixed(1)}
-                      </span>
-                      <span>mm/j</span>
+                      <span className="font-semibold text-slate-800">{weather.rainMm1h.toFixed(1)} mm/j</span>
                     </span>
                     <span className="inline-flex items-center gap-1">
                       <Wind className="h-3 w-3 text-slate-400" strokeWidth={2} aria-hidden="true" />
-                      <span className="mono-num font-medium text-slate-800">
-                        {weather.windSpeedKmh.toFixed(1)}
-                      </span>
-                      <span>km/j</span>
+                      <span className="font-semibold text-slate-800">{weather.windSpeedKmh.toFixed(1)} km/j</span>
                     </span>
                     <span>
-                      PM2.5{" "}
-                      <span className="mono-num font-medium text-slate-800">
-                        {weather.pm25.toFixed(0)} µg/m³
-                      </span>
+                      PM2.5 <span className="font-semibold text-slate-800">{weather.pm25.toFixed(0)} µg/m³</span>
                     </span>
                   </div>
                 )}
               </div>
             </div>
 
-            {/* Antrean Fasilitas Vital Bersih (Airbnb × Linear List — NOL 40 bar pelangi berulang) */}
-            <div className="bg-white px-3 py-2">
+            {/* Antrean Fasilitas Vital Bersih (pb-8 agar item terbawah tidak pernah terpotong footer) */}
+            <div className="bg-white px-3 pt-2 pb-8">
               {loadError && (
                 <div
                   role="alert"
@@ -2031,11 +1996,11 @@ export default function HomePage() {
                       <button
                         type="button"
                         onClick={() => handleSelectAsset(asset)}
-                        className="group flex w-full items-center justify-between gap-3 rounded-xl px-2.5 py-2.5 text-left transition-colors hover:bg-slate-50"
+                        className="group flex w-full items-center justify-between gap-3 rounded-xl px-2.5 py-2.5 text-left transition-[background-color,transform] duration-150 ease-out hover:bg-slate-50 active:scale-[0.99]"
                       >
-                        <div className="flex min-w-0 items-center gap-3">
+                        <div className="flex min-w-0 items-start gap-3">
                           <span
-                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-transform group-hover:scale-[1.03] ${sectorTileClasses(
+                            className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-transform duration-150 ease-out group-hover:scale-[1.03] ${sectorTileClasses(
                               asset.priority,
                             )}`}
                           >
@@ -2043,55 +2008,53 @@ export default function HomePage() {
                           </span>
 
                           <div className="min-w-0">
-                            <p className="truncate text-[13.5px] font-semibold leading-snug tracking-[-0.01em] text-slate-900 group-hover:text-slate-950">
+                            <p className="line-clamp-2 text-[13.5px] font-semibold leading-snug tracking-[-0.01em] text-slate-900 group-hover:text-slate-950">
                               {asset.name}
                             </p>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-slate-500">
+                            {/* Metadata tanpa trailing middot gantung & angka konsisten tabular-nums */}
+                            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11.5px] text-slate-500 tabular-nums">
                               <span>{sectorLabel(asset.sector)}</span>
-                              <span className="text-slate-300">·</span>
-                              <span className="inline-flex items-center gap-1">
+                              <span className="inline-flex items-center gap-1 text-slate-600">
                                 <Users className="h-3 w-3 text-slate-400" strokeWidth={1.8} aria-hidden="true" />
-                                <span className="mono-num">
-                                  {asset.dependent_pop.toLocaleString("id-ID")}
-                                </span>
+                                <span>{asset.dependent_pop.toLocaleString("id-ID")}</span>
                               </span>
                               {asset.max_detour_km !== null && asset.max_detour_km > 0 && (
-                                <>
-                                  <span className="text-slate-300">·</span>
-                                  <span className="mono-num font-medium text-p2-fg">
-                                    +{asset.max_detour_km.toFixed(0)} km
-                                  </span>
-                                </>
+                                <span className="font-semibold text-p2-fg">
+                                  +{asset.max_detour_km.toFixed(0)} km
+                                </span>
                               )}
                               {asset.inspection_status === "ditutup" && (
-                                <span className="rounded-full bg-red-100 px-1.5 py-0.2 text-[10px] font-semibold text-red-800">
+                                <Badge variant="critical" className="px-1.5 py-0 text-[10px]">
                                   Ditutup
-                                </span>
+                                </Badge>
                               )}
                               {asset.inspection_status === "aman" && (
-                                <span className="rounded-full bg-emerald-100 px-1.5 py-0.2 text-[10px] font-semibold text-emerald-800">
+                                <Badge variant="safe" className="px-1.5 py-0 text-[10px]">
                                   Aman
-                                </span>
+                                </Badge>
                               )}
                               {asset.road_signals_count > 0 && (
-                                <span className="mono-num rounded-full bg-amber-100 px-1.5 py-0.2 text-[10px] font-semibold text-amber-900">
+                                <Badge variant="warning" className="px-1.5 py-0 text-[10px]">
                                   {asset.road_signals_count} sinyal
-                                </span>
+                                </Badge>
                               )}
                             </div>
                           </div>
                         </div>
 
-                        <div className="flex shrink-0 items-center gap-2">
+                        <div className="flex shrink-0 items-center gap-1.5">
                           <span
-                            className={`mono-num inline-flex min-w-[40px] items-center justify-center rounded-full px-2.5 py-1 text-xs font-bold ${priorityScorePillClasses(
+                            title={`Skor prioritas inspeksi ${asset.total_score} dari 100 (${asset.priority})`}
+                            aria-label={`Prioritas ${asset.priority}, skor ${asset.total_score} dari 100`}
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] font-bold tabular-nums ${priorityScorePillClasses(
                               asset.priority,
                             )}`}
                           >
-                            {asset.total_score}
+                            <span className="text-[10px] font-semibold opacity-85">{asset.priority}</span>
+                            <span>{asset.total_score}</span>
                           </span>
                           <ChevronRight
-                            className="h-4 w-4 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-slate-700"
+                            className="h-4 w-4 text-slate-300 transition-transform duration-150 ease-out group-hover:translate-x-0.5 group-hover:text-slate-700"
                             strokeWidth={2}
                             aria-hidden="true"
                           />
@@ -2105,8 +2068,8 @@ export default function HomePage() {
           </div>
         )} />
       ) : (
-        /* Mode Publik Tanpa Login: Cek Rute & Zona Warga (Watch Duty × Apple Maps Craft) */
-        <div className="ops-scroll min-h-0 flex-1 overflow-y-auto bg-slate-50/50 p-5">
+        /* Mode Publik Tanpa Login: Cek Rute & Zona Warga (pb-10 agar item bawah tidak terpotong footer) */
+        <div className="ops-scroll min-h-0 flex-1 overflow-y-auto bg-slate-50/50 p-4 pb-10 sm:p-5 sm:pb-10">
           <PublicVillageView onStart={handleGpsStart} onStop={handleGpsStop} onPosition={handleGpsPosition} onUnavailable={clearGpsResult} suspended={simulationActive || routeLoading || !isOnline}
             offlineRouteStatus={offlineRouteStatus}
             onSaveOfflineRoute={!savingRoute && !routeLoading && villageRouteData?.village.name === selectedVillage &&
@@ -2699,7 +2662,7 @@ export default function HomePage() {
 
         <aside
           aria-label="Panel Operasional LokaSiaga"
-          className={`absolute inset-x-0 bottom-0 z-20 flex min-h-0 flex-col overflow-hidden rounded-t-2xl border-t border-slate-200 bg-white shadow-[0_-10px_30px_rgba(15,23,42,0.14)] transition-[height] duration-200 lg:static lg:inset-auto lg:z-auto lg:h-full lg:w-[38%] lg:rounded-none lg:border-t-0 lg:border-l lg:border-slate-200/80 lg:shadow-none ${sheetHeightClass}`}
+          className={`absolute inset-x-0 bottom-0 z-20 flex min-h-0 flex-col overflow-hidden rounded-t-2xl border-t border-slate-200 bg-white shadow-[0_-10px_30px_rgba(15,23,42,0.14)] transition-[height] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] lg:static lg:inset-auto lg:z-auto lg:h-full lg:w-[38%] lg:rounded-none lg:border-t-0 lg:border-l lg:border-slate-200/80 lg:shadow-none ${sheetHeightClass}`}
         >
           {/* Mobile/Tablet Bottom-Sheet Handle: bisa ditarik naik/turun sampai bawah penuh (90% peta terbuka) */}
           <div
@@ -2723,10 +2686,10 @@ export default function HomePage() {
               >
                 <Compass className="h-3.5 w-3.5 shrink-0 text-slate-500" strokeWidth={2} aria-hidden="true" />
                 {mode === "posko" ? (
-                  <span className="truncate">
+                  <span className="truncate tabular-nums">
                     Panel Posko ·{" "}
-                    <span className="mono-num text-p1-fg">{counts.p1} P1</span> /{" "}
-                    <span className="mono-num text-p2-fg">{counts.p2} P2</span>
+                    <span className="text-p1-fg">{counts.p1} P1</span> /{" "}
+                    <span className="text-p2-fg">{counts.p2} P2</span>
                   </span>
                 ) : (
                   <span className="truncate">Cek Rute &amp; Zona Warga</span>
@@ -2742,7 +2705,7 @@ export default function HomePage() {
                       setSheetSnap("collapsed");
                     }}
                     aria-label="Turunkan panel ke bawah"
-                    className="inline-flex items-center gap-0.5 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-200"
+                    className="inline-flex items-center gap-0.5 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-700 transition-[background-color,transform] duration-150 ease-out hover:bg-slate-200 active:scale-[0.98]"
                   >
                     <span>Turun</span>
                     <ChevronDown className="h-3.5 w-3.5" />
@@ -2756,7 +2719,7 @@ export default function HomePage() {
                       setSheetSnap(sheetSnap === "collapsed" ? "half" : "full");
                     }}
                     aria-label={sheetSnap === "collapsed" ? "Buka panel" : "Perbesar panel penuh"}
-                    className="inline-flex items-center gap-0.5 rounded-full bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800"
+                    className="inline-flex items-center gap-0.5 rounded-full bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white transition-[background-color,transform] duration-150 ease-out hover:bg-slate-800 active:scale-[0.98]"
                   >
                     <span>{sheetSnap === "collapsed" ? "Buka" : "Penuh"}</span>
                     <ChevronUp className="h-3.5 w-3.5" />

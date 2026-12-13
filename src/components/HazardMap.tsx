@@ -1884,7 +1884,7 @@ export function HazardMap({
 
         {/* Popover Layer Peta Ringkas */}
         {layersMenuOpen && (
-          <div className="pointer-events-auto mt-2 w-60 rounded-2xl bg-white/98 p-3 text-xs shadow-[0_10px_28px_rgba(15,23,42,0.16)] ring-1 ring-slate-900/10 backdrop-blur-xs">
+          <div className="ui-popover-enter pointer-events-auto mt-2 w-60 rounded-2xl bg-white/98 p-3 text-xs shadow-[0_10px_28px_rgba(15,23,42,0.16)] ring-1 ring-slate-900/10 backdrop-blur-xs">
             <div className="mb-2 flex items-center justify-between">
               <span className="text-[11px] font-semibold text-slate-500">Layer &amp; Tampilan Peta</span>
               <button

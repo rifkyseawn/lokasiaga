@@ -1,3 +1,5 @@
+import { normalizeIndonesianRegionText, truncateAtWord } from "./format";
+
 export type NationalHazardFilter = "all" | "volcano" | "quake" | "tsunami" | "landslide";
 
 export interface NationalVolcanoItem {
@@ -283,7 +285,7 @@ function parseGroundMovementRecord(entry: Record<string, unknown>, extraRec?: un
     district,
     village,
     datetime: asText(laporan.local_datetime) ?? asText(laporan.iso_datetime) ?? asText(laporan.local_date),
-    vulnerability: kerentanan ? kerentanan.slice(0, 220) : null,
+    vulnerability: kerentanan ? truncateAtWord(kerentanan, 260) : null,
     description: desc,
     recommendation: extractRecommendationList(extraRec ?? entry.rekomendasi ?? laporan.rekomendasi),
     shareUrl: safeMagmaLink(asRecord(entry.share)?.url) ?? safeMagmaLink(laporan.url),
@@ -454,6 +456,13 @@ export function extractNationalHazards(overview: Record<string, unknown> | null)
     .slice(0, 3);
   const latestGm = groundMovements[0] ?? null;
 
+  const latestEqPlace = latestEq ? normalizeIndonesianRegionText(latestEq.location) : null;
+  const latestGmPlace = latestGm
+    ? normalizeIndonesianRegionText(
+        [latestGm.regency ?? latestGm.district, latestGm.province].filter(Boolean).join(", ") || latestGm.title,
+      )
+    : null;
+
   const summaryCards: NationalHazardSummaryCard[] = [
     {
       kind: "volcano",
@@ -474,10 +483,10 @@ export function extractNationalHazards(overview: Record<string, unknown> | null)
       kind: "quake",
       title: "Gempa Bumi",
       headline: latestEq
-        ? `M ${latestEq.magnitude !== null ? latestEq.magnitude.toFixed(1) : "—"} · ${latestEq.location}`
+        ? `M ${latestEq.magnitude !== null ? latestEq.magnitude.toFixed(1) : "—"} · ${latestEqPlace}`
         : "Menunggu cache",
       detail: latestEq
-        ? `${latestEq.depthKm !== null ? `Kedalaman ${latestEq.depthKm} km · ` : ""}${earthquakes.length} kajian geologi PVMBG`
+        ? `${latestEq.depthKm !== null ? `Kedalaman ${latestEq.depthKm} km · ` : ""}${earthquakes.length} kajian PVMBG`
         : "Belum ada kajian gempa di cache",
       severity:
         latestEq?.magnitude !== null && latestEq?.magnitude !== undefined && latestEq.magnitude >= 6.0
@@ -493,7 +502,7 @@ export function extractNationalHazards(overview: Record<string, unknown> | null)
       title: "Tsunami",
       headline: tsunami.statusLabel,
       detail: latestEq
-        ? `Rilis terakhir: ${latestEq.location} (${earthquakes.length} kajian dicek)`
+        ? `Rilis terakhir: ${latestEqPlace} (${earthquakes.length} kajian)`
         : "Status dipantau dari rilis gempa PVMBG",
       severity: tsunami.hasActivePotential ? "critical" : "normal",
       count: tsunamiActiveEvents.length,
@@ -502,9 +511,7 @@ export function extractNationalHazards(overview: Record<string, unknown> | null)
     {
       kind: "landslide",
       title: "Gerakan Tanah",
-      headline: latestGm
-        ? [latestGm.regency ?? latestGm.district, latestGm.province].filter(Boolean).join(", ") || latestGm.title
-        : "Menunggu cache",
+      headline: latestGmPlace ?? "Menunggu cache",
       detail: latestGm
         ? `${groundMovements.length} tanggapan lapangan PVMBG`
         : "Belum ada laporan gerakan tanah di cache",
