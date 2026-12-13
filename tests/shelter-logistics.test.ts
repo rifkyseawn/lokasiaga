@@ -465,7 +465,7 @@ describe("Kesetaraan Nasional (Sama Rata Semeru & Seluruh Bencana/Daerah Indones
 
     const globalsCss = readFileSync(path.join(process.cwd(), "src/app/globals.css"), "utf8");
     expect(globalsCss).toContain(".maplibregl-popup {");
-    expect(globalsCss).toContain("z-index: 60 !important;");
+    expect(globalsCss).toContain("z-index: 80 !important;");
 
     // Pastikan rute nasional di daerah daratan (mis. G. Marapi / G. Talang / G. Merapi) memakai geometri jalan asli OSM pre-snapped (bukan garis melengkung acak)
     const roadGeoms = JSON.parse(

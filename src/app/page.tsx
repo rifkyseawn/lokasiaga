@@ -453,6 +453,7 @@ export default function HomePage() {
   const [officerFeedback, setOfficerFeedback] = useState<string | null>(null);
   const [resetPending, setResetPending] = useState(false);
   const [showFullRecommendation, setShowFullRecommendation] = useState(false);
+  const [showAssetPvmbgRec, setShowAssetPvmbgRec] = useState(false);
   const [showNationalSummary, setShowNationalSummary] = useState(false);
   const [showCorridorInfo, setShowCorridorInfo] = useState(false);
   const [showPublicPvmbgRec, setShowPublicPvmbgRec] = useState(false);
@@ -725,6 +726,7 @@ export default function HomePage() {
   const handleSelectAsset = useCallback(
     (asset: PriorityAssetItem) => {
       setSelectedAssetId(asset.asset_id);
+      setShowAssetPvmbgRec(false);
       setSelectedShelterId(null);
       setBridgeImpact(null);
       setHighlightedPoint(null);
@@ -1294,6 +1296,17 @@ export default function HomePage() {
     roadReportVersion.current++;
     setRoadReportPending(false);
     setRoadReportStatus(null);
+    // Pertahankan wilayah bencana aktif saat beralih dari Mode Posko ke Mode Warga (jangan melompat balik ke Semeru!)
+    if (next === "public" && activeRegionId && activeRegionId !== SEMERU_REGION_ID) {
+      const targetKey = `hotspot:${activeRegionId}`;
+      if (selectedVillage !== targetKey) {
+        localAvoidedRef.current = [];
+        setLocalAvoidedAssetIds([]);
+        setVillageRouteData(null);
+        setSelectedVillage(targetKey);
+        try { sessionStorage.setItem("lokasiaga-village", targetKey); } catch { /* Optional browser preference. */ }
+      }
+    }
     setMode(next);
     try { sessionStorage.setItem("lokasiaga-mode", next); } catch { /* Optional browser preference. */ }
   };
@@ -2038,80 +2051,15 @@ export default function HomePage() {
                     />
                   </div>
 
-                  {/* Dampak Jalur & Pengalihan untuk Jembatan Nasional + Profil Titik Bahaya MAGMA */}
-                  {selectedAsset.analysis_mode === "hazard_radius" ? (
-                    <div className="mt-4 space-y-3">
-                      <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-3.5 text-xs">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="font-semibold text-slate-900">
-                              Titik bahaya terdekat: {selectedAsset.hotspot_name ?? "Hotspot MAGMA"}
-                            </p>
-                            <p className="mt-0.5 text-[11px] text-slate-500">
-                              {selectedAsset.hotspot_status_text ?? "Status aktif PVMBG"} · Radius evaluasi 15 km
-                            </p>
-                          </div>
-                          <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-900 tabular-nums">
-                            {selectedAsset.distance_to_hazard_km !== null && selectedAsset.distance_to_hazard_km !== undefined
-                              ? `${selectedAsset.distance_to_hazard_km.toFixed(1)} km`
-                              : "≤15 km"}
-                          </span>
-                        </div>
-
-                        {selectedAsset.official_recommendation && (
-                          <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
-                            <p className="text-[10.5px] font-semibold text-slate-500">
-                              Rekomendasi resmi PVMBG (utuh dari cache MAGMA)
-                            </p>
-                            <p className="ops-scroll mt-1.5 max-h-40 overflow-y-auto whitespace-pre-line text-[11.5px] leading-[1.55] text-slate-800">
-                              {selectedAsset.official_recommendation}
-                            </p>
-                          </div>
-                        )}
-                      </div>
-
-                      {selectedAsset.sector === "pu_bridge" && (
-                        <div className="space-y-2.5 rounded-xl border border-slate-200 border-l-2 border-l-amber-600 bg-white p-3.5 text-xs">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <p className="font-semibold text-slate-900">Dampak Jalur &amp; Rute Pengalihan</p>
-                              <p className="mt-0.5 text-[11px] leading-snug text-slate-500">
-                                {routeLoading
-                                  ? "Menghitung dampak jalur dan rute pengalihan wilayah ini..."
-                                  : (bridgeImpact?.alternate_route?.reachable || activeRoute?.reachable)
-                                    ? `Jalur pengalihan aman menuju ${(bridgeImpact?.alternate_route ?? activeRoute)?.target_name ?? "titik pengungsian"} tersedia.`
-                                    : "Pantau pengalihan jalur menuju titik pengungsian aman terdekat."}
-                              </p>
-                            </div>
-                            {bridgeImpact?.max_detour_km !== null && bridgeImpact?.max_detour_km !== undefined && bridgeImpact.max_detour_km > 0 && (
-                              <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200/80 tabular-nums">
-                                +{bridgeImpact.max_detour_km.toFixed(1)} km
-                              </span>
-                            )}
-                          </div>
-                          {(bridgeImpact?.alternate_route?.reachable || activeRoute?.reachable) && (
-                            <button
-                              type="button"
-                              onClick={handleViewBridgeAlternateRoute}
-                              className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white transition-colors hover:bg-slate-800"
-                            >
-                              <Route className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
-                              <span className="tabular-nums">
-                                Lihat Rute Alternatif di Peta (
-                                {(bridgeImpact?.alternate_route ?? activeRoute)?.distance_km?.toFixed(1) ?? "--"} km)
-                              </span>
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  ) : selectedAsset.sector === "health_facility" ? (
+                  {/* Aksi & Dampak Operasional Terpadu (100% setara antara G. Semeru dan seluruh 48 wilayah nasional) */}
+                  {selectedAsset.sector === "health_facility" ? (
                     <div className="mt-4 rounded-xl border border-slate-200 border-l-2 border-l-emerald-600 bg-white p-3.5 text-xs">
                       <p className="font-semibold text-slate-900">
                         Fasilitas kesehatan rujukan tujuan evakuasi
                       </p>
                       <p className="mt-0.5 text-[11px] text-slate-500">
-                        Dipakai sebagai simpul tujuan aman untuk rute evakuasi darurat medis koridor Semeru.
+                        Dipakai sebagai simpul tujuan aman untuk rute evakuasi darurat medis wilayah{" "}
+                        {selectedAsset.hotspot_name ?? "Gunung Semeru"}.
                       </p>
                     </div>
                   ) : selectedAsset.sector === "pu_bridge" ? (
@@ -2123,8 +2071,8 @@ export default function HomePage() {
                             {routeLoading
                               ? "Menghitung dampak jalur dan rute pengalihan..."
                               : (bridgeImpact?.alternate_route?.reachable || activeRoute?.reachable)
-                                ? `Jalur pengalihan aman menuju ${(bridgeImpact?.alternate_route ?? activeRoute)?.target_name ?? "simpul aman"} tersedia.`
-                                : "Ruas ini memengaruhi akses koridor Semeru; pantau pengalihan via jalur Malang / Lumajang."}
+                                ? `Jalur pengalihan aman menuju ${(bridgeImpact?.alternate_route ?? activeRoute)?.target_name ?? "titik pengungsian"} tersedia.`
+                                : `Pantau pengalihan jalur aman di sekitar ${selectedAsset.hotspot_name ?? "Gunung Semeru"}.`}
                           </p>
                         </div>
                         {(bridgeImpact?.max_detour_km ?? selectedAsset.max_detour_km) !== null &&
@@ -2135,17 +2083,19 @@ export default function HomePage() {
                           )}
                       </div>
 
-                      {((bridgeImpact?.affected_villages.length ?? 0) > 0 || selectedAssetLinkedShelters.length > 0) && (
+                      {((bridgeImpact?.affected_villages.length ?? 0) > 0 ||
+                        selectedAsset.dependent_villages.length > 0 ||
+                        selectedAssetLinkedShelters.length > 0) && (
                         <div className="space-y-1 border-t border-slate-100 pt-2 text-[11px]">
                           {selectedAssetLinkedShelters.length > 0 && (
                             <p className="text-slate-700">
                               <span className="font-semibold text-slate-900">Posko suplai: </span>
-                              {selectedAssetLinkedShelters.map((s) => s.name).join(", ")}
+                              {selectedAssetLinkedShelters.slice(0, 4).map((s) => s.name).join(", ")}
                             </p>
                           )}
                           {(bridgeImpact?.affected_villages ?? selectedAsset.dependent_villages).length > 0 && (
                             <p className="text-slate-500">
-                              <span className="font-semibold text-slate-700">Desa bergantung: </span>
+                              <span className="font-semibold text-slate-700">Wilayah terkait: </span>
                               {(bridgeImpact?.affected_villages ?? selectedAsset.dependent_villages).join(", ")}
                             </p>
                           )}
@@ -2189,8 +2139,49 @@ export default function HomePage() {
                         </div>
                       ) : (
                         <p className="text-xs leading-snug text-slate-600">
-                          Akses operasional aset ini dipantau dari simpul koridor aman Lumajang dan Malang.
+                          Akses operasional aset ini dipantau dari simpul aman wilayah{" "}
+                          {selectedAsset.hotspot_name ?? "Gunung Semeru"}.
                         </p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Konteks Bahaya MAGMA & Rekomendasi PVMBG (Collapsible — Verbatim, tidak menenggelamkan aksi utama) */}
+                  {selectedAsset.analysis_mode === "hazard_radius" && (
+                    <div className="mt-3 space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-900">
+                            {selectedAsset.hotspot_name ?? "Titik Bahaya MAGMA"}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-slate-500">
+                            {selectedAsset.hotspot_status_text ?? "Status aktif PVMBG"} · Radius evaluasi 15 km
+                          </p>
+                        </div>
+                        <span className="shrink-0 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-900 ring-1 ring-slate-200 tabular-nums">
+                          {selectedAsset.distance_to_hazard_km !== null && selectedAsset.distance_to_hazard_km !== undefined
+                            ? `${selectedAsset.distance_to_hazard_km.toFixed(1)} km`
+                            : "≤15 km"}
+                        </span>
+                      </div>
+
+                      {selectedAsset.official_recommendation && (
+                        <CollapsibleCard
+                          open={showAssetPvmbgRec}
+                          onToggle={() => setShowAssetPvmbgRec((v) => !v)}
+                          toggleLabel={showAssetPvmbgRec ? "Tutup" : "Utuh"}
+                          className="bg-white ring-slate-200"
+                          trigger={
+                            <span className="line-clamp-2 text-[11px] leading-snug text-slate-600">
+                              <span className="font-semibold text-slate-900">Rekomendasi PVMBG: </span>
+                              {firstMeaningfulLine(selectedAsset.official_recommendation)}
+                            </span>
+                          }
+                        >
+                          <p className="ops-scroll max-h-40 overflow-y-auto whitespace-pre-line border-t border-slate-100 pt-2 text-[11.5px] leading-[1.55] text-slate-800">
+                            {selectedAsset.official_recommendation}
+                          </p>
+                        </CollapsibleCard>
                       )}
                     </div>
                   )}
@@ -2308,149 +2299,78 @@ export default function HomePage() {
                   </div>
                 </section>
 
-                {/* Dampak Warga & Koridor (Graf Penuh) atau Pengungsian & Analisis Wilayah (Nasional) */}
-                {selectedAsset.analysis_mode === "hazard_radius" ? (
-                  <>
-                    <section className="border-t border-slate-100 pt-4">
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-slate-900">
-                          Pengungsian &amp; Logistik Wilayah Ini
-                        </h3>
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-medium text-slate-600">
-                          Pengungsi × Hari
-                        </span>
-                      </div>
-                      <div className="mt-2.5 space-y-2.5 rounded-xl border border-slate-200 border-l-2 border-l-emerald-600 bg-white p-3.5 text-xs">
-                        <p className="leading-snug text-slate-700">
-                          {selectedAssetLinkedShelters.length > 0 ? (
-                            <>
-                              Tersedia{" "}
-                              <span className="font-semibold text-slate-900">
-                                {selectedAssetLinkedShelters.length} titik pengungsian aman
-                              </span>{" "}
-                              untuk wilayah{" "}
-                              <span className="font-semibold text-slate-900">
-                                {selectedAsset.hotspot_name}
-                              </span>
-                              . Petugas dapat memperbarui pengungsi aktual, status kapasitas, dan permintaan logistik 1/3/7/14 hari.
-                            </>
-                          ) : (
-                            <>
-                              Kelola titik pengungsian aman, rute suplai, dan estimasi logistik 4 bencana di tab Pengungsian.
-                            </>
-                          )}
-                        </p>
-                        {selectedAssetLinkedShelters.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5">
-                            {selectedAssetLinkedShelters.slice(0, 4).map((shelter) => (
-                              <button
-                                key={shelter.id}
-                                type="button"
-                                onClick={() => handleOpenLinkedShelter(shelter)}
-                                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-800 hover:bg-white"
-                              >
-                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-hidden="true" />
-                                <span className="truncate max-w-[160px]">{shelter.name}</span>
-                                <span className="text-[10.5px] text-slate-500 tabular-nums">
-                                  {shelter.current_evacuees.toLocaleString("id-ID")}/{shelter.capacity.toLocaleString("id-ID")}
-                                </span>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => handleOpenLinkedShelter(selectedAssetLinkedShelters[0] ?? null)}
-                          className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-900 hover:bg-slate-50"
+                {/* Dampak Warga & Koridor + Pengungsian & Logistik (100% Terpadu untuk G. Semeru & Seluruh Wilayah Nasional) */}
+                <section className="border-t border-slate-100 pt-4">
+                  <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-slate-900">
+                    Dampak warga &amp; wilayah
+                  </h3>
+                  <div className="mt-3 grid grid-cols-2 gap-3">
+                    <div className="rounded-xl bg-slate-50 px-3.5 py-2.5 ring-1 ring-slate-200/70">
+                      <span className="block text-[11px] font-medium text-slate-500">
+                        {selectedAsset.dependent_pop > 0 ? "Warga terkait" : "Daya tampung posko"}
+                      </span>
+                      <span className="mono-num mt-0.5 block text-lg font-bold tracking-tight text-slate-950">
+                        {(selectedAsset.dependent_pop > 0
+                          ? selectedAsset.dependent_pop
+                          : selectedAssetLinkedShelters.reduce((sum, s) => sum + s.capacity, 0)
+                        ).toLocaleString("id-ID")}
+                        <span className="ml-1 font-sans text-xs font-normal text-slate-500">jiwa</span>
+                      </span>
+                    </div>
+                    <div className="rounded-xl bg-slate-50 px-3.5 py-2.5 ring-1 ring-slate-200/70">
+                      <span className="block text-[11px] font-medium text-slate-500">Tambahan pengalihan</span>
+                      <span
+                        className={`mono-num mt-0.5 block text-lg font-bold tracking-tight ${
+                          (bridgeImpact?.max_detour_km ?? selectedAsset.max_detour_km ?? 0) > 0
+                            ? "text-p2-fg"
+                            : "text-slate-950"
+                        }`}
+                      >
+                        {(bridgeImpact?.max_detour_km ?? selectedAsset.max_detour_km ?? 0) > 0
+                          ? `+${(bridgeImpact?.max_detour_km ?? selectedAsset.max_detour_km ?? 0).toFixed(1)} km`
+                          : "Normal"}
+                      </span>
+                    </div>
+                  </div>
+                  {(bridgeImpact?.affected_villages ?? selectedAsset.dependent_villages).length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {(bridgeImpact?.affected_villages ?? selectedAsset.dependent_villages).map((village) => (
+                        <span
+                          key={village}
+                          className="rounded-full border border-slate-200/90 bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-700"
                         >
-                          <Tent className="h-3.5 w-3.5 shrink-0 text-emerald-600" strokeWidth={2} aria-hidden="true" />
-                          <span>Buka Tab Pengungsian &amp; Logistik</span>
-                        </button>
-                      </div>
-                    </section>
-
-                    <section className="border-t border-slate-100 pt-4">
-                      <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-slate-900">
-                        Cakupan analisis &amp; sumber data
-                      </h3>
-                      <div className="mt-2.5 space-y-2 rounded-xl bg-slate-50 p-3.5 text-xs text-slate-700 ring-1 ring-slate-200/75">
-                        <p className="font-semibold text-slate-900">{selectedAsset.structural_vulnerability}</p>
-                        <p className="leading-relaxed text-slate-600">
-                          Skor, rute keluar aman ke pengungsian/RS, rute distribusi logistik, dan simulasi What-If dihitung secara deterministik (0% AI/LLM) dari data bahaya MAGMA dan fasilitas OpenStreetMap setempat.
-                        </p>
-                        <p className="text-[11px] font-medium text-slate-500">
-                          Sumber fasilitas: {selectedAsset.osm_source ?? "OpenStreetMap (ODbL 1.0)"} · Sumber bahaya: MAGMA Indonesia, PVMBG.
-                        </p>
-                      </div>
-                    </section>
-                  </>
-                ) : (
-                  <>
-                    {/* Dampak Warga & Koridor */}
-                    <section className="border-t border-slate-100 pt-4">
-                      <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-slate-900">
-                        Dampak warga &amp; koridor
-                      </h3>
-                      <div className="mt-3 grid grid-cols-2 gap-3">
-                        <div className="rounded-xl bg-slate-50 px-3.5 py-2.5 ring-1 ring-slate-200/70">
-                          <span className="block text-[11px] font-medium text-slate-500">Warga terkait</span>
-                          <span className="mono-num mt-0.5 block text-lg font-bold tracking-tight text-slate-950">
-                            {selectedAsset.dependent_pop.toLocaleString("id-ID")}
-                            <span className="ml-1 font-sans text-xs font-normal text-slate-500">jiwa</span>
-                          </span>
-                        </div>
-                        <div className="rounded-xl bg-slate-50 px-3.5 py-2.5 ring-1 ring-slate-200/70">
-                          <span className="block text-[11px] font-medium text-slate-500">Tambahan pengalihan</span>
-                          <span
-                            className={`mono-num mt-0.5 block text-lg font-bold tracking-tight ${
-                              selectedAsset.max_detour_km !== null && selectedAsset.max_detour_km > 0
-                                ? "text-p2-fg"
-                                : "text-slate-950"
-                            }`}
-                          >
-                            {selectedAsset.max_detour_km !== null && selectedAsset.max_detour_km > 0
-                              ? `+${selectedAsset.max_detour_km.toFixed(1)} km`
-                              : "Normal"}
-                          </span>
-                        </div>
-                      </div>
-                      {selectedAsset.dependent_villages.length > 0 && (
-                        <div className="mt-3 flex flex-wrap gap-1.5">
-                          {selectedAsset.dependent_villages.map((village) => (
-                            <span
-                              key={village}
-                              className="rounded-full border border-slate-200/90 bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-700"
-                            >
-                              {village}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </section>
-
-                    {/* Suplai Logistik & Titik Pengungsian Terkait (Monochrome-first) */}
-                    <section className="border-t border-slate-100 pt-4">
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-slate-900">
-                          {selectedAsset.sector === "pu_bridge"
-                            ? "Jalur Suplai ke Pengungsian"
-                            : "Pengungsian & Logistik"}
-                        </h3>
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-medium text-slate-600">
-                          Pengungsi × Hari
+                          {village}
                         </span>
-                      </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
 
-                      <div className="mt-2.5 space-y-2.5 rounded-xl border border-slate-200 border-l-2 border-l-emerald-600 bg-white p-3.5 text-xs">
-                        <p className="leading-snug text-slate-700">
-                          {selectedAsset.sector === "pu_bridge" ? (
-                            selectedAssetLinkedShelters.length > 0 ? (
+                {/* Suplai Logistik & Titik Pengungsian Terkait (Monochrome-first — Sama Rata 49 Wilayah) */}
+                <section className="border-t border-slate-100 pt-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-slate-900">
+                      {selectedAsset.sector === "pu_bridge"
+                        ? "Jalur Suplai ke Pengungsian"
+                        : "Pengungsian & Logistik"}
+                    </h3>
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-medium text-slate-600">
+                      Pengungsi × Hari
+                    </span>
+                  </div>
+
+                  <div className="mt-2.5 space-y-2.5 rounded-xl border border-slate-200 border-l-2 border-l-emerald-600 bg-white p-3.5 text-xs">
+                    <p className="leading-snug text-slate-700">
+                      {selectedAsset.sector === "pu_bridge" ? (
+                        selectedAssetLinkedShelters.length > 0 ? (
+                          <>
+                            Jembatan ini menopang jalur suplai ke{" "}
+                            <span className="font-semibold text-slate-900">
+                              {selectedAssetLinkedShelters.slice(0, 4).map((s) => s.name).join(", ")}
+                            </span>
+                            {selectedAssetAffectedEvacuees > 0 ? (
                               <>
-                                Jembatan ini menopang jalur suplai ke{" "}
-                                <span className="font-semibold text-slate-900">
-                                  {selectedAssetLinkedShelters.map((s) => s.name).join(", ")}
-                                </span>{" "}
-                                —{" "}
+                                {" "}—{" "}
                                 <span className="font-semibold text-emerald-700 tabular-nums">
                                   {selectedAssetAffectedEvacuees.toLocaleString("id-ID")} pengungsi terdata
                                 </span>
@@ -2458,55 +2378,75 @@ export default function HomePage() {
                               </>
                             ) : (
                               <>
-                                Jembatan ini melayani koridor{" "}
-                                <span className="font-semibold text-slate-900">
-                                  {selectedAsset.dependent_villages.join(", ") || "Semeru"}
+                                {" "}—{" "}
+                                <span className="font-semibold text-slate-900 tabular-nums">
+                                  kapasitas total{" "}
+                                  {selectedAssetLinkedShelters
+                                    .reduce((sum, s) => sum + s.capacity, 0)
+                                    .toLocaleString("id-ID")}{" "}
+                                  jiwa
                                 </span>
-                                . Estimasi kebutuhan multi-hari tersedia di tab Pengungsian.
+                                .
                               </>
-                            )
-                          ) : (
-                            <>
-                              Estimasi kebutuhan logistik multi-hari (1/3/7/14 hari) untuk 4 jenis bencana dan permintaan lapangan petugas dihitung per{" "}
-                              <span className="font-semibold text-slate-900">Titik Pengungsian</span>.
-                            </>
-                          )}
-                        </p>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            Jembatan ini melayani wilayah{" "}
+                            <span className="font-semibold text-slate-900">
+                              {selectedAsset.hotspot_name ?? (selectedAsset.dependent_villages.join(", ") || "Semeru")}
+                            </span>
+                            . Estimasi kebutuhan multi-hari tersedia di tab Pengungsian.
+                          </>
+                        )
+                      ) : (
+                        <>
+                          Estimasi kebutuhan logistik multi-hari (1/3/7/14 hari) untuk 4 jenis bencana dan permintaan lapangan petugas dihitung per{" "}
+                          <span className="font-semibold text-slate-900">Titik Pengungsian</span>.
+                        </>
+                      )}
+                    </p>
 
-                        {selectedAssetLinkedShelters.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5">
-                            {selectedAssetLinkedShelters.map((shelter) => (
-                              <button
-                                key={shelter.id}
-                                type="button"
-                                onClick={() => handleOpenLinkedShelter(shelter)}
-                                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-800 transition-colors hover:border-slate-300 hover:bg-white"
-                              >
-                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-hidden="true" />
-                                <span>{shelter.name}</span>
-                                <span className="text-[10.5px] text-slate-500 tabular-nums">
-                                  {shelter.current_evacuees.toLocaleString("id-ID")}/{shelter.capacity.toLocaleString("id-ID")}
-                                </span>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() => handleOpenLinkedShelter(selectedAssetLinkedShelters[0] ?? null)}
-                          className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-900 transition-colors hover:bg-slate-50"
-                        >
-                          <Tent className="h-3.5 w-3.5 shrink-0 text-emerald-600" strokeWidth={2} aria-hidden="true" />
-                          <span>
-                            {selectedAssetLinkedShelters[0]
-                              ? `Lihat Detail ${selectedAssetLinkedShelters[0].name}`
-                              : "Buka Tab Pengungsian & Logistik"}
-                          </span>
-                        </button>
+                    {selectedAssetLinkedShelters.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {selectedAssetLinkedShelters.slice(0, 4).map((shelter) => (
+                          <button
+                            key={shelter.id}
+                            type="button"
+                            onClick={() => handleOpenLinkedShelter(shelter)}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-800 transition-colors hover:border-slate-300 hover:bg-white"
+                          >
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-hidden="true" />
+                            <span className="max-w-[160px] truncate">{shelter.name}</span>
+                            <span className="text-[10.5px] text-slate-500 tabular-nums">
+                              {shelter.current_evacuees > 0
+                                ? `${shelter.current_evacuees.toLocaleString("id-ID")}/${shelter.capacity.toLocaleString("id-ID")}`
+                                : `Kap. ${shelter.capacity.toLocaleString("id-ID")}`}
+                            </span>
+                          </button>
+                        ))}
                       </div>
-                    </section>
-                  </>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => handleOpenLinkedShelter(selectedAssetLinkedShelters[0] ?? null)}
+                      className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-900 transition-colors hover:bg-slate-50"
+                    >
+                      <Tent className="h-3.5 w-3.5 shrink-0 text-emerald-600" strokeWidth={2} aria-hidden="true" />
+                      <span>
+                        {selectedAssetLinkedShelters[0]
+                          ? `Lihat Detail ${selectedAssetLinkedShelters[0].name}`
+                          : "Buka Tab Pengungsian & Logistik"}
+                      </span>
+                    </button>
+                  </div>
+                </section>
+
+                {selectedAsset.analysis_mode === "hazard_radius" && (
+                  <p className="border-t border-slate-100 pt-3 text-[11px] text-slate-500">
+                    Sumber fasilitas: {selectedAsset.osm_source ?? "OpenStreetMap (ODbL 1.0)"} · Sumber bahaya: MAGMA Indonesia, PVMBG.
+                  </p>
                 )}
               </div>
             </div>
