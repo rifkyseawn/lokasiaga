@@ -231,10 +231,10 @@ export function ShelterLogisticsPanel({
               type="button"
               aria-pressed={active}
               onClick={() => onHazardTypeChange(tab.id)}
-              className={`min-h-8 shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+              className={`min-h-8 shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
                 active
-                  ? "bg-p3-fg text-white"
-                  : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
+                  ? "bg-slate-900 text-white"
+                  : "bg-slate-100 text-slate-700 hover:bg-slate-200/80"
               }`}
             >
               {tab.label}
@@ -270,7 +270,7 @@ export function ShelterLogisticsPanel({
 
         {controlsBar}
 
-        <div className="ops-scroll min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 pb-10 sm:px-5">
+        <div className="ops-scroll min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 pb-16 sm:px-5">
           {/* Header Identitas Shelter & Kapasitas */}
           <section className="space-y-3">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -317,21 +317,16 @@ export function ShelterLogisticsPanel({
 
           {/* Rute Distribusi Logistik dari Hub Aman (Lumajang / Malang) */}
           {selectedShelter.supply_route && (
-            <section className="rounded-xl border border-blue-200/90 bg-blue-50/55 p-3.5 text-xs">
+            <section className="rounded-xl border border-slate-200 bg-white p-3.5 text-xs">
               <div className="flex items-start justify-between gap-2">
-                <div className="flex items-start gap-2.5">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-p3-fg ring-1 ring-blue-200">
-                    <Truck className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="font-semibold text-slate-950">Rute Distribusi Logistik</p>
-                    <p className="mt-0.5 text-[11px] text-slate-600">
-                      Dari <strong className="text-slate-900">{selectedShelter.supply_route.hub_name}</strong>
-                    </p>
-                  </div>
+                <div className="min-w-0">
+                  <p className="font-semibold text-slate-900">Rute Distribusi Logistik</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Dari <strong className="text-slate-800">{selectedShelter.supply_route.hub_name}</strong>
+                  </p>
                 </div>
                 {selectedShelter.supply_route.route?.distance_km !== null && selectedShelter.supply_route.route?.distance_km !== undefined && (
-                  <span className="mono-num shrink-0 rounded-full bg-slate-900 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                  <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-900 tabular-nums">
                     {selectedShelter.supply_route.route.distance_km.toFixed(1)} km
                   </span>
                 )}
@@ -356,7 +351,7 @@ export function ShelterLogisticsPanel({
                   <button
                     type="button"
                     onClick={() => onShowSupplyRoute(selectedShelter)}
-                    className="inline-flex min-h-8 items-center gap-1 rounded-full bg-p3-fg px-3 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-blue-800"
+                    className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-slate-900 px-3 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-slate-800"
                   >
                     <Route className="h-3 w-3" strokeWidth={2} aria-hidden="true" />
                     <span>Lihat Rute Suplai di Peta</span>
@@ -367,13 +362,13 @@ export function ShelterLogisticsPanel({
           )}
 
           {/* 1. PERMINTAAN MENDESAK LAPANGAN (DI ATAS ESTIMASI STANDAR) */}
-          <section className="rounded-xl border border-amber-200/90 bg-amber-50/65 p-3.5 text-xs">
+          <section className="rounded-xl border border-slate-200 border-l-2 border-l-amber-600 bg-white p-3.5 text-xs">
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-amber-950">
-                <AlertTriangle className="h-3.5 w-3.5 text-amber-700" strokeWidth={2} aria-hidden="true" />
+              <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
+                <AlertTriangle className="h-3.5 w-3.5 text-amber-600" strokeWidth={2} aria-hidden="true" />
                 <span>Permintaan Lapangan (Petugas Posko)</span>
               </span>
-              <Badge variant="warning" className="text-[10px]">Prioritas Kirim</Badge>
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-medium text-slate-700">Prioritas Kirim</span>
             </div>
 
             {selectedShelter.urgent_needs.length > 0 ? (
@@ -381,20 +376,20 @@ export function ShelterLogisticsPanel({
                 {selectedShelter.urgent_needs.map((need) => (
                   <span
                     key={need}
-                    className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-amber-950 ring-1 ring-amber-300"
+                    className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-800"
                   >
                     {need}
                   </span>
                 ))}
               </div>
             ) : (
-              <p className="mt-1.5 text-[11.5px] text-amber-900/80">
+              <p className="mt-1.5 text-[11.5px] text-slate-500">
                 Belum ada permintaan khusus tambahan dari petugas di posko ini.
               </p>
             )}
 
             {selectedShelter.officer_note && (
-              <p className="mt-2 rounded-lg bg-white/85 px-2.5 py-2 text-[11.5px] leading-relaxed text-slate-700 ring-1 ring-amber-200/80">
+              <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-2 text-[11.5px] leading-relaxed text-slate-700">
                 {selectedShelter.officer_note}
               </p>
             )}
@@ -434,20 +429,22 @@ export function ShelterLogisticsPanel({
             </div>
 
             <div className="space-y-1.5">
-              <p className="text-[10.5px] font-semibold uppercase tracking-wide text-p3-fg">
+              <p className="text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">
                 Paket Spesifik {selectedPlan.hazardLabel}
               </p>
-              {selectedPlan.hazardSpecificItems.map((item) => (
-                <div key={item.key} className="flex items-center justify-between gap-3 rounded-lg bg-blue-50/45 px-3 py-2 ring-1 ring-blue-200/70">
-                  <div className="min-w-0">
-                    <p className="font-semibold text-slate-900">{item.label}</p>
-                    <p className="text-[10.5px] text-slate-600 tabular-nums">{item.formula}</p>
+              <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
+                {selectedPlan.hazardSpecificItems.map((item) => (
+                  <div key={item.key} className="flex items-center justify-between gap-3 px-3 py-2">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-900">{item.label}</p>
+                      <p className="text-[10.5px] text-slate-500 tabular-nums">{item.formula}</p>
+                    </div>
+                    <span className="shrink-0 text-right font-semibold text-slate-900 tabular-nums">
+                      {fmt.format(item.quantity)} <span className="text-[10.5px] font-normal text-slate-500">{item.unit}</span>
+                    </span>
                   </div>
-                  <span className="mono-num shrink-0 text-right font-bold text-slate-950">
-                    {fmt.format(item.quantity)} <span className="text-[10.5px] font-medium text-slate-600">{item.unit}</span>
-                  </span>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
 
             {selectedPlan.advisoryNote && (
@@ -586,7 +583,7 @@ export function ShelterLogisticsPanel({
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white">
       {controlsBar}
 
-      <div className="ops-scroll min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3.5 pb-10 sm:px-5">
+      <div className="ops-scroll min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3.5 pb-16 sm:px-5">
         {/* Ringkasan Keterisian Pengungsian Koridor */}
         {!isNationalContext && (
           <section className="rounded-xl border border-slate-200/90 bg-slate-50/75 p-3.5 text-xs">
@@ -699,7 +696,7 @@ export function ShelterLogisticsPanel({
                       {shelter.urgent_needs.slice(0, 4).map((need) => (
                         <span
                           key={need}
-                          className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-900 ring-1 ring-amber-200/90"
+                          className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-medium text-slate-700"
                         >
                           {need}
                         </span>
@@ -716,9 +713,9 @@ export function ShelterLogisticsPanel({
                     <button
                       type="button"
                       onClick={() => onShowSupplyRoute(shelter)}
-                      className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-[10.5px] font-semibold text-p3-fg ring-1 ring-blue-200 hover:bg-blue-100"
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[10.5px] font-semibold text-slate-800 hover:bg-slate-50"
                     >
-                      <Truck className="h-3 w-3" strokeWidth={2} aria-hidden="true" />
+                      <Truck className="h-3 w-3 text-slate-500" strokeWidth={2} aria-hidden="true" />
                       <span>Rute Suplai</span>
                     </button>
                   </div>

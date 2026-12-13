@@ -55,26 +55,26 @@ export function ComplianceFooter({
     return (
       <footer
         aria-label="Atribusi data dan penyangkalan resmi"
-        className="shrink-0 border-t border-slate-200/75 bg-slate-50/90 px-3 py-1 text-[8.5px] leading-[1.25] text-slate-500 sm:px-4 sm:text-[9.5px]"
+        className="shrink-0 border-t border-slate-200 bg-white px-3 py-2 text-[11px] leading-[1.35] text-slate-500 sm:px-4"
       >
-        <p className="truncate text-slate-700">
+        <p className="truncate text-slate-700 tabular-nums">
           <span className="font-semibold text-slate-900">MAGMA Indonesia, PVMBG</span>
           {" · Rilis "}
-          <span className="mono-num">{formatTimestampWib(releasedAt, true)}</span>
+          <span>{formatTimestampWib(releasedAt, true)}</span>
           {" · Diambil "}
-          <span className="mono-num">{formatTimestampWib(fetchedAt, true)}</span>
+          <span>{formatTimestampWib(fetchedAt, true)}</span>
         </p>
-        <p className="text-slate-500">
-          Bukan kanal peringatan resmi PVMBG (
+        <p className="truncate text-slate-500">
+          Bukan kanal resmi PVMBG (
           <a
             href="https://magma.esdm.go.id"
             target="_blank"
             rel="noopener noreferrer"
-            className="underline decoration-slate-300 underline-offset-1 hover:text-slate-800"
+            className="underline decoration-slate-300 underline-offset-1 hover:text-slate-900"
           >
             magma.esdm.go.id
           </a>
-          ) · Cuaca: Open-Meteo (CC BY 4.0) · BMKG · Peta &amp; Fasilitas: OpenStreetMap (ODbL 1.0)
+          ) · Open-Meteo (CC BY 4.0) · BMKG · OpenStreetMap (ODbL 1.0)
         </p>
       </footer>
     );

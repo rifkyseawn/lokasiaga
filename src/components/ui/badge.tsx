@@ -15,13 +15,13 @@ export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
 }
 
 const variantClasses: Record<BadgeVariant, string> = {
-  critical: "bg-red-600 text-white",
-  warning: "bg-amber-50 text-amber-900 ring-1 ring-amber-200/90",
-  safe: "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200/90",
-  info: "bg-blue-50 text-blue-800 ring-1 ring-blue-200/90",
-  simulation: "bg-amber-100 text-amber-950 ring-1 ring-amber-400/90",
-  vona: "bg-orange-50 text-orange-900 ring-1 ring-orange-200/95",
-  neutral: "bg-slate-100 text-slate-700 ring-1 ring-slate-200/80",
+  critical: "bg-red-50 text-red-700 ring-1 ring-red-200/80",
+  warning: "bg-amber-50 text-amber-800 ring-1 ring-amber-200/80",
+  safe: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/80",
+  info: "bg-slate-100 text-slate-700 ring-1 ring-slate-200/80",
+  simulation: "bg-slate-100 text-slate-700 ring-1 ring-amber-300/80",
+  vona: "bg-slate-100 text-slate-700 ring-1 ring-slate-200/80",
+  neutral: "bg-slate-100 text-slate-700",
 };
 
 export function Badge({ className, variant = "neutral", ...props }: BadgeProps) {

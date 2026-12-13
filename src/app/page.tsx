@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  Activity,
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
@@ -10,35 +9,24 @@ import {
   ChevronRight,
   ChevronUp,
   CloudLightning,
-  CloudRain,
   Compass,
   Download,
-  Flame,
   FlaskConical,
   Globe2,
   Hospital,
+  Info,
   LocateFixed,
   Map as MapIcon,
   MapPin,
-  Mountain,
   Navigation,
-  Plane,
   Play,
   RefreshCw,
   RotateCcw,
   Route,
   ShieldAlert,
-  ShieldCheck,
   Square,
   Tent,
-  TrainFront,
-  Truck,
-  Users,
-  Waves,
-  Waypoints,
-  Wind,
   X,
-  Zap,
 } from "lucide-react";
 import semeruGraphRaw from "../../data/semeru_graph.json";
 import hazardZonesRaw from "../../data/hazard_zones_semeru.json";
@@ -290,15 +278,6 @@ const SECTOR_OPTIONS: Array<{
   { id: "evacuation_point", shortLabel: "Evakuasi" },
 ];
 
-function SectorIcon({ sector, assetId }: { sector: AssetSector; assetId?: string }) {
-  if (sector === "pu_bridge") return <Waypoints className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />;
-  if (sector === "health_facility") return <Hospital className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />;
-  if (sector === "pln_substation") return <Zap className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />;
-  if (sector === "evacuation_point") return <ShieldCheck className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />;
-  if (assetId?.includes("bandara")) return <Plane className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />;
-  return <TrainFront className="h-3.5 w-3.5 shrink-0" strokeWidth={1.85} aria-hidden="true" />;
-}
-
 function sectorLabel(sector: AssetSector): string {
   switch (sector) {
     case "pu_bridge":
@@ -315,22 +294,16 @@ function sectorLabel(sector: AssetSector): string {
 }
 
 function priorityScorePillClasses(priority: PriorityTier): string {
-  if (priority === "P1") return "bg-red-600 text-white";
-  if (priority === "P2") return "bg-amber-50 text-amber-800 ring-1 ring-amber-200/90";
-  return "bg-slate-100 text-slate-700 ring-1 ring-slate-200/80";
-}
-
-function sectorTileClasses(priority: PriorityTier): string {
   if (priority === "P1") return "bg-red-50 text-red-700 ring-1 ring-red-200/80";
-  if (priority === "P2") return "bg-amber-50 text-amber-700 ring-1 ring-amber-200/80";
-  return "bg-slate-100 text-slate-600 ring-1 ring-slate-200/80";
+  if (priority === "P2") return "bg-amber-50 text-amber-800 ring-1 ring-amber-200/80";
+  return "bg-slate-100 text-slate-600";
 }
 
 function pillarBarColor(val: number, max: number): string {
   const ratio = max > 0 ? val / max : 0;
   if (ratio >= 0.75) return "bg-red-600";
   if (ratio >= 0.45) return "bg-amber-500";
-  return "bg-slate-800";
+  return "bg-slate-700";
 }
 
 function activeFactors(entries: Array<[string, number]>): Array<{ label: string; pts: number }> {
@@ -453,7 +426,6 @@ export default function HomePage() {
   const [hoveredAssetId, setHoveredAssetId] = useState<string | null>(null);
   const [weather, setWeather] = useState<WeatherContextData | null>(null);
   const [bmkgNowcast, setBmkgNowcast] = useState<BmkgNowcastData | null>(null);
-  const [showFullBmkg, setShowFullBmkg] = useState(false);
   const [officialSummary, setOfficialSummary] = useState<OfficialSemeruSummary>(() =>
     parseOfficialSummary(null),
   );
@@ -482,6 +454,8 @@ export default function HomePage() {
   const [officerFeedback, setOfficerFeedback] = useState<string | null>(null);
   const [resetPending, setResetPending] = useState(false);
   const [showFullRecommendation, setShowFullRecommendation] = useState(false);
+  const [showNationalSummary, setShowNationalSummary] = useState(false);
+  const [showCorridorInfo, setShowCorridorInfo] = useState(false);
   const [showPublicPvmbgRec, setShowPublicPvmbgRec] = useState(false);
   const [showPublicBmkg, setShowPublicBmkg] = useState(false);
   const [demoToolsOpen, setDemoToolsOpen] = useState(false);
@@ -1835,7 +1809,7 @@ export default function HomePage() {
             <div
               ref={detailScrollRef}
               key={selectedAsset.asset_id}
-              className="ops-scroll min-h-0 flex-1 overflow-y-auto px-5 py-5"
+              className="ops-scroll min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-16 sm:px-5"
             >
               <div className="space-y-5">
                 {/* Identitas Aset & Skor */}
@@ -1844,47 +1818,49 @@ export default function HomePage() {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
-                          className={`mono-num inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${priorityScorePillClasses(
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${priorityScorePillClasses(
                             selectedAsset.priority,
                           )}`}
                         >
-                          {selectedAsset.priority}
+                          {selectedAsset.priority === "P1" && (
+                            <span className="h-1.5 w-1.5 rounded-full bg-red-600" aria-hidden="true" />
+                          )}
+                          {selectedAsset.priority === "P2" && (
+                            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden="true" />
+                          )}
+                          <span>{selectedAsset.priority}</span>
                         </span>
-                        <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
-                          <SectorIcon sector={selectedAsset.sector} assetId={selectedAsset.asset_id} />
+                        <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
                           <span>{sectorLabel(selectedAsset.sector)}</span>
                         </span>
-                        <Badge
-                          variant={selectedAsset.analysis_mode === "hazard_radius" ? "info" : "safe"}
-                          className="text-[10.5px]"
-                        >
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-medium text-slate-600">
                           {selectedAsset.analysis_mode === "hazard_radius"
                             ? "Analisis Radius Bahaya MAGMA"
-                            : "Analisis Graf Jalan Penuh"}
-                        </Badge>
+                            : "Graf Jalan Penuh"}
+                        </span>
                         {selectedAsset.analysis_mode !== "hazard_radius" && (
                           <span className="text-[11px] font-medium capitalize text-slate-500">
                             {selectedAsset.inspection_status.replace("_", " ")}
                           </span>
                         )}
                         {selectedAsset.road_signals_count > 0 && (
-                          <span className="mono-num rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-950">
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 tabular-nums">
                             {selectedAsset.road_signals_count} sinyal warga
                           </span>
                         )}
                       </div>
 
-                      <h2 className="mt-2.5 text-[17px] font-semibold leading-snug tracking-[-0.02em] text-slate-950">
+                      <h2 className="mt-2.5 text-[16px] font-semibold leading-snug tracking-[-0.02em] text-slate-900">
                         {selectedAsset.name}
                       </h2>
                       <p className="mt-0.5 text-xs text-slate-500">{selectedAsset.priority_label}</p>
                     </div>
 
-                    <div className="flex shrink-0 flex-col items-center justify-center rounded-2xl bg-slate-50 px-3.5 py-2 ring-1 ring-slate-200/80">
-                      <span className="mono-num text-[22px] font-bold leading-none text-slate-950">
+                    <div className="flex shrink-0 flex-col items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                      <span className="text-[20px] font-bold leading-none text-slate-900 tabular-nums">
                         {selectedAsset.total_score}
                       </span>
-                      <span className="mono-num mt-1 text-[10px] font-medium text-slate-500">
+                      <span className="mt-1 text-[10px] font-medium text-slate-500 tabular-nums">
                         dari 100
                       </span>
                     </div>
@@ -1892,7 +1868,7 @@ export default function HomePage() {
 
                   {officer && selectedAsset.analysis_mode !== "hazard_radius" && (
                     <div className="mt-3 flex flex-wrap items-center gap-2">
-                      <button type="button" onClick={() => openOfficer(selectedAsset)} className="min-h-11 rounded-full border border-slate-300 px-3.5 text-xs font-semibold text-slate-900 hover:bg-slate-50">
+                      <button type="button" onClick={() => openOfficer(selectedAsset)} className="min-h-10 rounded-lg border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-900 hover:bg-slate-50">
                         Update Status
                       </button>
                     </div>
@@ -1911,17 +1887,17 @@ export default function HomePage() {
 
                   {/* Kartu Status Radius Bahaya MAGMA (Nasional) atau Faskes / Rute Aman (Koridor Semeru) */}
                   {selectedAsset.analysis_mode === "hazard_radius" ? (
-                    <div className="mt-4 space-y-3 rounded-xl border border-blue-200/90 bg-blue-50/50 p-3.5 text-xs">
+                    <div className="mt-4 space-y-3 rounded-xl border border-slate-200 bg-white p-3.5 text-xs">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="font-semibold text-slate-950">
+                          <p className="font-semibold text-slate-900">
                             Titik bahaya terdekat: {selectedAsset.hotspot_name ?? "Hotspot MAGMA"}
                           </p>
-                          <p className="mt-0.5 text-[11px] text-slate-600">
+                          <p className="mt-0.5 text-[11px] text-slate-500">
                             {selectedAsset.hotspot_status_text ?? "Status aktif PVMBG"} · Radius evaluasi 15 km
                           </p>
                         </div>
-                        <span className="shrink-0 rounded-full bg-slate-900 px-2.5 py-0.5 text-[11px] font-bold text-white tabular-nums">
+                        <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-900 tabular-nums">
                           {selectedAsset.distance_to_hazard_km !== null && selectedAsset.distance_to_hazard_km !== undefined
                             ? `${selectedAsset.distance_to_hazard_km.toFixed(1)} km`
                             : "≤15 km"}
@@ -1929,7 +1905,7 @@ export default function HomePage() {
                       </div>
 
                       {selectedAsset.official_recommendation && (
-                        <div className="rounded-xl border border-slate-200/90 bg-white p-3">
+                        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
                           <p className="text-[10.5px] font-semibold text-slate-500">
                             Rekomendasi resmi PVMBG (utuh dari cache MAGMA)
                           </p>
@@ -1940,56 +1916,46 @@ export default function HomePage() {
                       )}
                     </div>
                   ) : selectedAsset.sector === "health_facility" ? (
-                    <div className="mt-4 flex items-start gap-3 rounded-xl border border-emerald-200/90 bg-emerald-50/70 p-3.5">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-safe-fg shadow-2xs ring-1 ring-emerald-200/80">
-                        <Hospital className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-                      </span>
-                      <div className="min-w-0 text-xs">
-                        <p className="font-semibold text-emerald-900">
-                          Aset ini merupakan fasilitas kesehatan rujukan tujuan evakuasi.
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-emerald-800/80">
-                          Dipakai sebagai simpul tujuan aman untuk rute evakuasi koridor Semeru.
-                        </p>
-                      </div>
+                    <div className="mt-4 rounded-xl border border-slate-200 border-l-2 border-l-emerald-600 bg-white p-3.5 text-xs">
+                      <p className="font-semibold text-slate-900">
+                        Fasilitas kesehatan rujukan tujuan evakuasi
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        Dipakai sebagai simpul tujuan aman untuk rute evakuasi darurat medis koridor Semeru.
+                      </p>
                     </div>
                   ) : selectedAsset.sector === "pu_bridge" ? (
-                    <div className="mt-4 space-y-2.5 rounded-xl border border-amber-200/90 bg-amber-50/55 p-3.5 text-xs">
+                    <div className="mt-4 space-y-2.5 rounded-xl border border-slate-200 border-l-2 border-l-amber-600 bg-white p-3.5 text-xs">
                       <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-start gap-2.5 min-w-0">
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-amber-700 shadow-2xs ring-1 ring-amber-200/80">
-                            <Route className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-                          </span>
-                          <div className="min-w-0">
-                            <p className="font-semibold text-slate-950">Dampak Jalur &amp; Rute Pengalihan</p>
-                            <p className="mt-0.5 text-[11px] leading-snug text-slate-600">
-                              {routeLoading
-                                ? "Menghitung dampak jalur dan rute pengalihan..."
-                                : (bridgeImpact?.alternate_route?.reachable || activeRoute?.reachable)
-                                  ? `Jalur pengalihan aman menuju ${(bridgeImpact?.alternate_route ?? activeRoute)?.target_name ?? "simpul aman"} tersedia.`
-                                  : "Ruas ini memengaruhi akses koridor Semeru; pantau pengalihan via jalur Malang / Lumajang."}
-                            </p>
-                          </div>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-900">Dampak Jalur &amp; Rute Pengalihan</p>
+                          <p className="mt-0.5 text-[11px] leading-snug text-slate-500">
+                            {routeLoading
+                              ? "Menghitung dampak jalur dan rute pengalihan..."
+                              : (bridgeImpact?.alternate_route?.reachable || activeRoute?.reachable)
+                                ? `Jalur pengalihan aman menuju ${(bridgeImpact?.alternate_route ?? activeRoute)?.target_name ?? "simpul aman"} tersedia.`
+                                : "Ruas ini memengaruhi akses koridor Semeru; pantau pengalihan via jalur Malang / Lumajang."}
+                          </p>
                         </div>
                         {(bridgeImpact?.max_detour_km ?? selectedAsset.max_detour_km) !== null &&
                           (bridgeImpact?.max_detour_km ?? selectedAsset.max_detour_km ?? 0) > 0 && (
-                            <span className="mono-num shrink-0 rounded-full bg-amber-900 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                            <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200/80 tabular-nums">
                               +{(bridgeImpact?.max_detour_km ?? selectedAsset.max_detour_km ?? 0).toFixed(1)} km
                             </span>
                           )}
                       </div>
 
                       {((bridgeImpact?.affected_villages.length ?? 0) > 0 || selectedAssetLinkedShelters.length > 0) && (
-                        <div className="space-y-1.5 rounded-lg bg-white/90 px-3 py-2 ring-1 ring-amber-200/70">
+                        <div className="space-y-1 border-t border-slate-100 pt-2 text-[11px]">
                           {selectedAssetLinkedShelters.length > 0 && (
-                            <p className="text-[11px] text-slate-700">
-                              <span className="font-semibold text-slate-950">Posko suplai terkait: </span>
+                            <p className="text-slate-700">
+                              <span className="font-semibold text-slate-900">Posko suplai: </span>
                               {selectedAssetLinkedShelters.map((s) => s.name).join(", ")}
                             </p>
                           )}
                           {(bridgeImpact?.affected_villages ?? selectedAsset.dependent_villages).length > 0 && (
-                            <p className="text-[11px] text-slate-600">
-                              <span className="font-semibold text-slate-800">Desa bergantung: </span>
+                            <p className="text-slate-500">
+                              <span className="font-semibold text-slate-700">Desa bergantung: </span>
                               {(bridgeImpact?.affected_villages ?? selectedAsset.dependent_villages).join(", ")}
                             </p>
                           )}
@@ -2000,10 +1966,10 @@ export default function HomePage() {
                         <button
                           type="button"
                           onClick={handleViewBridgeAlternateRoute}
-                          className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3 text-xs font-semibold text-white transition-colors hover:bg-slate-800"
+                          className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white transition-colors hover:bg-slate-800"
                         >
                           <Route className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
-                          <span>
+                          <span className="tabular-nums">
                             Lihat Rute Alternatif di Peta (
                             {(bridgeImpact?.alternate_route ?? activeRoute)?.distance_km?.toFixed(1) ?? "--"} km)
                           </span>
@@ -2011,38 +1977,30 @@ export default function HomePage() {
                       )}
                     </div>
                   ) : (
-                    <div className="mt-4 rounded-xl border border-slate-200/90 bg-slate-50/80 p-3.5">
+                    <div className="mt-4 rounded-xl border border-slate-200 bg-white p-3.5">
                       {routeLoading ? (
                         <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
-                          <Route className="h-4 w-4 animate-pulse text-p3-fg" strokeWidth={2} aria-hidden="true" />
+                          <Route className="h-4 w-4 animate-pulse text-slate-500" strokeWidth={2} aria-hidden="true" />
                           <span>Menghitung rute aman ke titik rujukan terdekat...</span>
                         </div>
                       ) : activeRoute?.reachable ? (
-                        <div className="flex items-start gap-3">
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-p3-fg shadow-2xs ring-1 ring-slate-200/80">
-                            <Route className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-baseline justify-between gap-2">
-                              <p className="truncate text-xs font-semibold text-slate-900">
-                                {activeRoute.target_name}
-                              </p>
-                              <span className="mono-num shrink-0 rounded-full bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-white">
-                                {activeRoute.distance_km?.toFixed(1)} km
-                              </span>
-                            </div>
-                            <p className="mt-1 text-[11px] leading-snug text-slate-500">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-semibold text-slate-900">
+                              {activeRoute.target_name}
+                            </p>
+                            <p className="mt-0.5 text-[11px] leading-snug text-slate-500">
                               {activeRoute.notice}
                             </p>
                           </div>
+                          <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-900 tabular-nums">
+                            {activeRoute.distance_km?.toFixed(1)} km
+                          </span>
                         </div>
                       ) : (
-                        <div className="flex items-start gap-2.5 text-xs text-slate-700">
-                          <Truck className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" strokeWidth={2} aria-hidden="true" />
-                          <p className="leading-snug">
-                            Akses operasional aset ini dipantau dari simpul koridor aman Lumajang dan Malang.
-                          </p>
-                        </div>
+                        <p className="text-xs leading-snug text-slate-600">
+                          Akses operasional aset ini dipantau dari simpul koridor aman Lumajang dan Malang.
+                        </p>
                       )}
                     </div>
                   )}
@@ -2222,30 +2180,30 @@ export default function HomePage() {
                       )}
                     </section>
 
-                    {/* Suplai Logistik & Titik Pengungsian Terkait (fokus logistik multi-hari berada di tab Pengungsian) */}
+                    {/* Suplai Logistik & Titik Pengungsian Terkait (Monochrome-first) */}
                     <section className="border-t border-slate-100 pt-4">
                       <div className="flex items-center justify-between gap-2">
                         <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-slate-900">
                           {selectedAsset.sector === "pu_bridge"
                             ? "Jalur Suplai ke Pengungsian"
-                            : "Terkait Pengungsian & Logistik"}
+                            : "Pengungsian & Logistik"}
                         </h3>
-                        <Badge variant="safe" className="text-[10px]">
-                          Basis Pengungsi × Hari
-                        </Badge>
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-medium text-slate-600">
+                          Pengungsi × Hari
+                        </span>
                       </div>
 
-                      <div className="mt-2.5 space-y-2.5 rounded-xl border border-emerald-200/85 bg-emerald-50/45 p-3.5 text-xs">
-                        <p className="leading-snug text-slate-800">
+                      <div className="mt-2.5 space-y-2.5 rounded-xl border border-slate-200 border-l-2 border-l-emerald-600 bg-white p-3.5 text-xs">
+                        <p className="leading-snug text-slate-700">
                           {selectedAsset.sector === "pu_bridge" ? (
                             selectedAssetLinkedShelters.length > 0 ? (
                               <>
                                 Jembatan ini menopang jalur suplai ke{" "}
-                                <span className="font-semibold text-slate-950">
+                                <span className="font-semibold text-slate-900">
                                   {selectedAssetLinkedShelters.map((s) => s.name).join(", ")}
                                 </span>{" "}
                                 —{" "}
-                                <span className="mono-num font-bold text-emerald-900">
+                                <span className="font-semibold text-emerald-700 tabular-nums">
                                   {selectedAssetAffectedEvacuees.toLocaleString("id-ID")} pengungsi terdata
                                 </span>
                                 .
@@ -2253,16 +2211,16 @@ export default function HomePage() {
                             ) : (
                               <>
                                 Jembatan ini melayani koridor{" "}
-                                <span className="font-semibold text-slate-950">
+                                <span className="font-semibold text-slate-900">
                                   {selectedAsset.dependent_villages.join(", ") || "Semeru"}
                                 </span>
-                                . Kalkulasi kebutuhan air, pangan, masker, dan tenda multi-hari kini terpusat pada masing-masing titik pengungsian.
+                                . Estimasi kebutuhan multi-hari tersedia di tab Pengungsian.
                               </>
                             )
                           ) : (
                             <>
                               Estimasi kebutuhan logistik multi-hari (1/3/7/14 hari) untuk 4 jenis bencana dan permintaan lapangan petugas dihitung per{" "}
-                              <span className="font-semibold text-slate-950">Titik Pengungsian</span> agar tidak menumpuk di kartu aset.
+                              <span className="font-semibold text-slate-900">Titik Pengungsian</span>.
                             </>
                           )}
                         </p>
@@ -2274,11 +2232,11 @@ export default function HomePage() {
                                 key={shelter.id}
                                 type="button"
                                 onClick={() => handleOpenLinkedShelter(shelter)}
-                                className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-950 ring-1 ring-emerald-300/90 transition-colors hover:bg-emerald-100"
+                                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-800 transition-colors hover:border-slate-300 hover:bg-white"
                               >
-                                <Tent className="h-3 w-3 text-emerald-700" strokeWidth={2.2} aria-hidden="true" />
+                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-hidden="true" />
                                 <span>{shelter.name}</span>
-                                <span className="mono-num text-[10px] text-emerald-700">
+                                <span className="text-[10.5px] text-slate-500 tabular-nums">
                                   {shelter.current_evacuees.toLocaleString("id-ID")}/{shelter.capacity.toLocaleString("id-ID")}
                                 </span>
                               </button>
@@ -2289,9 +2247,9 @@ export default function HomePage() {
                         <button
                           type="button"
                           onClick={() => handleOpenLinkedShelter(selectedAssetLinkedShelters[0] ?? null)}
-                          className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 text-xs font-semibold text-white transition-colors hover:bg-emerald-800"
+                          className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-900 transition-colors hover:bg-slate-50"
                         >
-                          <Tent className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                          <Tent className="h-3.5 w-3.5 shrink-0 text-emerald-600" strokeWidth={2} aria-hidden="true" />
                           <span>
                             {selectedAssetLinkedShelters[0]
                               ? `Lihat Detail ${selectedAssetLinkedShelters[0].name}`
@@ -2306,471 +2264,407 @@ export default function HomePage() {
             </div>
           </div>
         ) : (
-          /* MASTER QUEUE VIEW — Satu kontainer scroll terpadu agar selalu bisa naik-turun di semua tinggi layar */
+          /* MASTER QUEUE VIEW — Linear / Watch Duty Monochrome-First: Aset P1 langsung terlihat above the fold */
           <div className="ops-scroll min-h-0 flex-1 overflow-y-auto bg-white">
-            {/* Header Situasi 4 Bencana Nasional + Koridor Semeru & Filter */}
-            <div className="border-b border-slate-200/80 bg-white px-4 pt-3.5 pb-3 sm:px-5">
-              {/* Strip Ringkasan 4 Bencana Geologi (Nasional — MAGMA Indonesia, PVMBG) */}
-              <div className="mb-3">
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="inline-flex min-w-0 items-center gap-1.5 text-[11.5px] font-semibold text-slate-700">
-                    <Globe2 className="h-3.5 w-3.5 shrink-0 text-slate-500" strokeWidth={2} aria-hidden="true" />
-                    <span className="leading-tight">4 Bencana Geologi Nasional (PVMBG)</span>
+            {/* Header Ringkas Maksimal 2 Baris + Filter Gabungan 1 Baris */}
+            <div className="border-b border-slate-200 bg-white px-4 pt-2.5 pb-2.5 sm:px-5">
+              {/* Baris 1: Status Koridor Aktif + Toggle Ringkas Nasional (4) & Info */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span
+                    className={`h-2 w-2 shrink-0 rounded-full ${
+                      isNationalAssetContext
+                        ? activeHotspotObj && activeHotspotObj.severity_level >= 3
+                          ? "bg-red-600"
+                          : "bg-amber-600"
+                        : "bg-red-600"
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <h1 className="truncate text-[13px] font-semibold tracking-[-0.01em] text-slate-900">
+                    {isNationalAssetContext
+                      ? activeHotspotObj
+                        ? `${activeHotspotObj.name} · ${activeHotspotObj.status_text}`
+                        : `Nasional · ${nationalHotspots.length} Hotspot MAGMA`
+                      : `G. Semeru · ${officialSummary.statusText ?? "Level III Siaga"}`}
+                  </h1>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    aria-expanded={showNationalSummary || isNationalAssetContext}
+                    onClick={() => {
+                      if (isNationalAssetContext) {
+                        handleMapScopeChange("corridor");
+                        setShowNationalSummary(false);
+                      } else {
+                        setShowNationalSummary((v) => !v);
+                      }
+                    }}
+                    className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-[11px] font-medium transition-colors ${
+                      showNationalSummary || isNationalAssetContext
+                        ? "bg-slate-900 text-white"
+                        : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    <span>{isNationalAssetContext ? "Semeru" : "Nasional (4)"}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-expanded={showCorridorInfo}
+                    onClick={() => setShowCorridorInfo((v) => !v)}
+                    className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-[11px] font-medium transition-colors ${
+                      showCorridorInfo
+                        ? "bg-slate-900 text-white"
+                        : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    <Info className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+                    <span>Info</span>
+                    {bmkgNowcast?.has_active_alert && !showCorridorInfo && (
+                      <span className="h-1.5 w-1.5 rounded-full bg-amber-600" aria-hidden="true" />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void fetchDashboardData()}
+                    disabled={isLoading}
+                    aria-label="Segarkan data dari cache server"
+                    title="Segarkan dari cache server"
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`}
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
+                  </button>
+                </div>
+              </div>
+
+              {/* Indikator 1 Baris Peringatan Cuaca BMKG Aktif (hanya jika aktif & Info sedang tertutup) */}
+              {bmkgNowcast?.has_active_alert && !showCorridorInfo && !isNationalAssetContext && (
+                <button
+                  type="button"
+                  onClick={() => setShowCorridorInfo(true)}
+                  className="mt-2 flex w-full items-center justify-between gap-2 rounded-md border-l-2 border-amber-600 bg-slate-50 px-2.5 py-1.5 text-left text-[11px] text-slate-700 transition-colors hover:bg-slate-100"
+                >
+                  <span className="min-w-0 truncate">
+                    <span className="font-semibold text-slate-900">Cuaca BMKG: </span>
+                    {bmkgNowcast.title}
                   </span>
-                  <div className="flex shrink-0 items-center gap-1">
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" strokeWidth={2} aria-hidden="true" />
+                </button>
+              )}
+
+              {/* Collapsible: Ringkasan 4 Bencana Nasional (Tertutup Default di Semeru) */}
+              {(showNationalSummary || isNationalAssetContext) && (
+                <div className="mt-2.5 space-y-2 border-t border-slate-100 pt-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-slate-500">
+                      4 Bencana Geologi Nasional (PVMBG)
+                    </span>
                     <button
                       type="button"
                       onClick={() => handleMapScopeChange(mapScope === "national" ? "corridor" : "national")}
-                      className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition-[background-color,color,transform] duration-150 ease-out hover:bg-slate-200 hover:text-slate-950 active:scale-[0.98]"
+                      className="text-[11px] font-semibold text-slate-700 underline decoration-slate-300 underline-offset-2 hover:text-slate-950"
                     >
-                      {mapScope === "national" ? "Fokus Semeru" : "Peta Nasional"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void fetchDashboardData()}
-                      disabled={isLoading}
-                      aria-label="Segarkan data dari cache server"
-                      title="Segarkan dari cache server"
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-500 transition-[background-color,color,transform] duration-150 ease-out hover:bg-slate-100 hover:text-slate-900 active:scale-[0.96] disabled:opacity-50"
-                    >
-                      <RefreshCw
-                        className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`}
-                        strokeWidth={2}
-                        aria-hidden="true"
-                      />
+                      {mapScope === "national" ? "Kembali ke Koridor Semeru" : "Buka Peta Nasional"}
                     </button>
                   </div>
-                </div>
 
-                <div className="grid grid-cols-2 gap-2" role="group" aria-label="Ringkasan 4 bencana geologi nasional">
-                  {nationalHazards.summaryCards.map((item) => {
-                    const active = hazardFilter === item.kind;
-                    const Icon =
-                      item.kind === "volcano"
-                        ? Flame
-                        : item.kind === "quake"
-                          ? Activity
-                          : item.kind === "tsunami"
-                            ? Waves
-                            : Mountain;
-                    const severityMeta =
-                      item.severity === "critical"
-                        ? { dot: "bg-red-600", label: "Kritis", tone: active ? "text-red-300" : "text-red-700" }
-                        : item.severity === "high"
-                          ? { dot: "bg-amber-500", label: "Siaga", tone: active ? "text-amber-300" : "text-amber-800" }
-                          : { dot: "bg-emerald-500", label: "Aman", tone: active ? "text-emerald-300" : "text-emerald-700" };
-                    return (
-                      <button
-                        key={item.kind}
-                        type="button"
-                        onClick={() => {
-                          const next = active ? "all" : item.kind;
-                          setHazardFilter(next);
-                          setLogisticsHazardType(mapHazardFilterToLogisticsType(next));
-                          if (activeHotspotObj && next !== "all" && activeHotspotObj.hazard_type !== next) {
-                            setActiveHotspotId(null);
-                          }
-                          if (next === "quake" || next === "tsunami" || next === "landslide") {
-                            setMapScope("national");
-                          }
-                        }}
-                        aria-pressed={active}
-                        className={`flex min-h-[82px] flex-col rounded-xl border px-2.5 py-2 text-left transition-[background-color,border-color,transform] duration-150 ease-out active:scale-[0.98] ${
-                          active
-                            ? "border-slate-900 bg-slate-900 text-white shadow-2xs"
-                            : "border-slate-200/85 bg-slate-50/75 text-slate-900 hover:border-slate-300 hover:bg-white"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className="inline-flex min-w-0 items-center gap-1 text-[10.5px] font-semibold">
-                            <Icon
-                              className={`h-3 w-3 shrink-0 ${active ? "text-slate-200" : "text-slate-500"}`}
-                              strokeWidth={2}
-                              aria-hidden="true"
-                            />
-                            <span className="truncate">{item.title}</span>
-                          </span>
-                          <span className={`inline-flex shrink-0 items-center gap-1 text-[9.5px] font-semibold ${severityMeta.tone}`}>
-                            <span className={`h-1.5 w-1.5 rounded-full ${severityMeta.dot}`} aria-hidden="true" />
-                            <span>{severityMeta.label}</span>
-                          </span>
-                        </div>
-                        <span
-                          className={`mt-1 line-clamp-2 text-[11.5px] font-semibold leading-snug tabular-nums ${
-                            active ? "text-white" : "text-slate-950"
+                  <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Ringkasan 4 bencana geologi nasional">
+                    {nationalHazards.summaryCards.map((item) => {
+                      const active = hazardFilter === item.kind;
+                      const dotClass =
+                        item.severity === "critical"
+                          ? "bg-red-600"
+                          : item.severity === "high"
+                            ? "bg-amber-600"
+                            : "bg-emerald-600";
+                      return (
+                        <button
+                          key={item.kind}
+                          type="button"
+                          onClick={() => {
+                            const next = active ? "all" : item.kind;
+                            setHazardFilter(next);
+                            setLogisticsHazardType(mapHazardFilterToLogisticsType(next));
+                            if (activeHotspotObj && next !== "all" && activeHotspotObj.hazard_type !== next) {
+                              setActiveHotspotId(null);
+                            }
+                            if (next === "quake" || next === "tsunami" || next === "landslide") {
+                              setMapScope("national");
+                            }
+                          }}
+                          aria-pressed={active}
+                          className={`flex flex-col rounded-lg border px-2.5 py-2 text-left transition-colors ${
+                            active
+                              ? "border-slate-900 bg-slate-900 text-white"
+                              : "border-slate-200 bg-white text-slate-900 hover:bg-slate-50"
                           }`}
                         >
-                          {item.headline}
-                        </span>
-                        <span
-                          className={`mt-0.5 line-clamp-2 text-[10.5px] leading-snug tabular-nums ${
-                            active ? "text-slate-300" : "text-slate-500"
-                          }`}
-                        >
-                          {item.detail}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="truncate text-[10.5px] font-semibold">
+                              {item.title}
+                            </span>
+                            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`} aria-hidden="true" />
+                          </div>
+                          <span
+                            className={`mt-1 line-clamp-2 text-[11.5px] font-semibold leading-snug tabular-nums ${
+                              active ? "text-white" : "text-slate-900"
+                            }`}
+                          >
+                            {item.headline}
+                          </span>
+                          <span
+                            className={`mt-0.5 line-clamp-1 text-[10.5px] tabular-nums ${
+                              active ? "text-slate-300" : "text-slate-500"
+                            }`}
+                          >
+                            {item.detail}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
 
-              {/* Baris 1: Konteks Aktif — Hotspot MAGMA Nasional (Analisis Radius) atau Koridor Detail Semeru (Graf Penuh) */}
-              {isNationalAssetContext ? (
-                <div className="space-y-2 border-t border-slate-100 pt-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                      <h1 className="text-[13.5px] font-semibold tracking-[-0.015em] text-slate-950">
-                        {activeHotspotObj ? activeHotspotObj.name : "Fasilitas Vital Sekitar Hotspot MAGMA"}
-                      </h1>
-                      <Badge variant="info" className="text-[10px]">
-                        Analisis Radius Bahaya MAGMA
-                      </Badge>
-                      {activeHotspotObj && (
-                        <Badge
-                          variant={activeHotspotObj.severity_level >= 3 ? "critical" : "warning"}
-                          className="text-[10px]"
+                  {isNationalAssetContext && (
+                    <div className="space-y-2 pt-1">
+                      <Select
+                        ariaLabel="Pilih titik hotspot MAGMA nasional"
+                        value={activeHotspotId ?? ""}
+                        onValueChange={(nextVal) => handleSelectHotspot(nextVal || null)}
+                        options={[
+                          {
+                            value: "",
+                            label: `Semua hotspot aktif (${nationalHotspots.length} titik · ${nationalAssets.length} fas)`,
+                            description: "Fasilitas vital OSM sekitar hotspot MAGMA",
+                          },
+                          ...nationalHotspots.map((hs) => ({
+                            value: hs.id,
+                            label: `${hs.name} (${hs.facility_count} fas)`,
+                            description: `${hs.p1_count} P1 / ${hs.p2_count} P2 · ${hs.status_text}`,
+                          })),
+                        ]}
+                      />
+                      {activeHotspotObj?.official_recommendation && (
+                        <CollapsibleCard
+                          open={showHotspotRecommendation}
+                          onToggle={() => setShowHotspotRecommendation((v) => !v)}
+                          toggleLabel={showHotspotRecommendation ? "Tutup" : "Utuh"}
+                          className="bg-slate-50 ring-slate-200"
+                          trigger={
+                            <span className="line-clamp-2 text-[11.5px] leading-snug text-slate-600">
+                              <span className="font-semibold text-slate-900">Rekomendasi PVMBG: </span>
+                              {firstMeaningfulLine(activeHotspotObj.official_recommendation)}
+                            </span>
+                          }
                         >
-                          {activeHotspotObj.status_text}
-                        </Badge>
+                          <p className="ops-scroll max-h-40 overflow-y-auto whitespace-pre-line border-t border-slate-200 pt-2 text-[12px] leading-[1.6] text-slate-700">
+                            {activeHotspotObj.official_recommendation}
+                          </p>
+                        </CollapsibleCard>
                       )}
                     </div>
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    <Select
-                      ariaLabel="Pilih titik hotspot MAGMA nasional"
-                      value={activeHotspotId ?? ""}
-                      onValueChange={(nextVal) => handleSelectHotspot(nextVal || null)}
-                      options={[
-                        {
-                          value: "",
-                          label: `Semua hotspot aktif (${nationalHotspots.length} titik · ${nationalAssets.length} fas)`,
-                          description: "Menampilkan fasilitas vital OSM sekitar seluruh hotspot MAGMA",
-                        },
-                        ...nationalHotspots.map((hs) => ({
-                          value: hs.id,
-                          label: `${hs.name} (${hs.facility_count} fas)`,
-                          description: `${hs.p1_count} P1 / ${hs.p2_count} P2 · ${hs.status_text}`,
-                        })),
-                      ]}
-                      className="min-w-0 flex-1"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleMapScopeChange("corridor")}
-                      className="inline-flex min-h-11 shrink-0 items-center rounded-xl bg-slate-100 px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-200 hover:text-slate-950"
-                    >
-                      Semeru
-                    </button>
-                  </div>
-
-                  {activeHotspotObj?.official_recommendation && (
-                    <CollapsibleCard
-                      open={showHotspotRecommendation}
-                      onToggle={() => setShowHotspotRecommendation((v) => !v)}
-                      toggleLabel={showHotspotRecommendation ? "Tutup" : "Utuh"}
-                      className="bg-slate-50 ring-slate-200/80"
-                      trigger={
-                        <span className="line-clamp-2 text-[11.5px] leading-snug text-slate-600">
-                          <span className="font-semibold text-slate-900">Rekomendasi PVMBG: </span>
-                          {firstMeaningfulLine(activeHotspotObj.official_recommendation)}
-                        </span>
-                      }
-                    >
-                      <p className="ops-scroll max-h-44 overflow-y-auto whitespace-pre-line border-t border-slate-200/80 pt-2 text-[12px] leading-[1.6] text-slate-700">
-                        {activeHotspotObj.official_recommendation}
-                      </p>
-                    </CollapsibleCard>
                   )}
-
-                  <p className="text-[10.5px] text-slate-500">
-                    Klik titik bencana di peta atau zoom &ge; 9 untuk melihat pin fasilitas vital (radius 15 km · OpenStreetMap ODbL 1.0).
-                  </p>
                 </div>
-              ) : (
-                <>
-                  <div className="flex items-start justify-between gap-2 border-t border-slate-100 pt-2.5">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <h1 className="text-[14px] font-semibold tracking-[-0.015em] text-slate-950">
-                          Koridor Detail: {officialSummary.volcanoName}
-                        </h1>
-                        <Badge variant="critical" className="px-2.5 py-0.5">
-                          {officialSummary.statusText ?? "Menunggu cache"}
-                        </Badge>
-                        {officialSummary.vonaCode && (
-                          <Badge variant="vona">VONA {officialSummary.vonaCode}</Badge>
-                        )}
-                        <Badge variant="safe" className="text-[10px]">
-                          Graf Jalan Penuh
-                        </Badge>
-                      </div>
-                    </div>
-                  </div>
+              )}
 
-                  {/* Accordion Rekomendasi Resmi PVMBG (shadcn CollapsibleCard) */}
+              {/* Collapsible: Detail Info (Rekomendasi PVMBG utuh + Cuaca BMKG + Open-Meteo — Tertutup Default) */}
+              {showCorridorInfo && (
+                <div className="mt-2.5 space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs">
+                  {/* Rekomendasi Resmi PVMBG (Verbatim) */}
                   {officialSummary.recommendation && (
-                    <CollapsibleCard
-                      open={showFullRecommendation}
-                      onToggle={() => setShowFullRecommendation((v) => !v)}
-                      toggleLabel={showFullRecommendation ? "Tutup" : "Utuh"}
-                      className="mt-2.5 bg-slate-50 ring-slate-200/80"
-                      trigger={
-                        <span className="line-clamp-2 text-[11.5px] leading-snug text-slate-600">
-                          <span className="font-semibold text-slate-900">Rekomendasi PVMBG: </span>
-                          {firstMeaningfulLine(officialSummary.recommendation)}
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-slate-900">
+                          Rekomendasi Resmi PVMBG
+                          {officialSummary.vonaCode ? ` · VONA ${officialSummary.vonaCode}` : ""}
                         </span>
-                      }
-                    >
-                      <p className="ops-scroll max-h-48 overflow-y-auto whitespace-pre-line border-t border-slate-200/80 pt-2 text-[12px] leading-[1.6] text-slate-700">
+                        <button
+                          type="button"
+                          onClick={() => setShowFullRecommendation((v) => !v)}
+                          className="text-[11px] font-medium text-slate-600 underline underline-offset-2 hover:text-slate-900"
+                        >
+                          {showFullRecommendation ? "Ringkas" : "Utuh"}
+                        </button>
+                      </div>
+                      <p
+                        className={`whitespace-pre-line text-[11.5px] leading-[1.55] text-slate-700 ${
+                          showFullRecommendation ? "ops-scroll max-h-44 overflow-y-auto" : "line-clamp-3"
+                        }`}
+                      >
                         {officialSummary.recommendation}
                       </p>
-                    </CollapsibleCard>
+                    </div>
                   )}
-                </>
-              )}
 
-              {/* Accordion Peringatan Cuaca BMKG (Jawa Timur) — Atribusi Terpisah dari PVMBG & Open-Meteo */}
-              {bmkgNowcast && (
-                <CollapsibleCard
-                  open={showFullBmkg}
-                  onToggle={() => setShowFullBmkg((v) => !v)}
-                  toggleLabel={showFullBmkg ? "Tutup" : "Detail"}
-                  className={`mt-2 ${
-                    bmkgNowcast.has_active_alert
-                      ? "bg-amber-50/75 ring-amber-200/90"
-                      : "bg-slate-50/80 ring-slate-200/80"
-                  }`}
-                  trigger={
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <CloudLightning
-                          className={`h-3.5 w-3.5 shrink-0 ${
-                            bmkgNowcast.has_active_alert ? "text-amber-700" : "text-slate-400"
-                          }`}
-                          strokeWidth={2}
-                          aria-hidden="true"
-                        />
-                        <span className="text-[11.5px] font-semibold leading-snug text-slate-900">
-                          Peringatan Cuaca BMKG (Jawa Timur)
+                  {/* Peringatan Cuaca BMKG (Sumber Terpisah) */}
+                  {bmkgNowcast && (
+                    <div className="space-y-1 border-t border-slate-200/80 pt-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-900">
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              bmkgNowcast.has_active_alert ? "bg-amber-600" : "bg-emerald-600"
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span>Peringatan Cuaca BMKG (Jawa Timur)</span>
                         </span>
-                        <Badge variant={bmkgNowcast.has_active_alert ? "warning" : "safe"} className="text-[10px]">
-                          {bmkgNowcast.has_active_alert
-                            ? bmkgNowcast.corridor_affected
-                              ? "Koridor terdampak"
-                              : "Aktif"
-                            : "Kondusif"}
-                        </Badge>
+                        <span className="text-[10.5px] text-slate-500">Sumber: BMKG</span>
                       </div>
-                      <p className="line-clamp-2 text-[10.5px] leading-snug text-slate-600">
-                        <span className="font-medium text-slate-800">{bmkgNowcast.title}</span>
-                        {" · "}
-                        <span className="text-slate-500">Sumber Peringatan Cuaca: BMKG</span>
+                      <p className="text-[11.5px] font-medium text-slate-800">{bmkgNowcast.title}</p>
+                      <p className="text-[11px] leading-relaxed text-slate-600">{bmkgNowcast.description}</p>
+                      <p className="text-[10.5px] text-slate-500 tabular-nums">
+                        Terbit {formatClockWib(bmkgNowcast.published_at)}
+                        {bmkgNowcast.expires_at ? ` · s.d. ${formatClockWib(bmkgNowcast.expires_at)}` : ""}
+                        {" · "}Sumber Peringatan Cuaca: BMKG
                       </p>
                     </div>
-                  }
-                >
-                  <div className="space-y-1.5 border-t border-amber-200/70 pt-2 text-[11.5px] leading-relaxed text-slate-700">
-                    {bmkgNowcast.corridor_areas.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1">
-                        <span className="text-[10.5px] font-semibold text-amber-950">
-                          Kecamatan koridor:
-                        </span>
-                        {bmkgNowcast.corridor_areas.map((area) => (
-                          <span
-                            key={area}
-                            className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-amber-900 ring-1 ring-amber-200"
-                          >
-                            {area}
-                          </span>
-                        ))}
+                  )}
+
+                  {/* Konteks Cuaca & Udara Open-Meteo (Sumber Terpisah) */}
+                  {weather && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-2.5 text-[11px] text-slate-600 tabular-nums">
+                      <span className="text-slate-500">
+                        Open-Meteo (CC BY 4.0){weather.is_stale ? " · cache" : ""}
+                      </span>
+                      <div className="flex items-center gap-2.5 font-medium text-slate-800">
+                        <span>Hujan {weather.rainMm1h.toFixed(1)} mm/j</span>
+                        <span>Angin {weather.windSpeedKmh.toFixed(1)} km/j</span>
+                        <span>PM2.5 {weather.pm25.toFixed(0)} µg/m³</span>
                       </div>
-                    )}
-                    <p className="ops-scroll max-h-28 overflow-y-auto text-[11.5px] text-slate-700">
-                      {bmkgNowcast.description}
-                    </p>
-                    <p className="text-[10.5px] text-slate-500 tabular-nums">
-                      Terbit: {formatClockWib(bmkgNowcast.published_at)}
-                      {bmkgNowcast.expires_at ? ` · Berlaku s.d. ${formatClockWib(bmkgNowcast.expires_at)}` : ""}
-                      {" · "}Konteks potensi hujan pemicu lahar &amp; longsor
-                    </p>
-                  </div>
-                </CollapsibleCard>
+                    </div>
+                  )}
+                </div>
               )}
 
-              {/* Filter Jenis Bencana (4 Bencana Geologi) dengan fade-edge scroll indicator */}
+              {/* Baris 2: Filter Gabungan — 1 Baris Horizontal Scroll Bersih (Monochrome) */}
               <div
                 role="group"
-                aria-label="Filter jenis bencana geologi"
+                aria-label="Filter prioritas dan sektor aset"
                 className="no-scrollbar scroll-fade-x mt-2.5 flex items-center gap-1.5 overflow-x-auto pr-6 pb-0.5"
               >
-                {HAZARD_FILTER_OPTIONS.map((opt) => {
-                  const active = hazardFilter === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setHazardFilter(opt.id)}
-                      className={`inline-flex min-h-8 shrink-0 items-center rounded-full px-3 py-1 text-[11.5px] font-semibold transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98] ${
-                        active
-                          ? "bg-slate-900 text-white shadow-2xs"
-                          : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50 hover:text-slate-950"
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
+                {hazardFilter !== "all" && (
+                  <button
+                    type="button"
+                    onClick={() => setHazardFilter("all")}
+                    className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-slate-900 px-2.5 text-[11.5px] font-medium text-white"
+                  >
+                    <span>{HAZARD_FILTER_OPTIONS.find((h) => h.id === hazardFilter)?.label ?? hazardFilter}</span>
+                    <X className="h-3 w-3" strokeWidth={2.2} aria-hidden="true" />
+                  </button>
+                )}
 
-              {/* Filter Sektor ala Airbnb Pill Bar dengan fade-edge scroll indicator */}
-              <div
-                role="tablist"
-                aria-label="Filter sektor fasilitas vital"
-                className="no-scrollbar scroll-fade-x mt-2 flex items-center gap-1.5 overflow-x-auto pr-6 pb-0.5"
-              >
-                {visibleSectorOptions.map((opt) => {
-                  const active = sectorFilter === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => setSectorFilter(opt.id)}
-                      className={`inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98] ${
-                        active
-                          ? "bg-slate-900 text-white shadow-2xs"
-                          : "bg-slate-100/90 text-slate-600 hover:bg-slate-200/70 hover:text-slate-950"
-                      }`}
-                    >
-                      <span>{opt.shortLabel}</span>
-                      <span
-                        className={`text-[11px] font-semibold tabular-nums ${
-                          active ? "text-slate-300" : "text-slate-400"
-                        }`}
-                      >
-                        {sectorCounts[opt.id]}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+                <button
+                  type="button"
+                  aria-pressed={priorityFilter === "all" && sectorFilter === "all"}
+                  onClick={() => {
+                    setPriorityFilter("all");
+                    setSectorFilter("all");
+                  }}
+                  className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-medium tabular-nums transition-colors ${
+                    priorityFilter === "all" && sectorFilter === "all"
+                      ? "bg-slate-900 text-white"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200/80"
+                  }`}
+                >
+                  <span>Semua ({hazardScopedAssets.length})</span>
+                </button>
 
-              {/* Filter Prioritas Ringkas + Konteks Cuaca Open-Meteo (konsisten tabular-nums) */}
-              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
-                <div className="flex items-center gap-1" role="group" aria-label="Filter prioritas">
-                  {(
-                    [
-                      {
-                        tier: "P1" as const,
-                        count: counts.p1,
-                        dot: "bg-red-600",
-                        active: "bg-red-600 text-white",
-                        idle: "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50",
-                      },
-                      {
-                        tier: "P2" as const,
-                        count: counts.p2,
-                        dot: "bg-amber-500",
-                        active: "bg-amber-600 text-white",
-                        idle: "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50",
-                      },
-                      {
-                        tier: "P3" as const,
-                        count: counts.p3,
-                        dot: "bg-blue-600",
-                        active: "bg-slate-900 text-white",
-                        idle: "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50",
-                      },
-                    ] as const
-                  ).map((item) => {
-                    const isSelected = priorityFilter === item.tier;
+                <button
+                  type="button"
+                  aria-pressed={priorityFilter === "P1"}
+                  onClick={() => togglePriorityFilter("P1")}
+                  className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium tabular-nums transition-colors ${
+                    priorityFilter === "P1"
+                      ? "bg-slate-900 text-white"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200/80"
+                  }`}
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-red-600" aria-hidden="true" />
+                  <span>P1 ({counts.p1})</span>
+                </button>
+
+                <button
+                  type="button"
+                  aria-pressed={priorityFilter === "P2"}
+                  onClick={() => togglePriorityFilter("P2")}
+                  className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium tabular-nums transition-colors ${
+                    priorityFilter === "P2"
+                      ? "bg-slate-900 text-white"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200/80"
+                  }`}
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-600" aria-hidden="true" />
+                  <span>P2 ({counts.p2})</span>
+                </button>
+
+                {visibleSectorOptions
+                  .filter((opt) => opt.id !== "all")
+                  .map((opt) => {
+                    const active = sectorFilter === opt.id;
                     return (
                       <button
-                        key={item.tier}
+                        key={opt.id}
                         type="button"
-                        onClick={() => togglePriorityFilter(item.tier)}
-                        aria-pressed={isSelected}
-                        className={`inline-flex min-h-7 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98] ${
-                          isSelected ? item.active : item.idle
+                        aria-pressed={active}
+                        onClick={() => setSectorFilter(active ? "all" : opt.id)}
+                        className={`inline-flex h-7 shrink-0 items-center rounded-full px-2.5 text-[11.5px] font-medium tabular-nums transition-colors ${
+                          active
+                            ? "bg-slate-900 text-white"
+                            : "bg-slate-100 text-slate-700 hover:bg-slate-200/80"
                         }`}
                       >
-                        {!isSelected && (
-                          <span className={`h-1.5 w-1.5 rounded-full ${item.dot}`} aria-hidden="true" />
-                        )}
-                        <span>{item.tier}</span>
-                        <span>{item.count}</span>
+                        {opt.shortLabel}
                       </button>
                     );
                   })}
-                  {priorityFilter !== "all" && (
-                    <button
-                      type="button"
-                      onClick={() => setPriorityFilter("all")}
-                      className="ml-1 text-[11px] font-semibold text-slate-500 hover:text-slate-900"
-                    >
-                      Reset
-                    </button>
-                  )}
-                </div>
 
-                {weather && (
-                  <div
-                    className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-500 tabular-nums"
-                    title="Sumber Konteks Cuaca & Udara: Open-Meteo (CC BY 4.0)"
+                {!isNationalAssetContext && shelters.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setPoskoTab("shelters")}
+                    className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-slate-100 px-2.5 text-[11.5px] font-medium text-slate-700 tabular-nums transition-colors hover:bg-slate-200/80"
                   >
-                    <span>Open-Meteo (CC BY 4.0){weather.is_stale ? " · cache" : ""}</span>
-                    <span className="inline-flex items-center gap-1">
-                      <CloudRain className="h-3 w-3 text-p3-fg" strokeWidth={2} aria-hidden="true" />
-                      <span className="font-semibold text-slate-800">{weather.rainMm1h.toFixed(1)} mm/j</span>
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Wind className="h-3 w-3 text-slate-400" strokeWidth={2} aria-hidden="true" />
-                      <span className="font-semibold text-slate-800">{weather.windSpeedKmh.toFixed(1)} km/j</span>
-                    </span>
-                    <span>
-                      PM2.5 <span className="font-semibold text-slate-800">{weather.pm25.toFixed(0)} µg/m³</span>
-                    </span>
-                  </div>
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-hidden="true" />
+                    <span>Pengungsian ({shelters.length})</span>
+                  </button>
                 )}
               </div>
             </div>
 
-            {/* Antrean Fasilitas Vital Bersih (pb-8 agar item terbawah tidak pernah terpotong footer) */}
-            <div className="bg-white px-3 pt-2 pb-8">
+            {/* Antrean Fasilitas Vital Flat List (divide-y divide-slate-100, nol ikon warna-warni, pb-16 anti terpotong footer) */}
+            <div className="bg-white pb-16">
               {loadError && (
                 <div
                   role="alert"
-                  className="mx-2 my-2 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-p1-fg"
+                  className="mx-4 my-3 rounded-lg border border-slate-200 border-l-2 border-l-red-600 bg-slate-50 p-3 text-xs text-slate-800"
                 >
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
-                  <div>
-                    <p className="font-semibold">Gagal memuat data prioritas</p>
-                    <p className="mt-0.5 text-[11px] text-red-800/80">{loadError}</p>
-                  </div>
+                  <p className="font-semibold text-slate-900">Gagal memuat data prioritas</p>
+                  <p className="mt-0.5 text-[11px] text-slate-600">{loadError}</p>
                 </div>
               )}
 
               {isLoading && assets.length === 0 ? (
-                <div className="space-y-2 px-2 py-2">
+                <div className="divide-y divide-slate-100 px-4">
                   {[1, 2, 3, 4, 5, 6].map((n) => (
-                    <div key={n} className="flex items-center justify-between rounded-xl p-2.5">
-                      <div className="flex items-center gap-3">
-                        <div className="h-9 w-9 animate-pulse rounded-xl bg-slate-100" />
-                        <div className="space-y-1.5">
-                          <div className="h-3.5 w-48 animate-pulse rounded-full bg-slate-200" />
-                          <div className="h-3 w-32 animate-pulse rounded-full bg-slate-100" />
-                        </div>
+                    <div key={n} className="flex items-center justify-between py-3">
+                      <div className="space-y-1.5">
+                        <div className="h-3.5 w-48 animate-pulse rounded bg-slate-200" />
+                        <div className="h-3 w-32 animate-pulse rounded bg-slate-100" />
                       </div>
-                      <div className="h-6 w-10 animate-pulse rounded-full bg-slate-100" />
+                      <div className="h-5 w-12 animate-pulse rounded-full bg-slate-100" />
                     </div>
                   ))}
                 </div>
               ) : filteredAssets.length === 0 ? (
-                <div className="mx-2 my-4 rounded-xl border border-slate-200/90 bg-slate-50/70 p-4 text-xs text-slate-600">
+                <div className="mx-4 my-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-xs text-slate-600">
                   <p className="font-semibold text-slate-900">
                     {hazardFilter === "tsunami"
                       ? "Tidak ada aset daratan Koridor Semeru pada zona KRB Tsunami PVMBG."
@@ -2778,15 +2672,15 @@ export default function HomePage() {
                   </p>
                   <p className="mt-1 text-[11.5px] leading-relaxed text-slate-500">
                     {hazardFilter === "tsunami"
-                      ? "Gunakan tampilan Nasional Indonesia untuk memantau status potensi tsunami rilis gempa PVMBG se-Indonesia, atau uji koordinat pesisir di Mode Warga."
-                      : "Ubah filter jenis bencana, sektor, atau prioritas untuk menampilkan antrean aset koridor."}
+                      ? "Buka Peta Nasional untuk memantau status potensi tsunami rilis gempa PVMBG se-Indonesia."
+                      : "Ubah atau reset filter untuk menampilkan kembali seluruh antrean aset."}
                   </p>
                   <div className="mt-3 flex flex-wrap gap-2">
                     {hazardFilter === "tsunami" && (
                       <button
                         type="button"
                         onClick={() => setMapScope("national")}
-                        className="rounded-full bg-slate-900 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-800"
+                        className="rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-800"
                       >
                         Lihat Peta Nasional
                       </button>
@@ -2798,114 +2692,93 @@ export default function HomePage() {
                         setSectorFilter("all");
                         setPriorityFilter("all");
                       }}
-                      className="rounded-full bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100"
+                      className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
                     >
                       Reset Filter
                     </button>
                   </div>
                 </div>
               ) : (
-                <ul className="space-y-0.5">
-                  {filteredAssets.map((asset) => (
-                    <li
-                      key={asset.asset_id}
-                      onMouseEnter={() => setHoveredAssetId(asset.asset_id)}
-                      onMouseLeave={() =>
-                        setHoveredAssetId((cur) => (cur === asset.asset_id ? null : cur))
+                <ul className="divide-y divide-slate-100">
+                  {filteredAssets.map((asset) => {
+                    const metaParts: string[] = [sectorLabel(asset.sector)];
+                    if (asset.analysis_mode === "hazard_radius") {
+                      if (asset.distance_to_hazard_km !== null && asset.distance_to_hazard_km !== undefined) {
+                        metaParts.push(`${asset.distance_to_hazard_km.toFixed(1)} km`);
                       }
-                    >
-                      <button
-                        type="button"
-                        onClick={() => handleSelectAsset(asset)}
-                        className="group flex w-full items-center justify-between gap-3 rounded-xl px-2.5 py-2.5 text-left transition-[background-color,transform] duration-150 ease-out hover:bg-slate-50 active:scale-[0.99]"
-                      >
-                        <div className="flex min-w-0 items-start gap-3">
-                          <span
-                            className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-transform duration-150 ease-out group-hover:scale-[1.03] ${sectorTileClasses(
-                              asset.priority,
-                            )}`}
-                          >
-                            <SectorIcon sector={asset.sector} assetId={asset.asset_id} />
-                          </span>
+                      if (!activeHotspotId && asset.hotspot_name) {
+                        metaParts.push(asset.hotspot_name);
+                      }
+                    } else {
+                      if (asset.dependent_pop > 0) {
+                        metaParts.push(`${asset.dependent_pop.toLocaleString("id-ID")} jiwa`);
+                      }
+                      if (asset.max_detour_km !== null && asset.max_detour_km > 0) {
+                        metaParts.push(`+${asset.max_detour_km.toFixed(0)} km`);
+                      }
+                    }
+                    if (asset.inspection_status === "ditutup") metaParts.push("Ditutup");
+                    else if (asset.inspection_status === "aman") metaParts.push("Aman");
+                    if (asset.road_signals_count > 0) metaParts.push(`${asset.road_signals_count} sinyal`);
 
-                          <div className="min-w-0">
-                            <p className="line-clamp-2 text-[13.5px] font-semibold leading-snug tracking-[-0.01em] text-slate-900 group-hover:text-slate-950">
+                    return (
+                      <li
+                        key={asset.asset_id}
+                        onMouseEnter={() => setHoveredAssetId(asset.asset_id)}
+                        onMouseLeave={() =>
+                          setHoveredAssetId((cur) => (cur === asset.asset_id ? null : cur))
+                        }
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleSelectAsset(asset)}
+                          className="group flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50 sm:px-5"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="line-clamp-2 text-[13.5px] font-semibold leading-snug tracking-[-0.01em] text-slate-900">
                               {asset.name}
                             </p>
-                            {/* Metadata tanpa trailing middot gantung & angka konsisten tabular-nums */}
-                            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11.5px] text-slate-500 tabular-nums">
-                              <span>{sectorLabel(asset.sector)}</span>
-                              {asset.analysis_mode === "hazard_radius" ? (
-                                <>
-                                  {asset.distance_to_hazard_km !== null && asset.distance_to_hazard_km !== undefined && (
-                                    <span className="font-semibold text-slate-700">
-                                      {asset.distance_to_hazard_km.toFixed(1)} km
-                                    </span>
-                                  )}
-                                  {!activeHotspotId && asset.hotspot_name && (
-                                    <span className="truncate text-slate-500">{asset.hotspot_name}</span>
-                                  )}
-                                </>
-                              ) : (
-                                <>
-                                  <span className="inline-flex items-center gap-1 text-slate-600">
-                                    <Users className="h-3 w-3 text-slate-400" strokeWidth={1.8} aria-hidden="true" />
-                                    <span>{asset.dependent_pop.toLocaleString("id-ID")}</span>
-                                  </span>
-                                  {asset.max_detour_km !== null && asset.max_detour_km > 0 && (
-                                    <span className="font-semibold text-p2-fg">
-                                      +{asset.max_detour_km.toFixed(0)} km
-                                    </span>
-                                  )}
-                                </>
-                              )}
-                              {asset.inspection_status === "ditutup" && (
-                                <Badge variant="critical" className="px-1.5 py-0 text-[10px]">
-                                  Ditutup
-                                </Badge>
-                              )}
-                              {asset.inspection_status === "aman" && (
-                                <Badge variant="safe" className="px-1.5 py-0 text-[10px]">
-                                  Aman
-                                </Badge>
-                              )}
-                              {asset.road_signals_count > 0 && (
-                                <Badge variant="warning" className="px-1.5 py-0 text-[10px]">
-                                  {asset.road_signals_count} sinyal
-                                </Badge>
-                              )}
-                            </div>
+                            <p className="mt-0.5 truncate text-[11.5px] text-slate-500 tabular-nums">
+                              {metaParts.join(" · ")}
+                            </p>
                           </div>
-                        </div>
 
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          <span
-                            title={`Skor prioritas inspeksi ${asset.total_score} dari 100 (${asset.priority})`}
-                            aria-label={`Prioritas ${asset.priority}, skor ${asset.total_score} dari 100`}
-                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] font-bold tabular-nums ${priorityScorePillClasses(
-                              asset.priority,
-                            )}`}
-                          >
-                            <span className="text-[10px] font-semibold opacity-85">{asset.priority}</span>
-                            <span>{asset.total_score}</span>
-                          </span>
-                          <ChevronRight
-                            className="h-4 w-4 text-slate-300 transition-transform duration-150 ease-out group-hover:translate-x-0.5 group-hover:text-slate-700"
-                            strokeWidth={2}
-                            aria-hidden="true"
-                          />
-                        </div>
-                      </button>
-                    </li>
-                  ))}
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <span
+                              title={`Skor prioritas inspeksi ${asset.total_score} dari 100 (${asset.priority})`}
+                              aria-label={`Prioritas ${asset.priority}, skor ${asset.total_score} dari 100`}
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${priorityScorePillClasses(
+                                asset.priority,
+                              )}`}
+                            >
+                              {asset.priority === "P1" && (
+                                <span className="h-1.5 w-1.5 rounded-full bg-red-600" aria-hidden="true" />
+                              )}
+                              {asset.priority === "P2" && (
+                                <span className="h-1.5 w-1.5 rounded-full bg-amber-600" aria-hidden="true" />
+                              )}
+                              <span>
+                                {asset.priority} · {asset.total_score}
+                              </span>
+                            </span>
+                            <ChevronRight
+                              className="h-4 w-4 text-slate-300 transition-transform duration-150 ease-out group-hover:translate-x-0.5 group-hover:text-slate-600"
+                              strokeWidth={1.8}
+                              aria-hidden="true"
+                            />
+                          </div>
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </div>
           </div>
         )} />
       ) : (
-        /* Mode Publik Tanpa Login: Alur Linear 3 Langkah Warga + Accordion Demo Tertutup (pb-10 anti terpotong footer) */
-        <div className="ops-scroll min-h-0 flex-1 overflow-y-auto bg-slate-50/60 p-4 pb-10 sm:p-5 sm:pb-10">
+        /* Mode Publik Tanpa Login: Alur Linear 3 Langkah Warga + Accordion Demo Tertutup (pb-16 anti terpotong footer) */
+        <div className="ops-scroll min-h-0 flex-1 overflow-y-auto bg-slate-50/60 p-4 pb-16 sm:p-5 sm:pb-16">
           <div className="space-y-4">
             {routeFeedback && (
               <p role="status" className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-medium text-slate-700 shadow-2xs">
