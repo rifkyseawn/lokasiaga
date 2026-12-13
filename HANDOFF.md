@@ -95,7 +95,7 @@
 - **Verifikasi Lulus Bersih:**
   - `npx vitest run`: **5/5 file, 38/38 tes lulus** (termasuk 4 tes baru `tests/bmkg-client.test.ts` untuk anti-XXE, anti-SSRF, filter Jawa Timur + cache 10 menit, dan fallback offline; plus seluruh tes Sprint 1–3 tetap 100% hijau).
   - `npm run build`: **TypeScript + Turbopack bersih** tanpa error/warning aplikasi; produksi CSP terverifikasi tanpa `'unsafe-eval'`.
-  - Audit kebersihan: `0` file `.env` ter-track, `0` `CekJalur`, `0` gradasi ungu/neon, `0` emoji.
+  - Audit kebersihan: `0` file `.env` ter-track, `0` nama aplikasi lama, `0` gradasi ungu/neon, `0` emoji.
 
 - **Belum Selesai / Titik Berhenti:** Berhenti persis di batas Sprint 4:
   - **Sprint 5 (Orang 4):** belum membuat komponen modular `PoskoPanel.tsx` (Tab 2 Delta/CCTV/Helicorder/Rektek & Tab 3 What-If `/api/simulate/what-if`), `WhatIfPanel.tsx`, `OfficerAuthModal.tsx` (login + PATCH multipart status/foto `sharp` dengan `X-CSRF-Token` + Reset Demo — tombol `Login Petugas` saat ini masih placeholder teks), serta `PublicVillageView.tsx` (GPS live `watchPosition` + pengiriman `POST /api/public/road-signal`). Alur dasar Tab 1 Posko & simulasi zona/rute desa yang sudah berjalan inline di `src/app/page.tsx` dipertahankan agar Orang 4 tinggal mengekstraknya ke komponen modular tersebut tanpa menulis ulang dari nol.

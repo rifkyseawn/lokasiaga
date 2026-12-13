@@ -1,4 +1,4 @@
-{
+﻿{
   "auditReportVersion": 2,
   "vulnerabilities": {
     "@esbuild-kit/core-utils": {
