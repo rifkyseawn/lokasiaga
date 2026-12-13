@@ -22,8 +22,15 @@ export interface UserGpsPosition {
   label?: string;
   inHazardZone?: boolean;
 }
-export type SectorFilter = "all" | "pu_bridge" | "health_facility" | "pln_substation" | "rail_airport";
+export type SectorFilter =
+  | "all"
+  | "pu_bridge"
+  | "health_facility"
+  | "pln_substation"
+  | "rail_airport"
+  | "evacuation_point";
 export type AssetSector = Exclude<SectorFilter, "all">;
+export type AnalysisMode = "full_graph" | "hazard_radius";
 export type PriorityTier = "P1" | "P2" | "P3";
 export type InspectionStatus = "perlu_inspeksi" | "aman" | "ditutup";
 
@@ -89,6 +96,32 @@ export interface PriorityAssetItem {
   min_logistics: MinLogisticsEstimate;
   road_signals_count: number;
   evidence_photo_url: string | null;
+  /** "full_graph" (Koridor Semeru Dijkstra + isolasi desa) atau "hazard_radius" (hotspot MAGMA nasional via OSM ODbL 1.0) */
+  analysis_mode?: AnalysisMode;
+  facility_type?: string | null;
+  hotspot_id?: string | null;
+  hotspot_name?: string | null;
+  hotspot_hazard_type?: "volcano" | "quake" | "tsunami" | "landslide" | null;
+  hotspot_status_text?: string | null;
+  distance_to_hazard_km?: number | null;
+  official_recommendation?: string | null;
+  osm_source?: string | null;
+}
+
+export interface NationalHotspotSummary {
+  id: string;
+  code: string | null;
+  name: string;
+  hazard_type: "volcano" | "quake" | "tsunami" | "landslide";
+  severity_level: number;
+  status_text: string;
+  lat: number;
+  lng: number;
+  facility_count: number;
+  p1_count: number;
+  p2_count: number;
+  p3_count: number;
+  official_recommendation: string | null;
 }
 
 export interface WeatherContextData {

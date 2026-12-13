@@ -135,6 +135,7 @@ export function priorityAssets(rows: OperationalAsset[], context: LiveHazardCont
       disconnected_villages: affected.filter((v) => v.isolationStatus === "strictly_disconnected").map((v) => v.villageName),
       min_logistics: item.minLogistics, road_signals_count: item.roadSignalsCount,
       evidence_photo_url: evidencePhotoUrl(row.evidencePhotoUuid),
+      analysis_mode: "full_graph" as const,
     };
   });
 }

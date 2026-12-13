@@ -74,7 +74,7 @@ export function ComplianceFooter({
           >
             magma.esdm.go.id
           </a>
-          ) · Sumber Cuaca: Open-Meteo (CC BY 4.0) · BMKG
+          ) · Cuaca: Open-Meteo (CC BY 4.0) · BMKG · Peta &amp; Fasilitas: OpenStreetMap (ODbL 1.0)
         </p>
       </footer>
     );
@@ -132,6 +132,8 @@ export function ComplianceFooter({
             </>
           ) : null}
         </span>
+        <span className="mx-1.5 text-slate-300">·</span>
+        <span>Fasilitas &amp; Peta: OpenStreetMap (ODbL 1.0)</span>
       </p>
     </footer>
   );

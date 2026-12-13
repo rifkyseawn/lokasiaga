@@ -11,9 +11,15 @@ import varReports from "../data/fixtures/var.json";
 import ven from "../data/fixtures/ven.json";
 import vona from "../data/fixtures/vona.json";
 import { PoskoEvidence } from "../src/components/PoskoPanel";
+import { ComplianceFooter } from "../src/components/ComplianceFooter";
 import { PrintableBrief, type BriefResponse } from "../src/components/PrintableBrief";
 import { WhatIfPanel } from "../src/components/WhatIfPanel";
 import type { ApiMeta } from "../src/components/types";
+import {
+  getNationalHotspotDataset,
+  OSM_SOURCE_LABEL,
+  scoreNationalHotspotFacilities,
+} from "../src/lib/national-facilities";
 import {
   buildFallbackNationalProfile,
   extractNationalHazards,
@@ -193,5 +199,129 @@ describe("Design system formatting & UI polish helpers", () => {
     const truncated = truncateAtWord("Kondisi morfologi Berdasarkan hasil pengamatan lapangan sangat landai", 32);
     expect(truncated.endsWith("…")).toBe(true);
     expect(truncated).not.toMatch(/\bBerdasarkan h…$/);
+  });
+});
+
+describe("National MAGMA hotspot vital facilities (pre-built OSM + deterministic scoring)", () => {
+  it("loads a valid, deduplicated, real OSM pre-build dataset under 1.5 MB with ODbL 1.0 attribution", () => {
+    const dataset = getNationalHotspotDataset();
+    expect(dataset.source).toBe(OSM_SOURCE_LABEL);
+    expect(dataset.hotspot_covered_count).toBeGreaterThanOrEqual(20);
+    expect(dataset.facilities.length).toBeGreaterThanOrEqual(150);
+    expect(Buffer.byteLength(JSON.stringify(dataset), "utf8")).toBeLessThan(1_500_000);
+
+    const osmIds = new Set(dataset.facilities.map((f) => f.osm_id));
+    expect(osmIds.size).toBe(dataset.facilities.length);
+    // Ensure no Semeru volcano hotspot leaked into the outside-Semeru dataset
+    expect(dataset.hotspots.some((h) => h.code === "SMR")).toBe(false);
+  });
+
+  it("scores national hotspot facilities deterministically with hazard_radius mode and verbatim PVMBG recommendations", () => {
+    const snapshot = extractNationalHazards(overviewFixture);
+    const bundle = scoreNationalHotspotFacilities(snapshot);
+
+    expect(bundle.source).toBe(OSM_SOURCE_LABEL);
+    expect(bundle.hotspots.length).toBeGreaterThanOrEqual(20);
+    expect(bundle.assets.length).toBeGreaterThanOrEqual(150);
+
+    for (const item of bundle.assets) {
+      expect(item.analysis_mode).toBe("hazard_radius");
+      expect(item.total_score).toBeGreaterThanOrEqual(0);
+      expect(item.total_score).toBeLessThanOrEqual(100);
+      expect(["P1", "P2", "P3"]).toContain(item.priority);
+      expect(item.distance_to_hazard_km).not.toBeNull();
+      expect(item.distance_to_hazard_km!).toBeLessThanOrEqual(15.1);
+      expect(item.osm_source).toBe(OSM_SOURCE_LABEL);
+    }
+
+    const merapiVolcano = snapshot.volcanoes.find((v) => v.code === "MER")!;
+    const merapiAssets = bundle.assets.filter((a) => a.hotspot_id === "volcano_MER");
+    expect(merapiAssets.length).toBeGreaterThan(0);
+    expect(merapiAssets[0].official_recommendation).toBe(merapiVolcano.recommendation);
+    expect(merapiAssets.some((a) => a.priority === "P1")).toBe(true);
+
+    // Verify deterministic criticality priority: hospital/major_bridge > clinic/substation > assembly_point/school
+    const syntheticDataset = {
+      ...getNationalHotspotDataset(),
+      hotspots: [
+        {
+          id: "volcano_MER",
+          code: "MER",
+          name: "Gunung Merapi",
+          hazard_type: "volcano" as const,
+          severity_level: 3,
+          status_text: "Level III (Siaga)",
+          lat: -7.542,
+          lng: 110.446,
+          facility_count: 3,
+        },
+      ],
+      facilities: [
+        {
+          asset_id: "osm_test_hosp",
+          osm_id: "node/1",
+          name: "RS Test",
+          sector: "health_facility" as const,
+          facility_type: "hospital",
+          lat: -7.58,
+          lng: 110.446,
+          hotspot_id: "volcano_MER",
+          hotspot_code: "MER",
+          hotspot_name: "Gunung Merapi",
+          hotspot_hazard_type: "volcano" as const,
+          hotspot_severity_level: 3,
+          distance_to_hotspot_km: 4.2,
+        },
+        {
+          asset_id: "osm_test_sub",
+          osm_id: "node/2",
+          name: "Gardu Test",
+          sector: "pln_substation" as const,
+          facility_type: "substation",
+          lat: -7.58,
+          lng: 110.446,
+          hotspot_id: "volcano_MER",
+          hotspot_code: "MER",
+          hotspot_name: "Gunung Merapi",
+          hotspot_hazard_type: "volcano" as const,
+          hotspot_severity_level: 3,
+          distance_to_hotspot_km: 4.2,
+        },
+        {
+          asset_id: "osm_test_evac",
+          osm_id: "node/3",
+          name: "Titik Kumpul Test",
+          sector: "evacuation_point" as const,
+          facility_type: "assembly_point",
+          lat: -7.58,
+          lng: 110.446,
+          hotspot_id: "volcano_MER",
+          hotspot_code: "MER",
+          hotspot_name: "Gunung Merapi",
+          hotspot_hazard_type: "volcano" as const,
+          hotspot_severity_level: 3,
+          distance_to_hotspot_km: 4.2,
+        },
+      ],
+    };
+    const ranked = scoreNationalHotspotFacilities(snapshot, syntheticDataset).assets;
+    expect(ranked.map((a) => a.asset_id)).toEqual(["osm_test_hosp", "osm_test_sub", "osm_test_evac"]);
+    expect(ranked[0].total_score).toBeGreaterThan(ranked[1].total_score);
+    expect(ranked[1].total_score).toBeGreaterThan(ranked[2].total_score);
+  });
+
+  it("includes OpenStreetMap (ODbL 1.0) alongside Pasal 8 PVMBG/Open-Meteo/BMKG attribution in ComplianceFooter", () => {
+    const slimHtml = renderToStaticMarkup(
+      createElement(ComplianceFooter, { releasedAt: meta.released_at, fetchedAt: meta.fetched_at, slim: true }),
+    );
+    const fullHtml = renderToStaticMarkup(
+      createElement(ComplianceFooter, { releasedAt: meta.released_at, fetchedAt: meta.fetched_at }),
+    );
+    for (const html of [slimHtml, fullHtml]) {
+      expect(html).toContain("MAGMA Indonesia, PVMBG");
+      expect(html).toContain("Open-Meteo (CC BY 4.0)");
+      expect(html).toContain("BMKG");
+      expect(html).toContain("OpenStreetMap (ODbL 1.0)");
+    }
   });
 });

@@ -23,6 +23,7 @@ import type {
   MapScope,
   NationalHazardFilter,
   NationalHazardsSnapshot,
+  NationalHotspotSummary,
   PriorityAssetItem,
   RoutePayload,
   UserGpsPosition,
@@ -30,6 +31,13 @@ import type {
 
 export interface HazardMapProps {
   assets: PriorityAssetItem[];
+  /** Fasilitas vital nasional di sekitar titik bahaya MAGMA (mode analisis radius 15 km; tampil hanya saat zoom >= 9 / hotspot aktif) */
+  nationalAssets?: PriorityAssetItem[];
+  /** Ringkasan hotspot MAGMA nasional yang memiliki data fasilitas vital OSM */
+  nationalHotspots?: NationalHotspotSummary[];
+  /** ID hotspot MAGMA nasional yang sedang dipilih operator/peta */
+  activeHotspotId?: string | null;
+  onSelectHotspot?: (hotspotId: string | null) => void;
   selectedAssetId: string | null;
   hoveredAssetId?: string | null;
   onSelectAsset: (asset: PriorityAssetItem) => void;
@@ -441,6 +449,8 @@ function createSectorSvg(sector: AssetSector, assetId: string): SVGSVGElement {
     paths.push("M12 5v14", "M5 12h14");
   } else if (sector === "pln_substation") {
     paths.push("M13 2L4 14h7l-1 8 9-12h-7l1-8z");
+  } else if (sector === "evacuation_point") {
+    paths.push("M12 3 4 7v5c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V7l-8-4z", "M9.5 12.2 11.2 14l3.5-3.8");
   } else if (assetId.includes("bandara")) {
     paths.push(
       "M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z",
@@ -587,9 +597,10 @@ function markerStyle(
 }
 
 function buildPopupNode(asset: PriorityAssetItem): HTMLElement {
+  const isRadiusMode = asset.analysis_mode === "hazard_radius";
   const root = document.createElement("div");
-  root.style.minWidth = "220px";
-  root.style.maxWidth = "260px";
+  root.style.minWidth = "230px";
+  root.style.maxWidth = "285px";
 
   const topRow = document.createElement("div");
   topRow.style.display = "flex";
@@ -638,9 +649,21 @@ function buildPopupNode(asset: PriorityAssetItem): HTMLElement {
   score.style.color = "#0F172A";
   topRow.appendChild(score);
 
+  const modeBadge = document.createElement("span");
+  modeBadge.textContent = isRadiusMode ? "Analisis Radius Bahaya MAGMA" : "Analisis Graf Jalan Penuh";
+  modeBadge.style.display = "inline-block";
+  modeBadge.style.marginTop = "6px";
+  modeBadge.style.backgroundColor = isRadiusMode ? "#EFF6FF" : "#F0FDF4";
+  modeBadge.style.color = isRadiusMode ? "#1D4ED8" : "#15803D";
+  modeBadge.style.border = isRadiusMode ? "1px solid #BFDBFE" : "1px solid #BBF7D0";
+  modeBadge.style.fontSize = "10px";
+  modeBadge.style.fontWeight = "600";
+  modeBadge.style.padding = "1.5px 7px";
+  modeBadge.style.borderRadius = "9999px";
+
   const title = document.createElement("p");
   title.textContent = asset.name;
-  title.style.margin = "8px 0 4px";
+  title.style.margin = "7px 0 4px";
   title.style.fontSize = "13.5px";
   title.style.fontWeight = "600";
   title.style.letterSpacing = "-0.01em";
@@ -648,17 +671,95 @@ function buildPopupNode(asset: PriorityAssetItem): HTMLElement {
   title.style.color = "#0F172A";
 
   const popLine = document.createElement("p");
-  popLine.textContent = `${asset.dependent_pop.toLocaleString("id-ID")} jiwa terkait · ${asset.dependent_villages.length} desa`;
+  popLine.textContent = isRadiusMode
+    ? `${asset.distance_to_hazard_km !== null && asset.distance_to_hazard_km !== undefined ? `${asset.distance_to_hazard_km.toFixed(1)} km` : "≤15 km"} dari ${asset.hotspot_name ?? "titik bahaya MAGMA"}${asset.hotspot_status_text ? ` · ${asset.hotspot_status_text}` : ""}`
+    : `${asset.dependent_pop.toLocaleString("id-ID")} jiwa terkait · ${asset.dependent_villages.length} desa`;
   popLine.style.margin = "0";
   popLine.style.fontSize = "11.5px";
   popLine.style.color = "#475569";
 
-  root.append(topRow, title, popLine);
+  root.append(topRow, modeBadge, title, popLine);
+
+  if (isRadiusMode && asset.official_recommendation) {
+    const recBox = document.createElement("div");
+    recBox.style.marginTop = "7px";
+    recBox.style.paddingTop = "6px";
+    recBox.style.borderTop = "1px solid #E2E8F0";
+
+    const recLabel = document.createElement("p");
+    recLabel.textContent = "Rekomendasi resmi PVMBG (utuh):";
+    recLabel.style.margin = "0 0 3px";
+    recLabel.style.fontSize = "10px";
+    recLabel.style.fontWeight = "700";
+    recLabel.style.color = "#64748B";
+
+    const recBody = document.createElement("p");
+    recBody.textContent = asset.official_recommendation;
+    recBody.style.margin = "0";
+    recBody.style.maxHeight = "96px";
+    recBody.style.overflowY = "auto";
+    recBody.style.whiteSpace = "pre-line";
+    recBody.style.fontSize = "10.5px";
+    recBody.style.lineHeight = "1.4";
+    recBody.style.color = "#1E293B";
+
+    recBox.append(recLabel, recBody);
+    root.appendChild(recBox);
+  }
+
+  if (isRadiusMode) {
+    const src = document.createElement("p");
+    src.textContent = `Fasilitas: ${asset.osm_source ?? "OpenStreetMap (ODbL 1.0)"} · Bahaya: MAGMA Indonesia, PVMBG`;
+    src.style.margin = "6px 0 0";
+    src.style.fontSize = "9.5px";
+    src.style.color = "#64748B";
+    root.appendChild(src);
+  }
+
   return root;
+}
+
+function buildHotspotRadiusGeoJson(hotspot: NationalHotspotSummary | undefined, radiusKm = 15): GeoJSON.FeatureCollection {
+  if (!hotspot) return { type: "FeatureCollection", features: [] };
+  const steps = 48;
+  const ring: [number, number][] = [];
+  const dLat = radiusKm / 111.32;
+  const dLng = radiusKm / (111.32 * Math.max(0.2, Math.cos((hotspot.lat * Math.PI) / 180)));
+  for (let i = 0; i <= steps; i++) {
+    const theta = (i / steps) * 2 * Math.PI;
+    ring.push([
+      Number((hotspot.lng + Math.cos(theta) * dLng).toFixed(5)),
+      Number((hotspot.lat + Math.sin(theta) * dLat).toFixed(5)),
+    ]);
+  }
+  return {
+    type: "FeatureCollection",
+    features: [
+      {
+        type: "Feature",
+        properties: { id: hotspot.id, name: hotspot.name },
+        geometry: { type: "Polygon", coordinates: [ring] },
+      },
+    ],
+  };
+}
+
+function haversineKmMap(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const r = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLng = ((lng2 - lng1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+  return 2 * r * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
 export function HazardMap({
   assets,
+  nationalAssets = [],
+  nationalHotspots = [],
+  activeHotspotId = null,
+  onSelectHotspot,
   selectedAssetId,
   hoveredAssetId = null,
   onSelectAsset,
@@ -681,6 +782,7 @@ export function HazardMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
+  const nationalMarkersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
   const villageMarkersRef = useRef<maplibregl.Marker[]>([]);
   const summitMarkerRef = useRef<maplibregl.Marker | null>(null);
   const pointMarkerRef = useRef<maplibregl.Marker | null>(null);
@@ -690,6 +792,10 @@ export function HazardMap({
   const activePopupRef = useRef<maplibregl.Popup | null>(null);
   const onSelectAssetRef = useRef(onSelectAsset);
   onSelectAssetRef.current = onSelectAsset;
+  const onSelectHotspotRef = useRef(onSelectHotspot);
+  onSelectHotspotRef.current = onSelectHotspot;
+  const nationalHotspotsRef = useRef<NationalHotspotSummary[]>(nationalHotspots);
+  nationalHotspotsRef.current = nationalHotspots;
 
   const [mapReady, setMapReady] = useState(false);
   const [basemapMode, setBasemapMode] = useState<BasemapMode>("osm_crisp");
@@ -703,6 +809,9 @@ export function HazardMap({
   const [internalScope, setInternalScope] = useState<MapScope>("corridor");
   const [isNationalZoom, setIsNationalZoom] = useState(false);
   const isNationalZoomRef = useRef(false);
+  const [isFacilityZoom, setIsFacilityZoom] = useState(false);
+  const isFacilityZoomRef = useRef(false);
+  const [viewportRev, setViewportRev] = useState(0);
   // Lepas kunci kamera otomatis bila pengguna menggeser/zoom peta secara manual
   const [followPaused, setFollowPaused] = useState(false);
   const followPausedRef = useRef(false);
@@ -756,6 +865,14 @@ export function HazardMap({
   const nationalLandslidesGeoJson = useMemo(
     () => buildNationalLandslidesGeoJson(nationalHazards),
     [nationalHazards],
+  );
+  const activeHotspot = useMemo(
+    () => (activeHotspotId ? nationalHotspots.find((h) => h.id === activeHotspotId) : undefined),
+    [activeHotspotId, nationalHotspots],
+  );
+  const activeHotspotRadiusGeoJson = useMemo(
+    () => buildHotspotRadiusGeoJson(activeHotspot, 15),
+    [activeHotspot],
   );
 
   const userPositionRef = useRef<UserGpsPosition | null>(userPosition);
@@ -835,6 +952,10 @@ export function HazardMap({
           "national-landslides": {
             type: "geojson",
             data: nationalLandslidesGeoJson,
+          },
+          "active-hotspot-radius": {
+            type: "geojson",
+            data: activeHotspotRadiusGeoJson,
           },
         },
         layers: [
@@ -1090,6 +1211,26 @@ export function HazardMap({
             },
           },
           {
+            id: "layer-active-hotspot-radius-fill",
+            type: "fill",
+            source: "active-hotspot-radius",
+            paint: {
+              "fill-color": "#1D4ED8",
+              "fill-opacity": 0.055,
+            },
+          },
+          {
+            id: "layer-active-hotspot-radius-outline",
+            type: "line",
+            source: "active-hotspot-radius",
+            paint: {
+              "line-color": "#1D4ED8",
+              "line-width": 1.6,
+              "line-dasharray": [3, 2],
+              "line-opacity": 0.7,
+            },
+          },
+          {
             id: "layer-national-landslides",
             type: "circle",
             source: "national-landslides",
@@ -1116,14 +1257,52 @@ export function HazardMap({
     });
 
     map.on("zoom", () => {
-      const national = map.getZoom() < 7.6;
+      const z = map.getZoom();
+      const national = z < 7.6;
       if (national !== isNationalZoomRef.current) {
         isNationalZoomRef.current = national;
         setIsNationalZoom(national);
       }
+      const facZoom = z >= 9.0;
+      if (facZoom !== isFacilityZoomRef.current) {
+        isFacilityZoomRef.current = facZoom;
+        setIsFacilityZoom(facZoom);
+      }
     });
 
-    // Interaksi klik popup utuh PVMBG untuk titik nasional (Gunung Api, Gempa/Tsunami, Gerakan Tanah)
+    map.on("moveend", () => {
+      if (map.getZoom() >= 9.0) {
+        setViewportRev((rev) => rev + 1);
+      }
+    });
+
+    const matchHotspotForEvent = (
+      kind: "volcano" | "quake" | "landslide",
+      lat: number,
+      lng: number,
+      code?: string,
+      eventId?: string,
+    ): NationalHotspotSummary | undefined => {
+      const list = nationalHotspotsRef.current;
+      if (!list.length) return undefined;
+      if (kind === "volcano" && code) {
+        const byCode = list.find((h) => h.code === code);
+        if (byCode) return byCode;
+      }
+      if (eventId) {
+        const prefix = `${kind}_${eventId.slice(0, 8)}`;
+        const byId = list.find((h) => h.id === prefix);
+        if (byId) return byId;
+      }
+      let best: { hs: NationalHotspotSummary; dist: number } | undefined;
+      for (const hs of list) {
+        const d = haversineKmMap(lat, lng, hs.lat, hs.lng);
+        if (d <= 22 && (!best || d < best.dist)) best = { hs, dist: d };
+      }
+      return best?.hs;
+    };
+
+    // Interaksi klik popup utuh PVMBG + otomatis flyTo & buka fasilitas vital OSM untuk titik nasional
     const interactiveNationalLayers = [
       "layer-national-volcanoes",
       "layer-national-earthquakes",
@@ -1143,12 +1322,32 @@ export function HazardMap({
       const feat = e.features?.[0];
       if (!feat || feat.geometry.type !== "Point") return;
       const p = feat.properties ?? {};
+      const code = String(p.code ?? "");
+      const coords = feat.geometry.coordinates as [number, number];
+
+      if (code === "SMR") {
+        onSelectHotspotRef.current?.(null);
+        prevScopeRef.current = "corridor";
+        setEffectiveScope("corridor");
+        map.fitBounds(CORRIDOR_BOUNDS, { padding: 48, maxZoom: 10.2, pitch: 0, bearing: 0, duration: 650 });
+        return;
+      }
+
+      const matchedHs = matchHotspotForEvent("volcano", coords[1], coords[0], code);
+      if (matchedHs) {
+        onSelectHotspotRef.current?.(matchedHs.id);
+      }
+      map.easeTo({ center: coords, zoom: Math.max(map.getZoom(), 11.0), pitch: 0, bearing: 0, duration: 700 });
+
       const level = Number(p.level ?? 1);
       const badgeBg = level >= 3 ? "#FEF2F2" : level === 2 ? "#FFFBEB" : "#F1F5F9";
       const badgeFg = level >= 3 ? "#B91C1C" : level === 2 ? "#B45309" : "#334155";
       const extras: Array<{ text: string; bg: string; fg: string }> = [];
       if (p.vonaCode) {
         extras.push({ text: `VONA ${String(p.vonaCode)}`, bg: "#FFF7ED", fg: "#9A3412" });
+      }
+      if (matchedHs) {
+        extras.push({ text: `${matchedHs.facility_count} fasilitas OSM (15 km)`, bg: "#EFF6FF", fg: "#1D4ED8" });
       }
       const elev = Number(p.elevation ?? 0);
       const sub = [
@@ -1157,7 +1356,6 @@ export function HazardMap({
       ]
         .filter(Boolean)
         .join(" · ");
-      const coords = feat.geometry.coordinates as [number, number];
       activePopupRef.current?.remove();
       activePopupRef.current = new maplibregl.Popup({ offset: 12, closeButton: true, closeOnClick: true })
         .setLngLat(coords)
@@ -1166,7 +1364,7 @@ export function HazardMap({
             String(p.statusText ?? `Level ${level}`),
             badgeBg,
             badgeFg,
-            `Gunung ${String(p.name ?? "")} (${String(p.code ?? "")})`,
+            `Gunung ${String(p.name ?? "")} (${code})`,
             sub || "Gunung Api Aktif Indonesia",
             extras,
             String(p.recommendation ?? ""),
@@ -1179,6 +1377,13 @@ export function HazardMap({
       const feat = e.features?.[0];
       if (!feat || feat.geometry.type !== "Point") return;
       const p = feat.properties ?? {};
+      const coords = feat.geometry.coordinates as [number, number];
+      const matchedHs = matchHotspotForEvent("quake", coords[1], coords[0], undefined, String(p.id ?? ""));
+      if (matchedHs) {
+        onSelectHotspotRef.current?.(matchedHs.id);
+      }
+      map.easeTo({ center: coords, zoom: Math.max(map.getZoom(), 10.6), pitch: 0, bearing: 0, duration: 700 });
+
       const mag = Number(p.magnitude ?? 0);
       const depth = Number(p.depthKm ?? 0);
       const hasTsunami = p.tsunamiPotential === true || p.tsunamiPotential === "true";
@@ -1187,6 +1392,9 @@ export function HazardMap({
           ? { text: "BERPOTENSI TSUNAMI", bg: "#E0F2FE", fg: "#0369A1" }
           : { text: "Tidak berpotensi tsunami", bg: "#F0FDF4", fg: "#15803D" },
       ];
+      if (matchedHs) {
+        extras.push({ text: `${matchedHs.facility_count} fasilitas OSM`, bg: "#EFF6FF", fg: "#1D4ED8" });
+      }
       const sub = [
         p.nearestCity ? String(p.nearestCity) : String(p.location ?? "Indonesia"),
         depth > 0 ? `Kedalaman ${depth} km` : null,
@@ -1194,7 +1402,6 @@ export function HazardMap({
       ]
         .filter(Boolean)
         .join(" · ");
-      const coords = feat.geometry.coordinates as [number, number];
       activePopupRef.current?.remove();
       activePopupRef.current = new maplibregl.Popup({ offset: 12, closeButton: true, closeOnClick: true })
         .setLngLat(coords)
@@ -1216,9 +1423,19 @@ export function HazardMap({
       const feat = e.features?.[0];
       if (!feat || feat.geometry.type !== "Point") return;
       const p = feat.properties ?? {};
+      const coords = feat.geometry.coordinates as [number, number];
+      const matchedHs = matchHotspotForEvent("landslide", coords[1], coords[0], undefined, String(p.id ?? ""));
+      if (matchedHs) {
+        onSelectHotspotRef.current?.(matchedHs.id);
+      }
+      map.easeTo({ center: coords, zoom: Math.max(map.getZoom(), 11.0), pitch: 0, bearing: 0, duration: 700 });
+
+      const extras: Array<{ text: string; bg: string; fg: string }> = [];
+      if (matchedHs) {
+        extras.push({ text: `${matchedHs.facility_count} fasilitas OSM (15 km)`, bg: "#EFF6FF", fg: "#1D4ED8" });
+      }
       const area = [p.district, p.regency, p.province].map(String).filter(Boolean).join(", ");
       const sub = [area || "Indonesia", p.datetime ? String(p.datetime) : null].filter(Boolean).join(" · ");
-      const coords = feat.geometry.coordinates as [number, number];
       activePopupRef.current?.remove();
       activePopupRef.current = new maplibregl.Popup({ offset: 12, closeButton: true, closeOnClick: true })
         .setLngLat(coords)
@@ -1229,7 +1446,7 @@ export function HazardMap({
             "#92400E",
             String(p.title ?? "Tanggapan Gerakan Tanah PVMBG"),
             sub,
-            [],
+            extras,
             String(p.recommendation || p.vulnerability || ""),
           ),
         )
@@ -1335,6 +1552,10 @@ export function HazardMap({
         marker.remove();
       }
       markersRef.current.clear();
+      for (const marker of nationalMarkersRef.current.values()) {
+        marker.remove();
+      }
+      nationalMarkersRef.current.clear();
       map.remove();
       mapRef.current = null;
       setMapReady(false);
@@ -1522,11 +1743,13 @@ export function HazardMap({
     if (effective3D) setNavigation3D(false);
     setFollowPaused(false);
     if (effectiveScope === "national") {
-      map.fitBounds(INDONESIA_BOUNDS, { padding: 36, maxZoom: 5.2, pitch: 0, bearing: 0, duration: 750 });
+      if (!activeHotspotId) {
+        map.fitBounds(INDONESIA_BOUNDS, { padding: 36, maxZoom: 5.2, pitch: 0, bearing: 0, duration: 750 });
+      }
     } else {
       map.fitBounds(CORRIDOR_BOUNDS, { padding: 48, maxZoom: 10.2, pitch: 0, bearing: 0, duration: 650 });
     }
-  }, [effectiveScope, effective3D, setNavigation3D, mapReady]);
+  }, [effectiveScope, activeHotspotId, effective3D, setNavigation3D, mapReady]);
 
   // 7e. Pan smoothly to any Indonesian focusTarget (e.g. citizen national check for Merapi/Lewotobi/Cianjur/Palu)
   useEffect(() => {
@@ -1716,7 +1939,125 @@ export function HazardMap({
     }
   }, [assets, selectedAssetId, hoveredAssetId, mapReady]);
 
-  // 11. Popup & contextual camera framing (cap zoom <= 11.2 in 2D Posko mode)
+  // 10b. Sync Active National Hotspot 15 km Radius Ring & smooth flyTo when chosen from Panel Posko
+  const prevHotspotIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    (map.getSource("active-hotspot-radius") as maplibregl.GeoJSONSource | undefined)?.setData(
+      activeHotspotRadiusGeoJson,
+    );
+    if (activeHotspot && prevHotspotIdRef.current !== activeHotspot.id) {
+      prevHotspotIdRef.current = activeHotspot.id;
+      if (effective3D) setNavigation3D(false);
+      setFollowPaused(false);
+      map.easeTo({
+        center: [activeHotspot.lng, activeHotspot.lat],
+        zoom: Math.max(map.getZoom(), 11.0),
+        pitch: 0,
+        bearing: 0,
+        duration: 750,
+      });
+    } else if (!activeHotspot) {
+      prevHotspotIdRef.current = null;
+    }
+  }, [activeHotspot, activeHotspotRadiusGeoJson, effective3D, setNavigation3D, mapReady]);
+
+  // 10c. Render National MAGMA Hotspot Vital Facilities strictly when zoom >= 9.0 (NEVER flood national zoom < 9)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+
+    for (const marker of nationalMarkersRef.current.values()) {
+      marker.remove();
+    }
+    nationalMarkersRef.current.clear();
+
+    if (!isFacilityZoom || !nationalAssets.length) return;
+
+    const bounds = map.getBounds();
+    const padLat = 0.08;
+    const padLng = 0.08;
+    const south = bounds.getSouth() - padLat;
+    const north = bounds.getNorth() + padLat;
+    const west = bounds.getWest() - padLng;
+    const east = bounds.getEast() + padLng;
+
+    const visible = nationalAssets
+      .filter((a) => {
+        if (activeHotspotId) return a.hotspot_id === activeHotspotId;
+        return a.lat >= south && a.lat <= north && a.lng >= west && a.lng <= east;
+      })
+      .sort((a, b) => {
+        if (a.asset_id === selectedAssetId) return 1;
+        if (b.asset_id === selectedAssetId) return -1;
+        if (a.asset_id === hoveredAssetId) return 1;
+        if (b.asset_id === hoveredAssetId) return -1;
+        const rank = { P3: 0, P2: 1, P1: 2 };
+        return rank[a.priority] - rank[b.priority];
+      })
+      .slice(-40);
+
+    for (const asset of visible) {
+      const isSelected = asset.asset_id === selectedAssetId;
+      const isHovered = asset.asset_id === hoveredAssetId;
+      const st = markerStyle(asset, isSelected, isHovered);
+
+      const wrapper = document.createElement("div");
+      wrapper.style.lineHeight = "0";
+      wrapper.style.zIndex = isSelected ? "30" : isHovered ? "25" : asset.priority === "P1" ? "20" : "10";
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.setAttribute("aria-label", `${asset.priority} ${asset.name} skor ${asset.total_score}`);
+      btn.style.display = "inline-flex";
+      btn.style.alignItems = "center";
+      btn.style.justifyContent = "center";
+      btn.style.gap = "4px";
+      btn.style.height = st.showScore ? "26px" : "24px";
+      btn.style.minWidth = st.showScore ? "auto" : "24px";
+      btn.style.padding = st.showScore ? "0 8px" : "0 5px";
+      btn.style.borderRadius = "9999px";
+      btn.style.backgroundColor = st.bg;
+      btn.style.color = st.fg;
+      btn.style.border = st.border;
+      btn.style.boxShadow = st.shadow;
+      btn.style.cursor = "pointer";
+      btn.style.fontSize = "10.5px";
+      btn.style.fontWeight = "700";
+      btn.style.lineHeight = "1";
+      btn.style.transform = isSelected ? "scale(1.12)" : isHovered ? "scale(1.06)" : "scale(1)";
+
+      const svg = createSectorSvg(asset.sector, asset.asset_id);
+      svg.style.color = st.iconColor;
+      btn.appendChild(svg);
+
+      if (st.showScore && st.label) {
+        const tag = document.createElement("span");
+        tag.className = "mono-num";
+        tag.textContent = st.label;
+        btn.appendChild(tag);
+      }
+
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        onSelectAssetRef.current(asset);
+      });
+
+      wrapper.appendChild(btn);
+
+      const marker = new maplibregl.Marker({
+        element: wrapper,
+        anchor: "center",
+        subpixelPositioning: true,
+      })
+        .setLngLat([asset.lng, asset.lat])
+        .addTo(map);
+      nationalMarkersRef.current.set(asset.asset_id, marker);
+    }
+  }, [nationalAssets, activeHotspotId, isFacilityZoom, viewportRev, selectedAssetId, hoveredAssetId, mapReady]);
+
+  // 11. Popup & contextual camera framing (Semeru & National MAGMA hotspots)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
@@ -1724,7 +2065,9 @@ export function HazardMap({
     activePopupRef.current = null;
 
     if (!selectedAssetId) return;
-    const asset = assets.find((a) => a.asset_id === selectedAssetId);
+    const asset =
+      assets.find((a) => a.asset_id === selectedAssetId) ??
+      nationalAssets.find((a) => a.asset_id === selectedAssetId);
     if (!asset) return;
 
     const popup = new maplibregl.Popup({ offset: 16, closeButton: true, closeOnClick: false })
@@ -1736,17 +2079,18 @@ export function HazardMap({
     if (!activeRoute?.reachable && !effective3D) {
       map.easeTo({
         center: [asset.lng, asset.lat],
-        zoom: Math.min(Math.max(map.getZoom(), 10.6), 11.2),
+        zoom: asset.analysis_mode === "hazard_radius" ? Math.max(map.getZoom(), 11.4) : Math.min(Math.max(map.getZoom(), 10.6), 11.2),
         pitch: 0,
         bearing: 0,
-        duration: 450,
+        duration: 500,
       });
     }
-  }, [selectedAssetId, assets, activeRoute, effective3D, mapReady]);
+  }, [selectedAssetId, assets, nationalAssets, activeRoute, effective3D, mapReady]);
 
   const handleFocusNational = () => {
     if (effective3D) setNavigation3D(false);
     setFollowPaused(false);
+    onSelectHotspotRef.current?.(null);
     prevScopeRef.current = "national";
     setEffectiveScope("national");
     mapRef.current?.fitBounds(INDONESIA_BOUNDS, {
@@ -1763,6 +2107,7 @@ export function HazardMap({
       setNavigation3D(false);
     }
     setFollowPaused(false);
+    onSelectHotspotRef.current?.(null);
     prevScopeRef.current = "corridor";
     setEffectiveScope("corridor");
     mapRef.current?.fitBounds(CORRIDOR_BOUNDS, {
