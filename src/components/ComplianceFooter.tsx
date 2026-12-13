@@ -55,20 +55,16 @@ export function ComplianceFooter({
     return (
       <footer
         aria-label="Atribusi data dan penyangkalan resmi"
-        className="shrink-0 border-t border-slate-200/80 bg-slate-50/95 px-3.5 py-1.5 text-[9.5px] leading-[1.3] text-slate-500"
+        className="shrink-0 border-t border-slate-200/75 bg-slate-50/90 px-3 py-1 text-[8.5px] leading-[1.25] text-slate-500 sm:px-4 sm:text-[9.5px]"
       >
         <p className="truncate text-slate-700">
           <span className="font-semibold text-slate-900">MAGMA Indonesia, PVMBG</span>
-          <span className="mx-1 text-slate-300">·</span>
-          <span>
-            Rilis <span className="mono-num">{formatTimestampWib(releasedAt, true)}</span>
-          </span>
-          <span className="mx-1 text-slate-300">·</span>
-          <span>
-            Diambil <span className="mono-num">{formatTimestampWib(fetchedAt, true)}</span>
-          </span>
+          {" · Rilis "}
+          <span className="mono-num">{formatTimestampWib(releasedAt, true)}</span>
+          {" · Diambil "}
+          <span className="mono-num">{formatTimestampWib(fetchedAt, true)}</span>
         </p>
-        <p className="mt-0.5 text-[9px] leading-[1.25] text-slate-500">
+        <p className="text-slate-500">
           Bukan kanal peringatan resmi PVMBG (
           <a
             href="https://magma.esdm.go.id"
@@ -78,7 +74,7 @@ export function ComplianceFooter({
           >
             magma.esdm.go.id
           </a>
-          ) · Sumber Konteks Cuaca &amp; Udara: Open-Meteo (CC BY 4.0) · Sumber Peringatan Cuaca: BMKG
+          ) · Sumber Cuaca: Open-Meteo (CC BY 4.0) · BMKG
         </p>
       </footer>
     );

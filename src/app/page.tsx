@@ -2615,13 +2615,13 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* Footer Kepatuhan Pasal 8 */}
+      {/* Footer Kepatuhan Pasal 8 (ultra-tipis agar ruang konten maksimal) */}
       <ComplianceFooter
         releasedAt={surfaceMeta.released_at ?? officialSummary.releasedAt}
         fetchedAt={surfaceMeta.fetched_at}
         weatherFetchedAt={weather?.fetchedAt ?? null}
         bmkgFetchedAt={bmkgNowcast?.fetched_at ?? null}
-        compact
+        slim
       />
     </div>
   );
