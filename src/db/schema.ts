@@ -103,3 +103,15 @@ export const rateLimits = pgTable("rate_limits", {
   hits: timestamp("hits", { withTimezone: true }).array().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
 }, (t) => [index("idx_rate_limits_updated").on(t.updatedAt)]);
+
+export const dynamicHotspotCache = pgTable("dynamic_hotspot_cache", {
+  gridKey: text("grid_key").primaryKey(),
+  centerLat: real("center_lat").notNull(),
+  centerLng: real("center_lng").notNull(),
+  label: text("label").notNull(),
+  facilitiesJson: text("facilities_json").default("[]").notNull(),
+  sheltersJson: text("shelters_json").default("[]").notNull(),
+  source: text("source").default("overpass_osm").notNull(),
+  fetchedAt: timestamp("fetched_at", { withTimezone: true }).defaultNow().notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+}, (t) => [index("idx_dynamic_hotspot_expires").on(t.expiresAt)]);

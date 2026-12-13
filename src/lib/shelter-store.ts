@@ -3,6 +3,7 @@ import rawSheltersFile from "../../data/semeru_shelters.json";
 import { db } from "@/db";
 import { getNationalHotspotDataset } from "./national-facilities";
 import { buildSafeSheltersForHotspot, getNationalHotspotVillages } from "./national-routing";
+import { findDynamicShelterById } from "./dynamic-hydration";
 
 export type ShelterStatus = "OPEN" | "NEAR_FULL" | "FULL";
 
@@ -273,13 +274,33 @@ export async function listSemeruShelters(): Promise<ShelterRecord[]> {
   });
 }
 
+export async function applyPersistedOverridesToShelters<T extends ShelterRecord>(items: T[]): Promise<T[]> {
+  const overrides = await readDbOverrides();
+  return items.map((base) => {
+    const ov = overrides.get(base.id);
+    if (!ov) return { ...base };
+    return {
+      ...base,
+      capacity: ov.capacity,
+      current_evacuees: ov.current_evacuees,
+      vulnerable_count: ov.vulnerable_count,
+      status: ov.status,
+      urgent_needs: ov.urgent_needs,
+      officer_note: ov.officer_note,
+      updated_by: ov.updated_by,
+      updated_at: ov.updated_at,
+    };
+  });
+}
+
 export async function updateShelterState(
   shelterId: string,
   payload: ShelterUpdatePayload,
 ): Promise<ShelterRecord | null> {
   const base =
     BASE_SEMERU_SHELTERS.find((s) => s.id === shelterId) ??
-    getNationalShelterCandidates().find((s) => s.id === shelterId);
+    getNationalShelterCandidates().find((s) => s.id === shelterId) ??
+    (await findDynamicShelterById(shelterId));
   if (!base) return null;
 
   const updatedAt = new Date().toISOString();

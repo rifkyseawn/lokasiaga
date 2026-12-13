@@ -60,8 +60,8 @@ SOFTWARE.
 
 ## 3. Sumber Data Terbuka & Resmi Pendukung (Label Sumber Terpisah)
 
-### OpenStreetMap (OSM), Project OSRM & Nominatim
-- **Host resmi:** `https://tile.openstreetmap.org`, `https://router.project-osrm.org/route/v1/driving` (proxy server-side `/api/route/national` dengan `steps=true`), `https://nominatim.openstreetmap.org/search` (proxy server-side `/api/geocode` berbatas wilayah Indonesia `countrycodes=id`, timeout 4 detik, cache 30 menit, fallback indeks lokal offline), serta Overpass API pada tahap *pre-build* (`scripts/fetch-hotspot-facilities.mjs`, `scripts/fetch-national-villages.mjs`, `scripts/fetch-national-road-geometries.ts`).
+### OpenStreetMap (OSM), Project OSRM, Overpass & Nominatim
+- **Host resmi:** `https://tile.openstreetmap.org`, `https://router.project-osrm.org/route/v1/driving` (proxy server-side `/api/route/national` dengan `steps=true`), `https://nominatim.openstreetmap.org/search` (proxy server-side `/api/geocode` berbatas wilayah Indonesia `countrycodes=id`, timeout 4 detik, cache 30 menit, fallback indeks lokal offline), serta Overpass API (`https://overpass-api.de/api/interpreter` + mirror `https://overpass.kumi.systems/api/interpreter`) baik pada tahap *pre-build* (`scripts/fetch-hotspot-facilities.mjs`, `scripts/fetch-national-villages.mjs`, `scripts/fetch-national-road-geometries.ts`) maupun **On-Demand Lazy-Hydration** (`/api/area/hydrate`, timeout 6 detik, `redirect: "error"`, in-flight deduplication lock, cache PostgreSQL `dynamic_hotspot_cache` TTL 14 hari, cooldown 90 detik, fallback offline aman).
 - **Lisensi:** **Open Database License (ODbL 1.0)** — `https://www.openstreetmap.org/copyright` (perangkat lunak OSRM: BSD-2-Clause; Nominatim: GPL-2.0).
 - **Penggunaan:**
   - Peta dasar (*basemap* raster OSM), 660 fasilitas vital di 48/48 hotspot nasional lintas 5 sektor (`data/national-hotspot-facilities.json`), 281 desa/kelurahan nyata di 48/48 hotspot nasional (`data/national-hotspot-villages.json`), dan 2.648 segmen geometri jalan nyata (`data/national-road-geometries.json`).

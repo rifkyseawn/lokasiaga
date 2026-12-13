@@ -509,6 +509,10 @@ export default function HomePage() {
   const [signalOnlyFilter, setSignalOnlyFilter] = useState(false);
   const [osrmSteps, setOsrmSteps] = useState<TurnByTurnStep[]>([]);
   const [showAllSteps, setShowAllSteps] = useState(false);
+  const [hydratingAreaLabel, setHydratingAreaLabel] = useState<string | null>(null);
+  const [dynamicRouteTargets, setDynamicRouteTargets] = useState<Array<{ id: string; name: string; lat: number; lng: number }>>([]);
+  const [dynamicRouteTargetIdx, setDynamicRouteTargetIdx] = useState(0);
+  const dynamicOriginRef = useRef<{ lat: number; lng: number; label: string } | null>(null);
   const pendingDeepLinkRef = useRef<{ lat: number; lng: number; label: string } | null>(null);
   const [assets, setAssets] = useState<PriorityAssetItem[]>([]);
   const [nationalAssets, setNationalAssets] = useState<PriorityAssetItem[]>([]);
@@ -960,6 +964,194 @@ export default function HomePage() {
     setNationalShelters((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
   }, []);
 
+  const triggerDynamicAreaHydration = useCallback(
+    async (
+      lat: number,
+      lng: number,
+      options?: {
+        label?: string;
+        hazardType?: "volcano" | "quake" | "tsunami" | "landslide";
+        severityLevel?: number;
+        statusText?: string;
+        officialRecommendation?: string | null;
+        selectAsActiveRegion?: boolean;
+      },
+    ): Promise<{
+      hotspotId: string | null;
+      facilities: PriorityAssetItem[];
+      shelters: ShelterItem[];
+      sourceMode: string;
+    }> => {
+      if (!isOnline) {
+        return { hotspotId: null, facilities: [], shelters: [], sourceMode: "offline_fallback" };
+      }
+      const displayLabel = options?.label?.trim() || `Wilayah (${lat.toFixed(2)}, ${lng.toFixed(2)})`;
+      setHydratingAreaLabel(displayLabel);
+      try {
+        const qs = new URLSearchParams({
+          lat: lat.toFixed(5),
+          lng: lng.toFixed(5),
+          label: displayLabel.slice(0, 110),
+        });
+        if (options?.hazardType) qs.set("hazard_type", options.hazardType);
+        if (options?.severityLevel && options.severityLevel >= 1 && options.severityLevel <= 4) {
+          qs.set("severity_level", String(options.severityLevel));
+        }
+        if (options?.statusText) qs.set("status_text", options.statusText.slice(0, 110));
+
+        const res = await fetch(`/api/area/hydrate?${qs.toString()}`, { cache: "no-store" });
+        if (!res.ok) {
+          return { hotspotId: null, facilities: [], shelters: [], sourceMode: "offline_fallback" };
+        }
+        const json = (await res.json()) as {
+          hotspot_id?: string;
+          matched_hotspot_id?: string | null;
+          source_mode?: string;
+          facilities?: PriorityAssetItem[];
+          shelters?: ShelterItem[];
+          label?: string;
+        };
+        const newFacilities = Array.isArray(json.facilities) ? json.facilities : [];
+        const newShelters = Array.isArray(json.shelters) ? json.shelters : [];
+        const resolvedHotspotId = json.matched_hotspot_id ?? json.hotspot_id ?? null;
+
+        if (newFacilities.length > 0) {
+          setNationalAssets((prev) => {
+            const byId = new Map(prev.map((item) => [item.asset_id, item]));
+            for (const f of newFacilities) byId.set(f.asset_id, f);
+            return [...byId.values()];
+          });
+        }
+        if (newShelters.length > 0) {
+          setNationalShelters((prev) => {
+            const byId = new Map(prev.map((item) => [item.id, item]));
+            for (const s of newShelters) byId.set(s.id, s);
+            return [...byId.values()];
+          });
+        }
+        if (resolvedHotspotId && !json.matched_hotspot_id && (newFacilities.length > 0 || newShelters.length > 0)) {
+          const p1Count = newFacilities.filter((f) => f.priority === "P1").length;
+          const p2Count = newFacilities.filter((f) => f.priority === "P2").length;
+          const p3Count = newFacilities.filter((f) => f.priority === "P3").length;
+          const dynamicHotspot: NationalHotspotSummary = {
+            id: resolvedHotspotId,
+            code: null,
+            name: json.label || displayLabel,
+            hazard_type: options?.hazardType ?? "quake",
+            severity_level: options?.severityLevel ?? 2,
+            status_text: options?.statusText ?? "Pemantauan Geologi PVMBG",
+            lat,
+            lng,
+            facility_count: newFacilities.length,
+            p1_count: p1Count,
+            p2_count: p2Count,
+            p3_count: p3Count,
+            official_recommendation: options?.officialRecommendation ?? null,
+          };
+          setNationalHotspots((prev) => {
+            const idx = prev.findIndex((h) => h.id === resolvedHotspotId);
+            if (idx >= 0) {
+              const next = [...prev];
+              next[idx] = dynamicHotspot;
+              return next;
+            }
+            return [...prev, dynamicHotspot];
+          });
+          if (options?.selectAsActiveRegion) {
+            setActiveRegionId(resolvedHotspotId);
+          }
+        } else if (json.matched_hotspot_id && options?.selectAsActiveRegion) {
+          setActiveRegionId(json.matched_hotspot_id);
+        }
+
+        return {
+          hotspotId: resolvedHotspotId,
+          facilities: newFacilities,
+          shelters: newShelters,
+          sourceMode: json.source_mode ?? "overpass_live",
+        };
+      } catch {
+        return { hotspotId: null, facilities: [], shelters: [], sourceMode: "offline_fallback" };
+      } finally {
+        setHydratingAreaLabel(null);
+      }
+    },
+    [isOnline],
+  );
+
+  const handleSelectMapEvent = useCallback(
+    (ev: NationalHotspotSummary) => {
+      setSelectedMapEvent(ev);
+      setLogisticsHazardType(mapHazardFilterToLogisticsType(ev.hazard_type));
+      void triggerDynamicAreaHydration(ev.lat, ev.lng, {
+        label: ev.name,
+        hazardType: ev.hazard_type,
+        severityLevel: ev.severity_level,
+        statusText: ev.status_text,
+        officialRecommendation: ev.official_recommendation,
+        selectAsActiveRegion: true,
+      });
+    },
+    [triggerDynamicAreaHydration],
+  );
+
+  const fetchOsrmDynamicRoute = useCallback(
+    async (
+      from: { lat: number; lng: number; label: string },
+      target: { id: string; name: string; lat: number; lng: number },
+      signal?: AbortSignal,
+    ): Promise<RoutePayload | null> => {
+      const osrmParams = new URLSearchParams({
+        from_lat: from.lat.toFixed(5),
+        from_lng: from.lng.toFixed(5),
+        to_lat: target.lat.toFixed(5),
+        to_lng: target.lng.toFixed(5),
+        target_name: target.name.slice(0, 110),
+      });
+      const osrmRes = await fetch(`/api/route/national?${osrmParams.toString()}`, { cache: "no-store", signal }).catch(() => null);
+      if (!osrmRes?.ok || signal?.aborted) return null;
+      const osrmJson = (await osrmRes.json().catch(() => null)) as {
+        reachable?: boolean;
+        distance_km?: number;
+        duration_min?: number;
+        steps?: TurnByTurnStep[];
+        routing_mode?: "osrm_live" | "haversine_offline_fallback";
+        geojson?: { features?: Array<{ geometry?: { type: "LineString"; coordinates: [number, number][] } }> };
+        target_name?: string | null;
+        notice?: string;
+      } | null;
+      const geom = osrmJson?.geojson?.features?.[0]?.geometry;
+      if (!osrmJson?.reachable || !geom || geom.coordinates.length < 2) return null;
+      const straightDist = haversineKmLocal(from.lat, from.lng, target.lat, target.lng);
+      return {
+        reachable: true,
+        distance_km: osrmJson.distance_km ?? Number(straightDist.toFixed(1)),
+        duration_min: osrmJson.duration_min ?? null,
+        geojson: {
+          type: "Feature",
+          properties: {
+            startNode: "national_check_point",
+            targetNode: target.id,
+            targetName: osrmJson.target_name ?? target.name,
+            distanceKm: osrmJson.distance_km ?? Number(straightDist.toFixed(1)),
+            reachable: true,
+            avoidedAssets: [],
+          },
+          geometry: geom,
+        },
+        origin_node: "national_check_point",
+        target_node: target.id,
+        target_name: osrmJson.target_name ?? target.name,
+        path_names: [from.label, target.name],
+        avoided_asset_ids: [],
+        steps: Array.isArray(osrmJson.steps) ? osrmJson.steps : [],
+        routing_mode: osrmJson.routing_mode ?? "osrm_live",
+        notice: osrmJson.notice ?? "Rute nasional OpenStreetMap / OSRM (ODbL 1.0).",
+      };
+    },
+    [],
+  );
+
   const handleSelectRegion = useCallback(
     (regionId: string | null) => {
       setSelectedMapEvent(null);
@@ -1356,6 +1548,7 @@ export default function HomePage() {
   const handleGpsStart = () => {
     routeRequest.current.cancel();
     stopExitSimulation();
+    lastGpsHydratedGridRef.current = null;
     setGpsOwnsMap(true);
     setActiveRoute(null);
     setZoneCheckData(null);
@@ -1374,15 +1567,65 @@ export default function HomePage() {
     setActiveRoute(null);
   };
 
+  const lastGpsHydratedGridRef = useRef<string | null>(null);
+
   const handleGpsPosition = (position: UserGpsPosition, data: ZoneCheckData, gpsMeta: ApiMeta | null) => {
     setUserPosition(position);
     setZoneCheckData(data);
     setZoneMeta(gpsMeta);
-    setActiveRoute(selectUsableRoute(data.escape_route));
+    const immediateRoute = selectUsableRoute(data.escape_route);
+    setActiveRoute(immediateRoute);
     if (data.matched_hotspot_id) {
       setActiveRegionId(data.matched_hotspot_id);
-    } else if (data.coverage === "semeru_koridor") {
+      return;
+    }
+    if (data.coverage === "semeru_koridor") {
       setActiveRegionId(SEMERU_REGION_ID);
+      return;
+    }
+    // Outside Semeru & 48 pre-built hotspots: auto-hydrate OSM facilities & OSRM route once per ~11 km grid
+    if (!immediateRoute && isOnline && position.lat >= -11 && position.lat <= 6 && position.lng >= 95 && position.lng <= 141) {
+      const gridKey = `${position.lat.toFixed(1)},${position.lng.toFixed(1)}`;
+      if (lastGpsHydratedGridRef.current !== gridKey) {
+        lastGpsHydratedGridRef.current = gridKey;
+        const inferredHazard: "volcano" | "quake" | "tsunami" | "landslide" =
+          data.national_profile?.tsunami
+            ? "tsunami"
+            : data.national_profile?.volcano || data.national_profile?.nearestVolcano
+              ? "volcano"
+              : data.national_profile?.groundMovement
+                ? "landslide"
+                : "quake";
+        void triggerDynamicAreaHydration(position.lat, position.lng, {
+          label: `Lokasi GPS (${position.lat.toFixed(2)}, ${position.lng.toFixed(2)})`,
+          hazardType: inferredHazard,
+          severityLevel: data.in_hazard_zone ? 3 : 2,
+          statusText: data.in_hazard_zone ? "Waspada Bahaya Geologi PVMBG" : "Pemantauan Geologi PVMBG",
+          officialRecommendation: data.official_warning ?? null,
+          selectAsActiveRegion: false,
+        }).then(async (hydrated) => {
+          const targets: Array<{ id: string; name: string; lat: number; lng: number; distKm: number }> = [];
+          for (const sh of hydrated.shelters) {
+            targets.push({ id: sh.id, name: sh.name, lat: sh.lat, lng: sh.lng, distKm: haversineKmLocal(position.lat, position.lng, sh.lat, sh.lng) });
+          }
+          for (const fac of hydrated.facilities) {
+            if (fac.sector === "health_facility") {
+              targets.push({ id: fac.asset_id, name: fac.name, lat: fac.lat, lng: fac.lng, distKm: haversineKmLocal(position.lat, position.lng, fac.lat, fac.lng) });
+            }
+          }
+          targets.sort((a, b) => a.distKm - b.distKm);
+          const cleanTargets = targets.slice(0, 6).map(({ id, name, lat: tLat, lng: tLng }) => ({ id, name, lat: tLat, lng: tLng }));
+          if (cleanTargets.length === 0) return;
+          setDynamicRouteTargets(cleanTargets);
+          setDynamicRouteTargetIdx(0);
+          dynamicOriginRef.current = { lat: position.lat, lng: position.lng, label: "Posisi GPS Kamu" };
+          const osrmRoute = await fetchOsrmDynamicRoute(
+            { lat: position.lat, lng: position.lng, label: "Posisi GPS Kamu" },
+            cleanTargets[0],
+          );
+          if (osrmRoute) setActiveRoute(osrmRoute);
+        });
+      }
     }
   };
 
@@ -1429,66 +1672,73 @@ export default function HomePage() {
         setFocusTarget({ lat, lng, zoom: 10.6, nonce: Date.now() });
         let escapeRoute = selectUsableRoute(json.data.escape_route);
 
-        // Bila titik cek berada di luar 48 hotspot pre-built, hitung rute jalan nasional via OSRM (fallback otomatis ke Haversine offline)
+        // Bila titik cek berada di luar 48 hotspot pre-built:
+        // 1. Auto-hydrate fasilitas vital & kandidat titik kumpul aman OSM via /api/area/hydrate (cached 14 hari di Postgres)
+        // 2. Hitung rute jalan aman OSRM (steps=true) ke titik kumpul / RS aman terdekat
         if (!escapeRoute) {
-          const allCandidateShelters = [...nationalShelters, ...shelters];
-          let nearestShelter: { shelter: ShelterItem; distKm: number } | null = null;
-          for (const sh of allCandidateShelters) {
-            const d = haversineKmLocal(lat, lng, sh.lat, sh.lng);
-            if (d <= 120 && (!nearestShelter || d < nearestShelter.distKm)) {
-              nearestShelter = { shelter: sh, distKm: d };
-            }
-          }
-          if (nearestShelter) {
-            const osrmParams = new URLSearchParams({
-              from_lat: lat.toFixed(5),
-              from_lng: lng.toFixed(5),
-              to_lat: nearestShelter.shelter.lat.toFixed(5),
-              to_lng: nearestShelter.shelter.lng.toFixed(5),
-              target_name: nearestShelter.shelter.name,
+          const inferredHazard: "volcano" | "quake" | "tsunami" | "landslide" =
+            json.data.national_profile?.tsunami
+              ? "tsunami"
+              : json.data.national_profile?.volcano || json.data.national_profile?.nearestVolcano
+                ? "volcano"
+                : json.data.national_profile?.groundMovement
+                  ? "landslide"
+                  : "quake";
+          const hydrated = await triggerDynamicAreaHydration(lat, lng, {
+            label,
+            hazardType: inferredHazard,
+            severityLevel: json.data.in_hazard_zone ? 3 : 2,
+            statusText: json.data.in_hazard_zone ? "Waspada Bahaya Geologi PVMBG" : "Pemantauan Geologi PVMBG",
+            officialRecommendation: json.data.official_warning ?? null,
+            selectAsActiveRegion: false,
+          });
+          if (signal.aborted) return;
+
+          const candidateTargets: Array<{ id: string; name: string; lat: number; lng: number; distKm: number }> = [];
+          for (const sh of hydrated.shelters) {
+            candidateTargets.push({
+              id: sh.id,
+              name: sh.name,
+              lat: sh.lat,
+              lng: sh.lng,
+              distKm: haversineKmLocal(lat, lng, sh.lat, sh.lng),
             });
-            const osrmRes = await fetch(`/api/route/national?${osrmParams.toString()}`, { cache: "no-store", signal }).catch(() => null);
-            if (osrmRes?.ok && !signal.aborted) {
-              const osrmJson = (await osrmRes.json().catch(() => null)) as {
-                reachable?: boolean;
-                distance_km?: number;
-                duration_min?: number;
-                steps?: TurnByTurnStep[];
-                routing_mode?: "osrm_live" | "haversine_offline_fallback";
-                geojson?: { features?: Array<{ geometry?: { type: "LineString"; coordinates: [number, number][] } }> };
-                target_name?: string | null;
-                notice?: string;
-              } | null;
-              const geom = osrmJson?.geojson?.features?.[0]?.geometry;
-              if (osrmJson?.reachable && geom && geom.coordinates.length >= 2) {
-                escapeRoute = {
-                  reachable: true,
-                  distance_km: osrmJson.distance_km ?? Number(nearestShelter.distKm.toFixed(1)),
-                  duration_min: osrmJson.duration_min ?? null,
-                  geojson: {
-                    type: "Feature",
-                    properties: {
-                      startNode: "national_check_point",
-                      targetNode: nearestShelter.shelter.id,
-                      targetName: osrmJson.target_name ?? nearestShelter.shelter.name,
-                      distanceKm: osrmJson.distance_km ?? Number(nearestShelter.distKm.toFixed(1)),
-                      reachable: true,
-                      avoidedAssets: [],
-                    },
-                    geometry: geom,
-                  },
-                  origin_node: "national_check_point",
-                  target_node: nearestShelter.shelter.id,
-                  target_name: osrmJson.target_name ?? nearestShelter.shelter.name,
-                  path_names: [label, nearestShelter.shelter.name],
-                  avoided_asset_ids: [],
-                  steps: Array.isArray(osrmJson.steps) ? osrmJson.steps : [],
-                  routing_mode: osrmJson.routing_mode ?? "osrm_live",
-                  notice: osrmJson.notice ?? "Rute nasional OpenStreetMap / OSRM (ODbL 1.0).",
-                };
-              }
+          }
+          for (const fac of hydrated.facilities) {
+            if (fac.sector === "health_facility") {
+              candidateTargets.push({
+                id: fac.asset_id,
+                name: fac.name,
+                lat: fac.lat,
+                lng: fac.lng,
+                distKm: haversineKmLocal(lat, lng, fac.lat, fac.lng),
+              });
             }
           }
+          for (const sh of [...nationalShelters, ...shelters]) {
+            const d = haversineKmLocal(lat, lng, sh.lat, sh.lng);
+            if (d <= 120 && !candidateTargets.some((c) => c.id === sh.id)) {
+              candidateTargets.push({ id: sh.id, name: sh.name, lat: sh.lat, lng: sh.lng, distKm: d });
+            }
+          }
+          candidateTargets.sort((a, b) => a.distKm - b.distKm);
+          const cleanTargets = candidateTargets.slice(0, 6).map(({ id, name, lat: tLat, lng: tLng }) => ({
+            id,
+            name,
+            lat: tLat,
+            lng: tLng,
+          }));
+          setDynamicRouteTargets(cleanTargets);
+          setDynamicRouteTargetIdx(0);
+          dynamicOriginRef.current = { lat, lng, label };
+
+          if (cleanTargets.length > 0) {
+            escapeRoute = await fetchOsrmDynamicRoute({ lat, lng, label }, cleanTargets[0], signal);
+          }
+        } else {
+          setDynamicRouteTargets([]);
+          setDynamicRouteTargetIdx(0);
+          dynamicOriginRef.current = null;
         }
         setActiveRoute(escapeRoute);
       }
@@ -1721,6 +1971,24 @@ export default function HomePage() {
   }, [mode, selectedVillage, loadVillageRoute, showAvoidToast]);
 
   const handleRoadReport = async () => {
+    // Jika berada di lokasi hasil auto-hydration / pencarian nasional (OSRM), beralih ke titik kumpul / RS alternatif berikutnya!
+    if (!villageRouteData && dynamicRouteTargets.length > 1 && dynamicOriginRef.current && !routeLoading) {
+      const nextIdx = (dynamicRouteTargetIdx + 1) % dynamicRouteTargets.length;
+      const nextTarget = dynamicRouteTargets[nextIdx];
+      setDynamicRouteTargetIdx(nextIdx);
+      setRouteLoading(true);
+      try {
+        const alt = await fetchOsrmDynamicRoute(dynamicOriginRef.current, nextTarget);
+        if (alt) {
+          setActiveRoute(alt);
+          showAvoidToast(`Rute dialihkan ke tujuan aman alternatif: ${nextTarget.name} (${alt.distance_km?.toFixed(1) ?? "--"} km).`);
+        }
+      } finally {
+        setRouteLoading(false);
+      }
+      return;
+    }
+
     const matchesSelected = selectedCitizenNationalVillageId
       ? villageRouteData?.village.id === selectedCitizenNationalVillageId
       : selectedCitizenHotspotId
@@ -3033,6 +3301,18 @@ export default function HomePage() {
                 </div>
               </div>
 
+              {hydratingAreaLabel && (
+                <p
+                  role="status"
+                  className="mt-2 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-medium text-slate-700"
+                >
+                  <RefreshCw className="h-3 w-3 shrink-0 animate-spin text-slate-500" strokeWidth={2} aria-hidden="true" />
+                  <span className="truncate">
+                    Memuat fasilitas vital &amp; titik kumpul aman dari OpenStreetMap ({hydratingAreaLabel})…
+                  </span>
+                </p>
+              )}
+
               {/* Indikator 1 Baris Peringatan Cuaca BMKG Aktif (hanya jika aktif & Info sedang tertutup) */}
               {bmkgNowcast?.has_active_alert && !showCorridorInfo && (
                 <button
@@ -3528,6 +3808,16 @@ export default function HomePage() {
         /* Mode Publik Tanpa Login: Alur Linear 3 Langkah Warga + Accordion Demo Tertutup (pb-16 anti terpotong footer) */
         <div className="ops-scroll min-h-0 flex-1 overflow-y-auto bg-slate-50/60 p-4 pb-16 sm:p-5 sm:pb-16">
           <div className="space-y-4">
+            {hydratingAreaLabel && (
+              <p
+                role="status"
+                className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-medium text-slate-700 shadow-2xs"
+              >
+                <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin text-slate-500" strokeWidth={2} aria-hidden="true" />
+                <span>Memuat fasilitas vital &amp; titik kumpul aman dari OpenStreetMap…</span>
+              </p>
+            )}
+
             {routeFeedback && (
               <p role="status" className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-medium text-slate-700 shadow-2xs">
                 {routeFeedback}
@@ -4107,6 +4397,27 @@ export default function HomePage() {
                       </div>
                     )}
                   </>
+                ) : activeRoute?.reachable ? (
+                  <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 text-xs">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <span className="block text-[11px] font-semibold text-emerald-700">
+                          Tujuan aman terdekat (Hidrasi OSM + OSRM)
+                        </span>
+                        <span className="block text-[13px] font-semibold leading-snug text-slate-950">
+                          {activeRoute.target_name ?? "Titik Aman Terdekat"}
+                        </span>
+                        {activeRoute.duration_min ? (
+                          <span className="mono-num text-[11px] text-slate-500">
+                            Estimasi ~{activeRoute.duration_min} menit berkendara
+                          </span>
+                        ) : null}
+                      </div>
+                      <span className="mono-num shrink-0 rounded-full bg-slate-900 px-2.5 py-0.5 text-xs font-bold text-white">
+                        {activeRoute.distance_km !== null ? `${activeRoute.distance_km.toFixed(1)} km` : "--"}
+                      </span>
+                    </div>
+                  </div>
                 ) : !routeLoading && (
                   <p className="rounded-xl bg-slate-50 px-3 py-2.5 text-xs text-slate-600">
                     {zoneCheckData?.national_profile
@@ -4251,7 +4562,7 @@ export default function HomePage() {
                 <button
                   type="button"
                   onClick={() => void handleRoadReport()}
-                  disabled={!villageRouteData || routeLoading || roadReportPending}
+                  disabled={(!villageRouteData && dynamicRouteTargets.length <= 1) || routeLoading || roadReportPending}
                   className="min-h-11 w-full rounded-xl border border-slate-200 border-l-2 border-l-red-600 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-900 transition-colors hover:bg-slate-50 disabled:opacity-60"
                 >
                   Jalur Ini Terputus? Cari Rute Lain
@@ -4562,7 +4873,7 @@ export default function HomePage() {
             nationalHotspots={nationalHotspots}
             activeRegionId={activeRegionId}
             onSelectRegion={handleSelectRegion}
-            onSelectMapEvent={setSelectedMapEvent}
+            onSelectMapEvent={handleSelectMapEvent}
             onSelectSearchLocation={handleSelectSearchLocation}
             semeruStatusText={officialSummary.statusText}
             selectedAssetId={selectedAssetId}

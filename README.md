@@ -51,7 +51,7 @@ Seluruh pemanggilan ke MAGMA (`https://vsi.esdm.go.id/data`) berjalan **100% di 
 
 - **Data Terbuka BMKG:** Peringatan Dini Cuaca Ekstrem (Nowcast RSS/CAP 1.2 XML lintas provinsi, cache ≥10 menit, anti-XXE) & dukungan opsional prakiraan desa `adm4` (`/api/weather/bmkg-nowcast`). Label UI: `"Sumber Peringatan Cuaca: BMKG"`.
 - **Open-Meteo Weather & Air Quality API (`CC BY 4.0`):** curah hujan, kecepatan/arah angin, `PM2.5`, dan `PM10` dinamis mengikuti koordinat hotspot aktif (`/api/weather/context`, cache grid `0,05°` 15 menit). Label UI: `"Sumber Konteks Cuaca & Udara: Open-Meteo (CC BY 4.0)"`.
-- **OpenStreetMap, Project OSRM & Nominatim (`ODbL 1.0`):** peta dasar (*basemap*), 660 fasilitas vital lintas 5 sektor, 281 desa/kelurahan nyata di 48/48 hotspot nasional & 2.648 segmen geometri jalan nyata *pre-built*, routing jalan nasional dengan petunjuk arah *turn-by-turn* (`/api/route/national`, `steps=true`, fallback Haversine offline), serta pencarian lokasi nasional (`/api/geocode` dengan indeks lokal + Nominatim).
+- **OpenStreetMap, Project OSRM, Overpass & Nominatim (`ODbL 1.0`):** peta dasar (*basemap*), 660 fasilitas vital lintas 5 sektor, 281 desa/kelurahan nyata di 48/48 hotspot nasional & 2.648 segmen geometri jalan nyata *pre-built*, **Zero-Touch On-Demand Lazy-Hydration** (`/api/area/hydrate`) via Overpass (`overpass-api.de` + mirror `overpass.kumi.systems`, cache PostgreSQL 14 hari per grid ~11 km, in-flight deduplication lock, cooldown 90 detik) untuk wilayah bencana baru mana pun di Indonesia, routing jalan nasional dengan petunjuk arah *turn-by-turn* (`/api/route/national`, `steps=true`, fallback Haversine offline), serta pencarian lokasi nasional (`/api/geocode` dengan indeks lokal + Nominatim).
 - **WorldPop (`CC BY 4.0`) & BPS:** estimasi populasi 10 desa Koridor Semeru pada pra-komputasi graf (`data/semeru_graph.json`).
 - **`emsifa/api-wilayah-indonesia` (MIT):** pemetaan statis kode wilayah Kemendagri (`adm4`) untuk desa-desa Koridor Semeru pada UI Mode Warga.
 
@@ -70,12 +70,13 @@ Seluruh pemanggilan ke MAGMA (`https://vsi.esdm.go.id/data`) berjalan **100% di 
         │     ├── National Routing & OSRM Proxy (/api/route/national) -> 48 hotspot & nasional
         │     └── Priority P1/P2/P3 + Sphere/BNPB Logistics (scoring-engine.ts, logistics-engine.ts)
         ├── PostgreSQL + Drizzle ORM (Supabase Transaction Pooler 6543 / Docker Postgres)
-        │     └── 10 tabel inti + shelter_states (RLS aktif di Supabase, pg_cron tiap 5 menit)
+        │     └── 11 tabel (termasuk shelter_states & dynamic_hotspot_cache TTL 14 hari; pg_cron 5 menit)
         └── Strict Outbound Proxy (src/lib/external-allowlist.ts)
               ├── MAGMA Open API v2 (https://vsi.esdm.go.id/data)
               ├── BMKG Open Data (https://www.bmkg.go.id, https://api.bmkg.go.id)
               ├── Open-Meteo (https://api.open-meteo.com, https://air-quality-api.open-meteo.com)
-              └── OSRM Public Routing (https://router.project-osrm.org)
+              ├── OSRM & Nominatim (https://router.project-osrm.org, https://nominatim.openstreetmap.org)
+              └── Overpass On-Demand Hydration (https://overpass-api.de, https://overpass.kumi.systems)
 ```
 
 - **Stack Utama:** Next.js 16.5 (App Router, React 19, TypeScript), Tailwind CSS v4, MapLibre GL 6.22, Drizzle ORM + `postgres`, Dexie 4, Zod 4, `fast-xml-parser`, `sharp`, `jose`, `bcryptjs`, dan Vitest 5.
@@ -139,7 +140,7 @@ docker compose up --build
 
 ### Keamanan (Pasal 7)
 - **Nol Kredensial di Kode/Git:** seluruh secret hanya di `.env.local` (masuk `.gitignore`) dan Environment Variables produksi server-side; tidak ada prefix `NEXT_PUBLIC_` untuk rahasia.
-- **Anti-SSRF Ketat:** [src/lib/external-allowlist.ts](src/lib/external-allowlist.ts) membatasi seluruh panggilan keluar hanya ke host HTTPS resmi (MAGMA, BMKG, Open-Meteo, OSRM, Nominatim), menolak IP literal/port kustom/kredensial URL, meng-hardcode seluruh base URL di server (nol parameter URL mentah dari klien), memakai `redirect: "error"` dan `AbortSignal.timeout(4500)`.
+- **Anti-SSRF Ketat:** [src/lib/external-allowlist.ts](src/lib/external-allowlist.ts) membatasi seluruh panggilan keluar hanya ke host HTTPS resmi (MAGMA, BMKG, Open-Meteo, OSRM, Nominatim, Overpass `overpass-api.de` & `overpass.kumi.systems`), menolak IP literal/port kustom/kredensial URL, meng-hardcode seluruh base URL di server (nol parameter URL mentah dari klien), memakai `redirect: "error"` dan timeout ketat (`4,5–6 detik`).
 - **Anti-XXE:** seluruh parsing CAP 1.2 & RSS XML (PVMBG & BMKG) memakai `fast-xml-parser` dengan `processEntities: false` serta menolak deklarasi `<!DOCTYPE`/`<!ENTITY`.
 - **Autentikasi, CSRF & Rate Limit:** seluruh endpoint mutasi (`PATCH /api/assets/[id]/status`, `PATCH /api/shelters/[id]`, `POST /api/admin/reset-demo`) mewajibkan cookie JWT `HttpOnly; SameSite=Strict` (`jose` + `bcryptjs`), pengecekan `Origin`, dan header `X-CSRF-Token`. Endpoint login dan sinyal jalan publik dibatasi rate limiter PostgreSQL (`rate_limits`).
 - **Upload Foto 5 Pagar `sharp` (Khusus Petugas Login — Nol Upload Publik):** berjalan di Node.js runtime (`export const runtime = "nodejs"`): (1) wajib login + CSRF, (2) maks 2 MB (HTTP 413), (3) validasi magic-byte/metadata via `sharp(buf).metadata()` hanya `jpeg`/`png`/`webp` (menolak `.svg`), (4) re-encode ulang ke JPEG baru (`quality: 82`, menghapus seluruh EXIF & potensi skrip), (5) nama acak `<uuid>.jpg` disajikan dengan `X-Content-Type-Options: nosniff`.

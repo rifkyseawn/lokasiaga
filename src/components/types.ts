@@ -270,6 +270,8 @@ export interface ShelterItem {
   updated_by?: string | null;
   updated_at?: string | null;
   supply_route?: ShelterSupplyRoutePayload | null;
+  /** True untuk kandidat titik kumpul aman yang di-hydrate otomatis dari Overpass OSM & siap diaktivasi petugas */
+  is_dynamic_candidate?: boolean;
 }
 
 export interface BridgeImpactPayload {

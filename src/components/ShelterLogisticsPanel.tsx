@@ -292,6 +292,9 @@ export function ShelterLogisticsPanel({
               <Badge variant={selectedPlan.evacueeBasis === "actual_posko" ? "info" : "neutral"}>
                 {selectedPlan.evacueeBasisLabel}
               </Badge>
+              {selectedShelter.is_dynamic_candidate && selectedShelter.current_evacuees === 0 && selectedShelter.capacity === 0 && (
+                <Badge variant="warning">Kandidat Titik Kumpul OSM — Siap Diaktivasi Petugas</Badge>
+              )}
             </div>
             <div>
               <h2 className="text-[16px] font-semibold leading-snug tracking-[-0.015em] text-slate-950">
@@ -771,6 +774,11 @@ export function ShelterLogisticsPanel({
                         <Badge variant={meta.variant} className="px-2 py-0 text-[10px]">
                           {meta.label}
                         </Badge>
+                        {shelter.is_dynamic_candidate && shelter.current_evacuees === 0 && shelter.capacity === 0 && (
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 ring-1 ring-amber-500/40">
+                            Kandidat Titik Kumpul OSM — Siap Diaktivasi Petugas
+                          </span>
+                        )}
                         {shelter.supply_route?.route?.distance_km !== null && shelter.supply_route?.route?.distance_km !== undefined && (
                           <span className="mono-num text-[10.5px] font-medium text-slate-500">
                             Suplai {shelter.supply_route.route.distance_km.toFixed(1)} km
