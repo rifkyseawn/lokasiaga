@@ -2781,7 +2781,7 @@ export default function HomePage() {
                 fetchedAt={surfaceMeta.fetched_at}
                 weatherFetchedAt={weather?.fetchedAt ?? null}
                 bmkgFetchedAt={bmkgNowcast?.fetched_at ?? null}
-                compact
+                slim
               />
             </div>
           )}
