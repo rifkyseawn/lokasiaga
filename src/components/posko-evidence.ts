@@ -76,7 +76,12 @@ function formatVolcanoActivityStatus(raw: unknown): string | null {
   return str;
 }
 
-export function extractPoskoEvidence(overview: Record<string, unknown> | null) {
+import type { NationalHotspotSummary } from "./types";
+
+export function extractPoskoEvidence(
+  overview: Record<string, unknown> | null,
+  activeHotspot?: NationalHotspotSummary | null,
+) {
   const status = readFeed(overview, "status");
   const daily = readFeed(overview, "var");
   const aviation = readFeed(overview, "vona");
@@ -86,23 +91,50 @@ export function extractPoskoEvidence(overview: Record<string, unknown> | null) {
   const rektek = readFeed(overview, "rektek");
   const eqFeed = readFeed(overview, "earthquake_tsunami");
   const gmFeed = readFeed(overview, "ground_movement");
-  const nationalSnapshot = eqFeed || gmFeed ? extractNationalHazards(overview) : null;
-  const latestEq = nationalSnapshot?.earthquakes[0] ?? null;
-  const latestGm = nationalSnapshot?.groundMovements[0] ?? null;
+  const nationalSnapshot = eqFeed || gmFeed || activeHotspot ? extractNationalHazards(overview) : null;
+
+  const isSelectedVolcano = activeHotspot?.hazard_type === "volcano";
+  const targetVolcanoCode = isSelectedVolcano && activeHotspot.code ? activeHotspot.code : "SMR";
+  const targetVolcanoShortName = isSelectedVolcano
+    ? activeHotspot.name.replace(/^Gunung\s+/i, "").trim()
+    : "Semeru";
+  const targetVolcanoDisplayName = isSelectedVolcano ? activeHotspot.name : "Gunung Semeru";
+
+  // Match active earthquake or landslide when user selects a non-volcano national hotspot
+  const matchedEq =
+    activeHotspot && (activeHotspot.hazard_type === "quake" || activeHotspot.hazard_type === "tsunami")
+      ? nationalSnapshot?.earthquakes.find((eq) => eq.id.startsWith(activeHotspot.id.replace(/^quake_/, ""))) ??
+        nationalSnapshot?.earthquakes[0] ??
+        null
+      : nationalSnapshot?.earthquakes[0] ?? null;
+
+  const matchedGm =
+    activeHotspot && activeHotspot.hazard_type === "landslide"
+      ? nationalSnapshot?.groundMovements.find((gm) => gm.id.startsWith(activeHotspot.id.replace(/^landslide_/, ""))) ??
+        nationalSnapshot?.groundMovements[0] ??
+        null
+      : nationalSnapshot?.groundMovements[0] ?? null;
+
+  const latestEq = matchedEq;
+  const latestGm = matchedGm;
 
   const statusGroup = records(record(status?.payload)?.latest).find((group) =>
-    records(group.daftar_gunungapi).some((volcano) => volcano.name === "Semeru"),
+    records(group.daftar_gunungapi).some(
+      (v) => String(v.name ?? "").toLowerCase() === targetVolcanoShortName.toLowerCase(),
+    ),
   );
-  const statusEntry = records(statusGroup?.daftar_gunungapi).find((volcano) => volcano.name === "Semeru");
+  const statusEntry = records(statusGroup?.daftar_gunungapi).find(
+    (v) => String(v.name ?? "").toLowerCase() === targetVolcanoShortName.toLowerCase(),
+  );
   const dailyEntry = records(Array.isArray(daily?.payload) ? daily.payload : record(daily?.payload)?.data).find(
-    (entry) => record(entry.gunung_api)?.code === "SMR",
+    (entry) => record(entry.gunung_api)?.code === targetVolcanoCode,
   );
   const report = record(dailyEntry?.laporan_terakhir);
   const volcano = record(dailyEntry?.gunung_api);
   const vona = record(record(aviation?.payload)?.data);
   const ven = record(record(eruption?.payload)?.data);
-  const semeruVona = vona?.code_id === "SMR" ? vona : undefined;
-  const semeruVen = ven?.code_ga === "SMR" ? ven : undefined;
+  const targetVona = vona?.code_id === targetVolcanoCode ? vona : undefined;
+  const targetVen = ven?.code_ga === targetVolcanoCode ? ven : undefined;
   const rektekPayload = record(rektek?.payload);
 
   const gmRegion = latestGm
@@ -111,10 +143,30 @@ export function extractPoskoEvidence(overview: Record<string, unknown> | null) {
       ) || null
     : null;
 
+  const focusNonVolcano = Boolean(activeHotspot && activeHotspot.hazard_type !== "volcano");
+
   return {
+    focusLabel: activeHotspot ? activeHotspot.name : targetVolcanoDisplayName,
+    focusIsNonVolcano: focusNonVolcano,
+    focusSummary: focusNonVolcano && activeHotspot
+      ? {
+          title: activeHotspot.name,
+          statusText: activeHotspot.status_text,
+          recommendation:
+            activeHotspot.official_recommendation ??
+            (activeHotspot.hazard_type === "landslide" ? latestGm?.recommendation : latestEq?.recommendation) ??
+            null,
+          detailLine:
+            activeHotspot.hazard_type === "landslide"
+              ? [gmRegion, latestGm?.vulnerability].filter(Boolean).join(" · ") || null
+              : latestEq
+                ? `M ${latestEq.magnitude ?? "—"} · Kedalaman ${latestEq.depthKm ?? "—"} km · ${normalizeIndonesianRegionText(latestEq.location)} · ${latestEq.tsunamiPotential ? "BERPOTENSI TSUNAMI" : "Tidak berpotensi tsunami"}`
+                : null,
+        }
+      : null,
     official: [
       {
-        name: "Status Gunung Semeru",
+        name: `Status ${targetVolcanoDisplayName}`,
         feed: status,
         release: text(statusEntry?.date),
         fields: [{ label: "Status", value: text(statusGroup?.status), kind: "status" as const }],
@@ -131,21 +183,21 @@ export function extractPoskoEvidence(overview: Record<string, unknown> | null) {
       {
         name: "Pemberitahuan Abu Vulkanik (VONA)",
         feed: aviation,
-        release: text(semeruVona?.issued_utc) ?? text(semeruVona?.issued),
+        release: text(targetVona?.issued_utc) ?? text(targetVona?.issued),
         fields: [
-          { label: "Kode warna", value: text(semeruVona?.cu_code), kind: "vona" as const },
-          { label: "Deskripsi", value: text(semeruVona?.description) ?? text(semeruVona?.vas), kind: "text" as const },
+          { label: "Kode warna", value: text(targetVona?.cu_code), kind: "vona" as const },
+          { label: "Deskripsi", value: text(targetVona?.description) ?? text(targetVona?.vas), kind: "text" as const },
         ],
       },
       {
         name: "Pemberitahuan Erupsi (VEN)",
         feed: eruption,
-        release: text(semeruVen?.iso_datetime) ?? text(semeruVen?.local_datetime),
+        release: text(targetVen?.iso_datetime) ?? text(targetVen?.local_datetime),
         fields: [
-          { label: "Tingkat aktivitas", value: text(semeruVen?.tingkat_aktivitas), kind: "status" as const },
-          { label: "Visual", value: text(record(semeruVen?.deskripsi)?.visual), kind: "text" as const },
-          { label: "Instrumental", value: text(record(semeruVen?.deskripsi)?.instrumental), kind: "text" as const },
-          { label: "Rekomendasi", value: text(semeruVen?.rekomendasi), kind: "recommendation" as const },
+          { label: "Tingkat aktivitas", value: text(targetVen?.tingkat_aktivitas), kind: "status" as const },
+          { label: "Visual", value: text(record(targetVen?.deskripsi)?.visual), kind: "text" as const },
+          { label: "Instrumental", value: text(record(targetVen?.deskripsi)?.instrumental), kind: "text" as const },
+          { label: "Rekomendasi", value: text(targetVen?.rekomendasi), kind: "recommendation" as const },
         ],
       },
     ],

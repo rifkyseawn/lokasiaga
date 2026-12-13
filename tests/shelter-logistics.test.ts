@@ -18,9 +18,19 @@ import {
   type LogisticsHazardType,
 } from "../src/lib/logistics-engine";
 import { getBaseSemeruShelters, getNationalShelterCandidates } from "../src/lib/shelter-store";
-import { PoskoPanel } from "../src/components/PoskoPanel";
+import { PoskoEvidence, PoskoPanel } from "../src/components/PoskoPanel";
 import { ShelterLogisticsPanel } from "../src/components/ShelterLogisticsPanel";
 import type { ShelterItem } from "../src/components/types";
+import {
+  analyzeNationalFacilityRouteAndImpact,
+  findHotspotEvacuationRoutes,
+  findHotspotSupplyRoute,
+  getHotspotHazardZonesById,
+  simulateNationalHotspotWhatIf,
+} from "../src/lib/national-routing";
+import { getNationalHotspotDataset, scoreNationalHotspotFacilities } from "../src/lib/national-facilities";
+import varFixture from "../data/fixtures/var.json";
+import statusFixture from "../data/fixtures/status.json";
 
 const GRAPH_NODE_IDS = new Set(Object.keys(semeruGraph.nodes));
 
@@ -262,5 +272,142 @@ describe("UI Pengungsian, Kepatuhan Pasal 7.1 (Read-Only Publik), & PoskoPanel",
       }),
     );
     expect(withoutShelters.match(/role="tab"/g)?.length).toBe(3);
+  });
+});
+
+describe("Kesetaraan Nasional (Sama Rata Semeru & Seluruh Bencana/Daerah Indonesia)", () => {
+  it("setiap hotspot bencana nasional (Gunung Api, Gempa/Tsunami, Gerakan Tanah) memiliki >= 2 titik pengungsian aman & zona bahaya", () => {
+    const dataset = getNationalHotspotDataset();
+    expect(dataset.hotspots.length).toBeGreaterThanOrEqual(40);
+    const hazardTypes = new Set(dataset.hotspots.map((h) => h.hazard_type));
+    expect(hazardTypes.has("volcano")).toBe(true);
+    expect(hazardTypes.has("quake")).toBe(true);
+    expect(hazardTypes.has("landslide")).toBe(true);
+
+    const allNationalShelters = getNationalShelterCandidates();
+    for (const hs of dataset.hotspots) {
+      const hsShelters = allNationalShelters.filter((s) => s.hotspot_id === hs.id);
+      expect(hsShelters.length, `${hs.name} harus memiliki minimal 2 titik pengungsian aman`).toBeGreaterThanOrEqual(2);
+      const zones = getHotspotHazardZonesById(hs.id);
+      expect(zones.length, `${hs.name} harus memiliki zona bahaya`).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it("menghitung rute evakuasi pengungsian (skip FULL), rute RS, rute suplai, dampak jembatan, dan What-If untuk daerah di luar Semeru", () => {
+    const dataset = getNationalHotspotDataset();
+    const allNationalShelters = getNationalShelterCandidates();
+    const scoredBundle = scoreNationalHotspotFacilities(null);
+
+    // Uji 3 jenis bencana berbeda: Gunung Merapi (volcano), Gempa dengan fasilitas (quake), dan Gerakan Tanah (landslide)
+    const merapi = dataset.hotspots.find((h) => h.id === "volcano_MER")!;
+    const quakeWithFac = dataset.hotspots.find((h) => h.hazard_type === "quake" && h.facility_count >= 6)!;
+    const landslideWithFac = dataset.hotspots.find((h) => h.hazard_type === "landslide" && h.facility_count >= 6)!;
+
+    for (const hs of [merapi, quakeWithFac, landslideWithFac]) {
+      expect(hs).toBeTruthy();
+      const evac = findHotspotEvacuationRoutes(hs.id, allNationalShelters, []);
+      expect(evac?.shelterRoute?.reachable, `Rute pengungsian ${hs.name} harus terjangkau`).toBe(true);
+      expect(evac?.targetShelter).not.toBeNull();
+      expect(evac?.hospitalRoute?.reachable, `Rute RS ${hs.name} harus terjangkau`).toBe(true);
+
+      // Uji skip shelter FULL
+      const firstShelterId = evac!.targetShelter!.id;
+      const withFull = allNationalShelters.map((s) =>
+        s.id === firstShelterId ? { ...s, status: "FULL" as const } : s,
+      );
+      const rerouted = findHotspotEvacuationRoutes(hs.id, withFull, []);
+      expect(rerouted?.shelterRoute?.reachable).toBe(true);
+      expect(rerouted?.targetShelter?.id).not.toBe(firstShelterId);
+
+      // Uji rute suplai logistik ke shelter
+      const supply = findHotspotSupplyRoute(evac!.targetShelter!, allNationalShelters);
+      expect(supply?.route?.reachable, `Rute suplai ${hs.name} harus terjangkau`).toBe(true);
+
+      // Uji What-If nasional
+      const bridges = dataset.facilities.filter((f) => f.hotspot_id === hs.id && f.sector === "pu_bridge");
+      const sim = simulateNationalHotspotWhatIf(
+        hs.id,
+        bridges.length > 0 ? [bridges[0].asset_id] : [],
+        scoredBundle.assets,
+        allNationalShelters,
+      );
+      expect(sim?.human_impact.isolated_population_estimate).toBeGreaterThan(0);
+      expect(sim?.min_logistics.air_bersih_liter_per_hari).toBeGreaterThan(0);
+
+      if (bridges.length > 0) {
+        const impact = analyzeNationalFacilityRouteAndImpact(bridges[0].asset_id, allNationalShelters);
+        expect(impact?.bridgeImpact?.affected_shelters.length).toBeGreaterThanOrEqual(2);
+        expect(impact?.bridgeImpact?.alternate_route?.reachable).toBe(true);
+      }
+    }
+  });
+
+  it("petugas login dapat mengedit pengungsian nasional sama seperti Semeru (warga tetap read-only Pasal 7.1) & Observasi mengikuti gunung api terpilih", () => {
+    const nationalShelters = getNationalShelterCandidates().filter((s) => s.hotspot_id === "volcano_MER");
+    expect(nationalShelters.length).toBeGreaterThanOrEqual(2);
+
+    const officerHtml = renderToStaticMarkup(
+      createElement(ShelterLogisticsPanel, {
+        shelters: [],
+        nationalShelters,
+        selectedShelterId: nationalShelters[0].id,
+        onSelectShelter: () => {},
+        onShowSupplyRoute: () => {},
+        hazardType: "volcano",
+        onHazardTypeChange: () => {},
+        vonaActive: false,
+        isNationalContext: true,
+        officer: { username: "operator_pu", csrfToken: "test-csrf" },
+        onRequestOfficerLogin: () => {},
+        onShelterUpdated: () => {},
+      }),
+    );
+    expect(officerHtml).toContain("Simpan Data Pengungsian");
+
+    const publicHtml = renderToStaticMarkup(
+      createElement(ShelterLogisticsPanel, {
+        shelters: [],
+        nationalShelters,
+        selectedShelterId: nationalShelters[0].id,
+        onSelectShelter: () => {},
+        onShowSupplyRoute: () => {},
+        hazardType: "volcano",
+        onHazardTypeChange: () => {},
+        vonaActive: false,
+        isNationalContext: true,
+        officer: null,
+        onRequestOfficerLogin: () => {},
+        onShelterUpdated: () => {},
+      }),
+    );
+    expect(publicHtml).not.toContain("Simpan Data Pengungsian");
+
+    // Observasi untuk Gunung Merapi menampilkan data Merapi (bukan Semeru)
+    const merapiHtml = renderToStaticMarkup(
+      createElement(PoskoEvidence, {
+        overview: {
+          status: { payload: statusFixture, released_at: null, fetched_at: "2026-12-13T10:00:00Z", is_stale: false },
+          var: { payload: varFixture, released_at: null, fetched_at: "2026-12-13T10:00:00Z", is_stale: false },
+        },
+        overviewMeta: null,
+        activeHotspot: {
+          id: "volcano_MER",
+          code: "MER",
+          name: "Gunung Merapi",
+          hazard_type: "volcano",
+          severity_level: 3,
+          status_text: "Level III (Siaga)",
+          lat: -7.54,
+          lng: 110.446,
+          facility_count: 14,
+          p1_count: 4,
+          p2_count: 8,
+          p3_count: 2,
+          official_recommendation: null,
+        },
+      }),
+    );
+    expect(merapiHtml).toContain("Gunung Merapi");
+    expect(merapiHtml).not.toContain("Gunung Semeru");
   });
 });

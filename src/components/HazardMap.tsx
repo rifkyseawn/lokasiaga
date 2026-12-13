@@ -1053,26 +1053,47 @@ function buildShelterPopupNode(
   return root;
 }
 
-function buildHotspotRadiusGeoJson(hotspot: NationalHotspotSummary | undefined, radiusKm = 15): GeoJSON.FeatureCollection {
-  if (!hotspot) return { type: "FeatureCollection", features: [] };
-  const steps = 48;
+function makeCirclePolygon(lat: number, lng: number, radiusKm: number, steps = 48): [number, number][] {
   const ring: [number, number][] = [];
   const dLat = radiusKm / 111.32;
-  const dLng = radiusKm / (111.32 * Math.max(0.2, Math.cos((hotspot.lat * Math.PI) / 180)));
+  const dLng = radiusKm / (111.32 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
   for (let i = 0; i <= steps; i++) {
     const theta = (i / steps) * 2 * Math.PI;
     ring.push([
-      Number((hotspot.lng + Math.cos(theta) * dLng).toFixed(5)),
-      Number((hotspot.lat + Math.sin(theta) * dLat).toFixed(5)),
+      Number((lng + Math.cos(theta) * dLng).toFixed(5)),
+      Number((lat + Math.sin(theta) * dLat).toFixed(5)),
     ]);
   }
+  return ring;
+}
+
+function buildHotspotRadiusGeoJson(hotspot: NationalHotspotSummary | undefined, radiusKm = 15): GeoJSON.FeatureCollection {
+  if (!hotspot) return { type: "FeatureCollection", features: [] };
+  const coreRadiusKm =
+    hotspot.hazard_type === "volcano"
+      ? hotspot.severity_level >= 4
+        ? 7.0
+        : hotspot.severity_level === 3
+          ? 5.0
+          : 3.5
+      : hotspot.hazard_type === "tsunami" || (hotspot.hazard_type === "quake" && hotspot.severity_level >= 3)
+        ? 14.0
+        : hotspot.hazard_type === "quake"
+          ? 9.0
+          : 2.5;
+  const outerRadiusKm = Math.max(radiusKm, coreRadiusKm + 3.5);
   return {
     type: "FeatureCollection",
     features: [
       {
         type: "Feature",
-        properties: { id: hotspot.id, name: hotspot.name },
-        geometry: { type: "Polygon", coordinates: [ring] },
+        properties: { id: `${hotspot.id}_outer`, name: hotspot.name, ringType: "outer" },
+        geometry: { type: "Polygon", coordinates: [makeCirclePolygon(hotspot.lat, hotspot.lng, outerRadiusKm)] },
+      },
+      {
+        type: "Feature",
+        properties: { id: `${hotspot.id}_core`, name: hotspot.name, ringType: "core" },
+        geometry: { type: "Polygon", coordinates: [makeCirclePolygon(hotspot.lat, hotspot.lng, coreRadiusKm)] },
       },
     ],
   };
@@ -1159,9 +1180,10 @@ export function HazardMap({
   const [layersMenuOpen, setLayersMenuOpen] = useState(false);
   const [legendOpen, setLegendOpen] = useState(false);
   const [internal3D, setInternal3D] = useState(false);
-  const [internalScope, setInternalScope] = useState<MapScope>("corridor");
-  const [isNationalZoom, setIsNationalZoom] = useState(false);
-  const isNationalZoomRef = useRef(false);
+  const initialNational = (mapScope ?? "corridor") === "national" && !activeHotspotId;
+  const [internalScope, setInternalScope] = useState<MapScope>(mapScope ?? "corridor");
+  const [isNationalZoom, setIsNationalZoom] = useState(initialNational);
+  const isNationalZoomRef = useRef(initialNational);
   const [isFacilityZoom, setIsFacilityZoom] = useState(false);
   const isFacilityZoomRef = useRef(false);
   const [viewportRev, setViewportRev] = useState(0);
@@ -1254,8 +1276,8 @@ export function HazardMap({
 
     const map = new maplibregl.Map({
       container: containerRef.current,
-      center: SEMERU_CENTER,
-      zoom: DEFAULT_ZOOM,
+      center: initialNational ? [117.5, -2.5] : SEMERU_CENTER,
+      zoom: initialNational ? 4.35 : DEFAULT_ZOOM,
       minZoom: 3.4,
       maxZoom: 17,
       pitch: 0,
@@ -1572,8 +1594,8 @@ export function HazardMap({
             type: "fill",
             source: "active-hotspot-radius",
             paint: {
-              "fill-color": "#1D4ED8",
-              "fill-opacity": 0.055,
+              "fill-color": ["case", ["==", ["get", "ringType"], "core"], "#DC2626", "#D97706"],
+              "fill-opacity": ["case", ["==", ["get", "ringType"], "core"], 0.14, 0.045],
             },
           },
           {
@@ -1581,10 +1603,10 @@ export function HazardMap({
             type: "line",
             source: "active-hotspot-radius",
             paint: {
-              "line-color": "#1D4ED8",
-              "line-width": 1.6,
+              "line-color": ["case", ["==", ["get", "ringType"], "core"], "#B91C1C", "#B45309"],
+              "line-width": ["case", ["==", ["get", "ringType"], "core"], 2.0, 1.4],
               "line-dasharray": [3, 2],
-              "line-opacity": 0.7,
+              "line-opacity": ["case", ["==", ["get", "ringType"], "core"], 0.88, 0.55],
             },
           },
           {
@@ -2092,10 +2114,11 @@ export function HazardMap({
     for (const m of markersRef.current.values()) {
       m.getElement().style.display = hidden ? "none" : "";
     }
+    const hideShelters = isNationalZoom && !activeHotspotId;
     for (const sm of shelterMarkersRef.current.values()) {
-      sm.getElement().style.display = hidden ? "none" : "";
+      sm.getElement().style.display = hideShelters ? "none" : "";
     }
-  }, [isNationalZoom, assets, shelters, mapReady]);
+  }, [isNationalZoom, activeHotspotId, assets, shelters, mapReady]);
 
   // 7d. Sync national/corridor camera scope when toggled programmatically from Posko/Warga
   const prevScopeRef = useRef<MapScope>(effectiveScope);
@@ -2436,9 +2459,10 @@ export function HazardMap({
 
     const isLocallyAvoided = localAvoidedAssetIds.includes(asset.asset_id);
     const canAvoidLocally =
-      asset.analysis_mode !== "hazard_radius" &&
-      corridorRoutableAssetIds.has(asset.asset_id) &&
-      Boolean(onToggleLocalAvoidRef.current);
+      Boolean(onToggleLocalAvoidRef.current) &&
+      (asset.analysis_mode === "hazard_radius"
+        ? asset.sector === "pu_bridge"
+        : corridorRoutableAssetIds.has(asset.asset_id));
 
     const popup = new maplibregl.Popup({ offset: 16, closeButton: true, closeOnClick: false })
       .setLngLat([asset.lng, asset.lat])
@@ -2547,12 +2571,12 @@ export function HazardMap({
       })
         .setLngLat([shelter.lng, shelter.lat])
         .addTo(map);
-      if (isNationalZoomRef.current) {
+      if (isNationalZoomRef.current && !activeHotspotId) {
         marker.getElement().style.display = "none";
       }
       shelterMarkersRef.current.set(shelter.id, marker);
     }
-  }, [shelters, selectedShelterId, showShelters, mapReady]);
+  }, [shelters, selectedShelterId, showShelters, activeHotspotId, mapReady]);
 
   // 11b. Popup & framing for selected Shelter
   useEffect(() => {

@@ -21,11 +21,16 @@ const OVERPASS_ENDPOINTS = [
 ];
 
 const RADIUS_KM = 15;
-const SCHOOL_RADIUS_KM = 6;
-const MIN_HOTSPOT_SEPARATION_KM = 20;
-const MAX_HOTSPOTS = 32;
-const MAX_FACILITIES_PER_HOTSPOT = 16;
-const POLITE_DELAY_MS = 1_650;
+const QUAKE_RADIUS_KM = 38;
+const SHELTER_RADIUS_KM = 15;
+const MIN_HOTSPOT_SEPARATION_KM = 18;
+const MAX_HOTSPOTS = 60;
+const MAX_FACILITIES_PER_HOTSPOT = 18;
+const POLITE_DELAY_MS = 1_400;
+
+function isInsideIndonesia(lat, lng) {
+  return Number.isFinite(lat) && Number.isFinite(lng) && lat >= -11 && lat <= 6 && lng >= 95 && lng <= 141;
+}
 
 // Semeru anchor & corridor bbox (already covered by 40 full-graph Semeru assets)
 const SEMERU_SUMMIT = { lat: -8.108, lng: 112.92 };
@@ -77,7 +82,7 @@ async function loadActiveMagmaHotspots() {
     const ga = entry?.gunung_api;
     const lat = Number(ga?.koordinat?.latitude);
     const lng = Number(ga?.koordinat?.longitude);
-    if (!ga?.code || !ga?.nama || !Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+    if (!ga?.code || !ga?.nama || !isInsideIndonesia(lat, lng)) continue;
     if (ga.code === "SMR" || isInsideSemeruCorridor(lat, lng)) continue;
 
     const statusInfo = statusLevelByName.get(String(ga.nama).toLowerCase());
@@ -101,7 +106,7 @@ async function loadActiveMagmaHotspots() {
   for (const gm of gmListRaw?.data ?? []) {
     const lat = Number(gm?.latitude);
     const lng = Number(gm?.longitude);
-    if (!gm?.id || !Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+    if (!gm?.id || !isInsideIndonesia(lat, lng)) continue;
     if (isInsideSemeruCorridor(lat, lng)) continue;
 
     const place = [gm.kecamatan, gm.kabupaten_kota, gm.provinsi].filter(Boolean).join(", ");
@@ -118,24 +123,26 @@ async function loadActiveMagmaHotspots() {
     });
   }
 
-  // 3. Recent earthquake/tsunami studies (prioritize larger magnitudes & nearer-land sites)
+  // 3. Recent earthquake/tsunami studies (all valid Indonesian locations — expanded coastal radius catches nearest towns)
   for (const eq of eqListRaw?.data ?? []) {
     const lat = Number(eq?.latitude);
     const lng = Number(eq?.longitude);
-    if (!eq?.id || !Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+    if (!eq?.id || !isInsideIndonesia(lat, lng)) continue;
     if (isInsideSemeruCorridor(lat, lng)) continue;
 
     const mag = Number(eq.magnitude ?? 0);
+    const loc = eq.lokasi || eq.wilayah || eq.judul || "Indonesia";
+    const isTsunami = Boolean(eq.berpotensi_tsunami);
     candidates.push({
       id: `quake_${String(eq.id).slice(0, 8)}`,
       code: null,
-      name: `Gempa M ${mag ? mag.toFixed(1) : "—"} ${eq.lokasi ?? "Indonesia"}`,
-      hazardType: eq.berpotensi_tsunami ? "tsunami" : "quake",
-      severityLevel: eq.berpotensi_tsunami || mag >= 6.5 ? 3 : 2,
-      statusText: eq.berpotensi_tsunami ? "Gempa Berpotensi Tsunami" : `Gempa M ${mag ? mag.toFixed(1) : "—"}`,
+      name: `Gempa M ${mag ? mag.toFixed(1) : "—"} ${String(loc).slice(0, 48)}`,
+      hazardType: isTsunami ? "tsunami" : "quake",
+      severityLevel: isTsunami || mag >= 6.5 ? 3 : 2,
+      statusText: isTsunami ? "Gempa Berpotensi Tsunami" : `Gempa M ${mag ? mag.toFixed(1) : "—"}`,
       lat: Number(lat.toFixed(6)),
       lng: Number(lng.toFixed(6)),
-      priorityRank: eq.berpotensi_tsunami ? 90 : mag >= 6.5 ? 82 : 55,
+      priorityRank: isTsunami ? 92 : mag >= 6.0 ? 84 : 72,
     });
   }
 
@@ -161,9 +168,9 @@ function bboxFor(lat, lng, radiusKm) {
   return `${s},${w},${n},${e}`;
 }
 
-function buildOverpassQuery(lat, lng) {
-  const box = bboxFor(lat, lng, RADIUS_KM);
-  const schoolBox = bboxFor(lat, lng, SCHOOL_RADIUS_KM);
+function buildOverpassQuery(lat, lng, radiusKm) {
+  const box = bboxFor(lat, lng, radiusKm);
+  const shelterBox = bboxFor(lat, lng, Math.max(SHELTER_RADIUS_KM, Math.min(radiusKm, 25)));
   return `[out:json][timeout:25];
 (
   node["amenity"~"^(hospital|clinic)$"](${box});
@@ -173,13 +180,17 @@ function buildOverpassQuery(lat, lng) {
   way["power"="substation"](${box});
   node["emergency"="assembly_point"](${box});
   way["emergency"="assembly_point"](${box});
-  node["amenity"="school"]["name"](${schoolBox});
+  node["amenity"~"^(community_centre|townhall)$"]["name"](${shelterBox});
+  way["amenity"~"^(community_centre|townhall)$"]["name"](${shelterBox});
+  node["leisure"="stadium"]["name"](${shelterBox});
+  way["leisure"="stadium"]["name"](${shelterBox});
+  node["amenity"="school"]["name"](${shelterBox});
 );
 out center tags;`;
 }
 
-async function queryOverpass(lat, lng) {
-  const query = buildOverpassQuery(lat, lng);
+async function queryOverpass(lat, lng, radiusKm = RADIUS_KM) {
+  const query = buildOverpassQuery(lat, lng, radiusKm);
   let lastErr = null;
 
   for (let attempt = 0; attempt < OVERPASS_ENDPOINTS.length; attempt++) {
@@ -217,16 +228,19 @@ async function queryOverpass(lat, lng) {
   throw lastErr ?? new Error("Overpass query failed");
 }
 
-function classifyElement(el, hotspot) {
+function classifyElement(el, hotspot, maxRadiusKm = RADIUS_KM) {
   const tags = el?.tags ?? {};
   const lat = Number(el?.lat ?? el?.center?.lat);
   const lng = Number(el?.lon ?? el?.center?.lon);
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
 
   const distKm = Number(haversineKm(lat, lng, hotspot.lat, hotspot.lng).toFixed(2));
-  if (distKm > RADIUS_KM) return null;
+  if (distKm > maxRadiusKm) return null;
   const rawName = (tags.name || tags["name:id"] || tags.official_name || "").trim();
   const osmId = `${el.type}/${el.id}`;
+  // For safe shelters, prefer points OUTSIDE inner danger core (e.g., >= 4 km for volcano, >= 2 km for landslide)
+  const safeShelterMinKm = hotspot.hazardType === "volcano" ? 4.5 : hotspot.hazardType === "landslide" ? 1.5 : 0;
+  const shelterSafetyBonus = distKm >= safeShelterMinKm ? 25 : -10;
 
   if (tags.amenity === "hospital") {
     return {
@@ -294,7 +308,19 @@ function classifyElement(el, hotspot) {
       lat: Number(lat.toFixed(6)),
       lng: Number(lng.toFixed(6)),
       distanceKm: distKm,
-      rankScore: 76 - distKm,
+      rankScore: 80 + shelterSafetyBonus - distKm * 0.4,
+    };
+  }
+  if ((tags.amenity === "community_centre" || tags.amenity === "townhall" || tags.leisure === "stadium") && rawName) {
+    return {
+      osmId,
+      sector: "evacuation_point",
+      facilityType: "assembly_point",
+      name: /posko|balai|stadion|lapangan|gedung|kantor/i.test(rawName) ? rawName : `Balai / Posko ${rawName}`,
+      lat: Number(lat.toFixed(6)),
+      lng: Number(lng.toFixed(6)),
+      distanceKm: distKm,
+      rankScore: 74 + shelterSafetyBonus - distKm * 0.4,
     };
   }
   if (tags.amenity === "school" && rawName) {
@@ -302,11 +328,11 @@ function classifyElement(el, hotspot) {
       osmId,
       sector: "evacuation_point",
       facilityType: "school_shelter",
-      name: `${rawName} (Titik Evakuasi Alternatif)`,
+      name: `${rawName} (Titik Evakuasi)`,
       lat: Number(lat.toFixed(6)),
       lng: Number(lng.toFixed(6)),
       distanceKm: distKm,
-      rankScore: 60 - distKm,
+      rankScore: 62 + shelterSafetyBonus - distKm * 0.35,
     };
   }
   return null;
@@ -330,12 +356,12 @@ function selectTopFacilitiesForHotspot(classified, seenGlobalOsmIds) {
     deduped.push(item);
   }
 
-  // Per-sector balanced quotas (max ~16 most critical per hotspot)
+  // Per-sector balanced quotas (max ~18 most critical per hotspot, up to 4 safe shelters!)
   const quotas = {
     health_facility: 5,
     pu_bridge: 5,
-    pln_substation: 3,
-    evacuation_point: 3,
+    pln_substation: 4,
+    evacuation_point: 4,
   };
   const counts = { health_facility: 0, pu_bridge: 0, pln_substation: 0, evacuation_point: 0 };
   const picked = [];
@@ -371,11 +397,12 @@ async function writeSnapshot(hotspotSummaries, allFacilities) {
 
 async function main() {
   const retryMissingOnly = process.argv.includes("--retry-missing");
+  const refreshShelters = process.argv.includes("--refresh-shelters");
   const hotspots = await loadActiveMagmaHotspots();
-  console.log(`Selected ${hotspots.length} deduplicated MAGMA hotspots outside Koridor Semeru.`);
+  console.log(`Selected ${hotspots.length} deduplicated MAGMA hotspots across all 4 hazards outside Koridor Semeru.`);
 
   let existing = null;
-  if (retryMissingOnly) {
+  if (retryMissingOnly || refreshShelters) {
     try {
       existing = JSON.parse(await readFile(OUTPUT_PATH, "utf8"));
     } catch {
@@ -397,8 +424,15 @@ async function main() {
   for (let i = 0; i < hotspots.length; i++) {
     const hs = hotspots[i];
     const prevSummary = existingSummaryById.get(hs.id);
-    if (retryMissingOnly && prevSummary && !prevSummary.fetch_failed) {
-      const prevFacs = existingFacsByHotspot.get(hs.id) ?? [];
+    const prevFacs = existingFacsByHotspot.get(hs.id) ?? [];
+    const prevShelterCount = prevFacs.filter((f) => f.sector === "evacuation_point").length;
+    const canReuseExisting =
+      prevSummary &&
+      !prevSummary.fetch_failed &&
+      prevFacs.length > 0 &&
+      (retryMissingOnly || (refreshShelters && prevShelterCount >= 2));
+
+    if (canReuseExisting) {
       for (const fac of prevFacs) {
         seenGlobalOsmIds.add(fac.osm_id);
         allFacilities.push(fac);
@@ -407,9 +441,11 @@ async function main() {
       continue;
     }
 
+    const searchRadius = hs.hazardType === "quake" || hs.hazardType === "tsunami" ? QUAKE_RADIUS_KM : RADIUS_KM;
+
     try {
-      const elements = await queryOverpass(hs.lat, hs.lng);
-      const classified = elements.map((el) => classifyElement(el, hs)).filter(Boolean);
+      const elements = await queryOverpass(hs.lat, hs.lng, searchRadius);
+      const classified = elements.map((el) => classifyElement(el, hs, searchRadius)).filter(Boolean);
       const picked = selectTopFacilitiesForHotspot(classified, seenGlobalOsmIds);
 
       for (const fac of picked) {

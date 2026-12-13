@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import rawSheltersFile from "../../data/semeru_shelters.json";
 import { db } from "@/db";
 import { getNationalHotspotDataset } from "./national-facilities";
+import { buildSafeSheltersForHotspot } from "./national-routing";
 
 export type ShelterStatus = "OPEN" | "NEAR_FULL" | "FULL";
 
@@ -164,30 +165,56 @@ export function getBaseSemeruShelters(): ShelterRecord[] {
 
 export function getNationalShelterCandidates(): ShelterRecord[] {
   const dataset = getNationalHotspotDataset();
-  return dataset.facilities
-    .filter((f) => f.sector === "evacuation_point")
-    .map((f) => ({
-      id: `shelter_${f.asset_id}`,
-      name: f.name,
-      district: f.hotspot_name,
-      lat: f.lat,
-      lng: f.lng,
-      graph_node_id: null,
-      capacity: f.facility_type === "assembly_point" ? 1200 : 800,
-      current_evacuees: 0,
-      vulnerable_count: 0,
-      status: "OPEN" as const,
-      linked_villages: [],
-      dependent_bridges: [],
-      urgent_needs: [],
-      officer_note: `Kandidat titik kumpul aman (${f.distance_to_hotspot_km.toFixed(1)} km dari ${f.hotspot_name}) · Sumber: OpenStreetMap (ODbL 1.0).`,
-      supply_hub_preference: null,
-      scope: "national" as const,
-      hotspot_id: f.hotspot_id,
-      hotspot_name: f.hotspot_name,
-      updated_by: null,
-      updated_at: null,
-    }));
+  const list: ShelterRecord[] = [];
+  for (const hs of dataset.hotspots) {
+    const hotspotShelters = buildSafeSheltersForHotspot(hs);
+    const bridges = dataset.facilities
+      .filter((f) => f.hotspot_id === hs.id && f.sector === "pu_bridge")
+      .map((f) => f.asset_id);
+    for (const s of hotspotShelters) {
+      list.push({
+        id: s.id,
+        name: s.name,
+        district: s.district,
+        lat: s.lat,
+        lng: s.lng,
+        graph_node_id: null,
+        capacity: s.capacity,
+        current_evacuees: s.current_evacuees,
+        vulnerable_count: s.vulnerable_count,
+        status: s.status,
+        linked_villages: [hs.name],
+        dependent_bridges: bridges,
+        urgent_needs: [...s.urgent_needs],
+        officer_note: s.officer_note,
+        supply_hub_preference: null,
+        scope: "national" as const,
+        hotspot_id: hs.id,
+        hotspot_name: hs.name,
+        updated_by: null,
+        updated_at: null,
+      });
+    }
+  }
+  return list;
+}
+
+export async function listNationalShelters(): Promise<ShelterRecord[]> {
+  const overrides = await readDbOverrides();
+  return getNationalShelterCandidates().map((base) => {
+    const ov = overrides.get(base.id);
+    if (!ov) return { ...base };
+    return {
+      ...base,
+      current_evacuees: ov.current_evacuees,
+      vulnerable_count: ov.vulnerable_count,
+      status: ov.status,
+      urgent_needs: ov.urgent_needs,
+      officer_note: ov.officer_note,
+      updated_by: ov.updated_by,
+      updated_at: ov.updated_at,
+    };
+  });
 }
 
 export async function listSemeruShelters(): Promise<ShelterRecord[]> {
@@ -212,7 +239,9 @@ export async function updateShelterState(
   shelterId: string,
   payload: ShelterUpdatePayload,
 ): Promise<ShelterRecord | null> {
-  const base = BASE_SEMERU_SHELTERS.find((s) => s.id === shelterId);
+  const base =
+    BASE_SEMERU_SHELTERS.find((s) => s.id === shelterId) ??
+    getNationalShelterCandidates().find((s) => s.id === shelterId);
   if (!base) return null;
 
   const updatedAt = new Date().toISOString();

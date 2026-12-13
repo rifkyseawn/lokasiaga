@@ -5,7 +5,13 @@ import { ArrowLeft, ChevronDown, Play } from "lucide-react";
 import { Button } from "./ui/button";
 import { CheckboxField } from "./ui/checkbox";
 import { Select, type SelectOption } from "./ui/select";
-import type { MinLogisticsEstimate, PriorityAssetItem, RoutePayload, ZoneCheckMatchedZone } from "./types";
+import type {
+  MinLogisticsEstimate,
+  NationalHotspotSummary,
+  PriorityAssetItem,
+  RoutePayload,
+  ZoneCheckMatchedZone,
+} from "./types";
 
 const scenarios = {
   bridge_cut: "Lahar / Putus akses jembatan",
@@ -73,6 +79,8 @@ interface WhatIfResultData {
 
 interface WhatIfProps {
   assets?: PriorityAssetItem[];
+  activeHotspot?: NationalHotspotSummary | null;
+  hotspotAssets?: PriorityAssetItem[];
 }
 
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-p3-fg";
@@ -315,16 +323,40 @@ export function WhatIfResults({
   );
 }
 
-export function WhatIfPanel({ assets }: WhatIfProps) {
+export function WhatIfPanel({ assets, activeHotspot, hotspotAssets }: WhatIfProps) {
   const selectId = useId();
   const topRef = useRef<HTMLDivElement>(null);
   const [scenario, setScenario] = useState<Scenario>("bridge_cut");
-  const [cuts, setCuts] = useState<BridgeId[]>(["bridge_gladak_perak"]);
+  const [cuts, setCuts] = useState<string[]>(["bridge_gladak_perak"]);
+  const [syncedHotspotId, setSyncedHotspotId] = useState<string | null>(null);
   const [result, setResult] = useState<WhatIfResultData | null>(null);
   const [viewStep, setViewStep] = useState<"input" | "result">("input");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const request = useRef<AbortController | null>(null);
+
+  const regionalBridges = activeHotspot
+    ? (hotspotAssets ?? []).filter((a) => a.hotspot_id === activeHotspot.id && a.sector === "pu_bridge").slice(0, 6)
+    : [];
+  const activeRegionId = activeHotspot?.id ?? null;
+
+  // Reset selected cuts & result cleanly when switching active disaster region
+  if (syncedHotspotId !== activeRegionId) {
+    setSyncedHotspotId(activeRegionId);
+    setResult(null);
+    setViewStep("input");
+    setError(null);
+    if (activeHotspot) {
+      setCuts(regionalBridges.length > 0 ? [regionalBridges[0].asset_id] : []);
+    } else {
+      setCuts(["bridge_gladak_perak"]);
+    }
+  }
+
+  const selectableBridges: Array<{ id: string; label: string }> = activeHotspot
+    ? regionalBridges.map((b) => ({ id: b.asset_id, label: b.name }))
+    : bridgeOptions.map((id) => ({ id, label: bridgeLabel(id, assets) }));
+  const allCombinedAssets = activeHotspot ? [...(hotspotAssets ?? []), ...(assets ?? [])] : assets;
 
   useEffect(() => () => request.current?.abort(), []);
 
@@ -336,16 +368,24 @@ export function WhatIfPanel({ assets }: WhatIfProps) {
 
   async function run(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (request.current || (scenario === "bridge_cut" && cuts.length === 0)) return;
+    const requiresCut = !activeHotspot && scenario === "bridge_cut" && cuts.length === 0;
+    if (request.current || requiresCut) return;
     const controller = new AbortController();
     request.current = controller;
     setBusy(true);
     setError(null);
     try {
+      const payload: Record<string, unknown> = {
+        scenario,
+        cut_asset_ids: scenario === "bridge_cut" ? cuts : [],
+      };
+      if (activeHotspot) {
+        payload.hotspot_id = activeHotspot.id;
+      }
       const response = await fetch("/api/simulate/what-if", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scenario, cut_asset_ids: scenario === "bridge_cut" ? cuts : [] }),
+        body: JSON.stringify(payload),
         signal: controller.signal,
         redirect: "error",
       });
@@ -398,17 +438,21 @@ export function WhatIfPanel({ assets }: WhatIfProps) {
       {viewStep === "result" && result ? (
         <WhatIfResults
           result={result}
-          assets={assets}
+          assets={allCombinedAssets}
           onEditScenario={() => setViewStep("input")}
         />
       ) : (
         <form onSubmit={run} className="space-y-4">
           <header className="space-y-0.5">
             <h2 className="text-sm font-semibold tracking-[-0.01em] text-slate-900">
-              Simulasi Dampak Jalur Putus
+              {activeHotspot
+                ? `Simulasi Dampak · ${activeHotspot.name}`
+                : "Simulasi Dampak Jalur Putus"}
             </h2>
             <p className="text-xs leading-relaxed text-slate-500">
-              Pilih jembatan/ruas yang diasumsikan putus untuk menghitung desa terisolasi dan kebutuhan pengungsian.
+              {activeHotspot
+                ? `Pilih jembatan/ruas sekitar ${activeHotspot.name} yang diasumsikan putus untuk menghitung dampak posko dan kebutuhan logistik.`
+                : "Pilih jembatan/ruas yang diasumsikan putus untuk menghitung desa terisolasi dan kebutuhan pengungsian."}
             </p>
           </header>
 
@@ -430,7 +474,7 @@ export function WhatIfPanel({ assets }: WhatIfProps) {
             />
           </div>
 
-          {/* Daftar Ruas/Jembatan Ditutup — Compact divide-y List */}
+          {/* Daftar Ruas/Jembatan Ditutup — Compact divide-y List (sama rata untuk Semeru & seluruh hotspot nasional) */}
           {scenario === "bridge_cut" && (
             <fieldset disabled={busy} className="min-w-0 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
@@ -441,28 +485,34 @@ export function WhatIfPanel({ assets }: WhatIfProps) {
                   {cuts.length} dipilih
                 </span>
               </div>
-              <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
-                {bridgeOptions.map((id) => (
-                  <CheckboxField
-                    key={id}
-                    checked={cuts.includes(id)}
-                    disabled={busy}
-                    onCheckedChange={(checked) => {
-                      setCuts((current) =>
-                        checked
-                          ? current.includes(id)
-                            ? current
-                            : [...current, id]
-                          : current.filter((cut) => cut !== id),
-                      );
-                      setError(null);
-                    }}
-                    className="min-h-10 rounded-none border-0 bg-white px-3 py-2 text-xs hover:bg-slate-50 has-[:checked]:bg-slate-50/70"
-                  >
-                    {bridgeLabel(id, assets)}
-                  </CheckboxField>
-                ))}
-              </div>
+              {selectableBridges.length > 0 ? (
+                <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
+                  {selectableBridges.map(({ id, label }) => (
+                    <CheckboxField
+                      key={id}
+                      checked={cuts.includes(id)}
+                      disabled={busy}
+                      onCheckedChange={(checked) => {
+                        setCuts((current) =>
+                          checked
+                            ? current.includes(id)
+                              ? current
+                              : [...current, id]
+                            : current.filter((cut) => cut !== id),
+                        );
+                        setError(null);
+                      }}
+                      className="min-h-10 rounded-none border-0 bg-white px-3 py-2 text-xs hover:bg-slate-50 has-[:checked]:bg-slate-50/70"
+                    >
+                      {label}
+                    </CheckboxField>
+                  ))}
+                </div>
+              ) : (
+                <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-600">
+                  Simulasi akan menghitung dampak radius bahaya, rute posko, dan kebutuhan logistik wilayah {activeHotspot?.name}.
+                </p>
+              )}
             </fieldset>
           )}
 
@@ -470,7 +520,7 @@ export function WhatIfPanel({ assets }: WhatIfProps) {
           <Button
             type="submit"
             variant="default"
-            disabled={busy || (scenario === "bridge_cut" && cuts.length === 0)}
+            disabled={busy || (!activeHotspot && scenario === "bridge_cut" && cuts.length === 0)}
             className="w-full"
           >
             <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />

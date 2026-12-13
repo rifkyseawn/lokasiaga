@@ -220,6 +220,7 @@ export interface ZoneCheckData {
   zone_method: string;
   official_warning: string | null;
   escape_route: RoutePayload | null;
+  matched_hotspot_id?: string | null;
   national_profile?: NationalLocationProfile | null;
   notice: string;
   simulation_banner: string | null;
