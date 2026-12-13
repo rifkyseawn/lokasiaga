@@ -82,6 +82,45 @@ const NATIONAL_TEST_LOCATIONS: Array<{ id: string; label: string; region: string
   { id: "palu", label: "Palu", region: "Sulawesi Tengah", lat: -0.898, lng: 119.87 },
 ];
 
+function inferProvinceForPoint(label: string | null | undefined, lat: number, lng: number): string {
+  const lower = (label ?? "").toLowerCase();
+  const keywordMap: Array<[RegExp, string]> = [
+    [/aceh|seulawah|bur ni telong|peut sague/, "Aceh"],
+    [/sumatera utara|sumut|sinabung|sorikmarapi|mandailing/, "Sumatera Utara"],
+    [/sumatera barat|sumbar|marapi|talang|tandikat|solok|agam|bukittinggi/, "Sumatera Barat"],
+    [/jambi|kerinci/, "Jambi"],
+    [/sumatera selatan|sumsel|dempo/, "Sumatera Selatan"],
+    [/bengkulu|kaba/, "Bengkulu"],
+    [/lampung|anak krakatau/, "Lampung"],
+    [/banten/, "Banten"],
+    [/jawa barat|jabar|cianjur|tangkuban|papandayan|galunggung|gede|salak|ciremai|guntur|garut|bandung|sukabumi/, "Jawa Barat"],
+    [/yogyakarta|\bdiy\b|sleman|bantul/, "DI Yogyakarta"],
+    [/jawa tengah|jateng|merapi|slamet|dieng|sumbing|sundoro|boyolali|magelang|klaten/, "Jawa Tengah"],
+    [/jawa timur|jatim|semeru|bromo|raung|ijen|kelud|arjuno|lamongan|lumajang|malang/, "Jawa Timur"],
+    [/bali|agung|batur/, "Bali"],
+    [/nusa tenggara barat|\bntb\b|rinjani|tambora|sangeang/, "Nusa Tenggara Barat"],
+    [/nusa tenggara timur|\bntt\b|lewotobi|lewotolok|iya|egon|kelimutu|inierie|inielika|ebulobo|rokatenda|sirung|batutara|flores/, "Nusa Tenggara Timur"],
+    [/sulawesi utara|sulut|awu|karangetang|lokon|soputan|mahawu|ambang|tangkoko|ruang|melonguane|talaud|sangihe/, "Sulawesi Utara"],
+    [/sulawesi tengah|sulteng|palu|colo/, "Sulawesi Tengah"],
+    [/sulawesi barat|sulbar/, "Sulawesi Barat"],
+    [/sulawesi selatan|sulsel/, "Sulawesi Selatan"],
+    [/maluku utara|malut|dukono|ibu|gamalama|gamkonora|kie besi/, "Maluku Utara"],
+    [/maluku|banda api|wurlali/, "Maluku"],
+  ];
+  for (const [pattern, province] of keywordMap) {
+    if (pattern.test(lower)) return province;
+  }
+  // Coarse geographic fallback across Indonesia
+  if (lng < 105.2) return lat > 2 ? "Sumatera Utara" : lat > -2.5 ? "Sumatera Barat" : "Lampung";
+  if (lng < 108.8) return "Jawa Barat";
+  if (lng < 111.2) return "Jawa Tengah";
+  if (lng < 114.6) return "Jawa Timur";
+  if (lng < 115.8) return "Bali";
+  if (lng < 119.2) return lat < -7 ? "Nusa Tenggara Barat" : "Sulawesi Selatan";
+  if (lng < 125.5) return lat < -6 ? "Nusa Tenggara Timur" : "Sulawesi Utara";
+  return "Maluku Utara";
+}
+
 function assetMatchesHazardFilter(asset: PriorityAssetItem, filter: NationalHazardFilter): boolean {
   if (filter === "all") return true;
   if (asset.hotspot_hazard_type) {
@@ -1238,7 +1277,63 @@ export default function HomePage() {
           setActiveRegionId(SEMERU_REGION_ID);
         }
         setFocusTarget({ lat, lng, zoom: 10.6, nonce: Date.now() });
-        const escapeRoute = selectUsableRoute(json.data.escape_route);
+        let escapeRoute = selectUsableRoute(json.data.escape_route);
+
+        // Bila titik cek berada di luar 48 hotspot pre-built, hitung rute jalan nasional via OSRM (fallback otomatis ke Haversine offline)
+        if (!escapeRoute) {
+          const allCandidateShelters = [...nationalShelters, ...shelters];
+          let nearestShelter: { shelter: ShelterItem; distKm: number } | null = null;
+          for (const sh of allCandidateShelters) {
+            const d = haversineKmLocal(lat, lng, sh.lat, sh.lng);
+            if (d <= 120 && (!nearestShelter || d < nearestShelter.distKm)) {
+              nearestShelter = { shelter: sh, distKm: d };
+            }
+          }
+          if (nearestShelter) {
+            const osrmParams = new URLSearchParams({
+              from_lat: lat.toFixed(5),
+              from_lng: lng.toFixed(5),
+              to_lat: nearestShelter.shelter.lat.toFixed(5),
+              to_lng: nearestShelter.shelter.lng.toFixed(5),
+              target_name: nearestShelter.shelter.name,
+            });
+            const osrmRes = await fetch(`/api/route/national?${osrmParams.toString()}`, { cache: "no-store", signal }).catch(() => null);
+            if (osrmRes?.ok && !signal.aborted) {
+              const osrmJson = (await osrmRes.json().catch(() => null)) as {
+                reachable?: boolean;
+                distance_km?: number;
+                geojson?: { features?: Array<{ geometry?: { type: "LineString"; coordinates: [number, number][] } }> };
+                target_name?: string | null;
+                notice?: string;
+              } | null;
+              const geom = osrmJson?.geojson?.features?.[0]?.geometry;
+              if (osrmJson?.reachable && geom && geom.coordinates.length >= 2) {
+                escapeRoute = {
+                  reachable: true,
+                  distance_km: osrmJson.distance_km ?? Number(nearestShelter.distKm.toFixed(1)),
+                  geojson: {
+                    type: "Feature",
+                    properties: {
+                      startNode: "national_check_point",
+                      targetNode: nearestShelter.shelter.id,
+                      targetName: osrmJson.target_name ?? nearestShelter.shelter.name,
+                      distanceKm: osrmJson.distance_km ?? Number(nearestShelter.distKm.toFixed(1)),
+                      reachable: true,
+                      avoidedAssets: [],
+                    },
+                    geometry: geom,
+                  },
+                  origin_node: "national_check_point",
+                  target_node: nearestShelter.shelter.id,
+                  target_name: osrmJson.target_name ?? nearestShelter.shelter.name,
+                  path_names: [label, nearestShelter.shelter.name],
+                  avoided_asset_ids: [],
+                  notice: osrmJson.notice ?? "Rute nasional OpenStreetMap / OSRM (ODbL 1.0).",
+                };
+              }
+            }
+          }
+        }
         setActiveRoute(escapeRoute);
       }
     } catch {
@@ -1489,6 +1584,67 @@ export default function HomePage() {
     () => (activeHotspotId ? nationalHotspots.find((h) => h.id === activeHotspotId) ?? null : null),
     [activeHotspotId, nationalHotspots],
   );
+
+  // Konteks Open-Meteo & Peringatan Cuaca BMKG dinamis mengikuti koordinat & provinsi wilayah bencana aktif
+  useEffect(() => {
+    if (!isOnline) return;
+    const targetLat = activeHotspotObj ? activeHotspotObj.lat : -8.108;
+    const targetLng = activeHotspotObj ? activeHotspotObj.lng : 112.922;
+    const targetProvince = activeHotspotObj
+      ? inferProvinceForPoint(activeHotspotObj.name, activeHotspotObj.lat, activeHotspotObj.lng)
+      : "Jawa Timur";
+    const controller = new AbortController();
+
+    const weatherQs = new URLSearchParams({
+      lat: targetLat.toFixed(4),
+      lng: targetLng.toFixed(4),
+    });
+    const bmkgQs = new URLSearchParams({ province: targetProvince });
+
+    void Promise.all([
+      fetch(`/api/weather/context?${weatherQs.toString()}`, { cache: "no-store", signal: controller.signal })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      fetch(`/api/weather/bmkg-nowcast?${bmkgQs.toString()}`, { cache: "no-store", signal: controller.signal })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+    ]).then(([weatherRes, bmkgRes]: [
+      {
+        weather?: {
+          rainMm1h: number | null;
+          windSpeedKmh: number | null;
+          windDirDeg: number | null;
+          pm25: number | null;
+          pm10: number | null;
+          fetchedAt?: string;
+        };
+        is_fallback?: boolean;
+      } | null,
+      BmkgNowcastData | null,
+    ]) => {
+      if (controller.signal.aborted) return;
+      if (
+        weatherRes?.weather &&
+        weatherRes.weather.rainMm1h !== null &&
+        weatherRes.weather.windSpeedKmh !== null
+      ) {
+        setWeather({
+          rainMm1h: weatherRes.weather.rainMm1h,
+          windSpeedKmh: weatherRes.weather.windSpeedKmh,
+          windDirDeg: weatherRes.weather.windDirDeg ?? 0,
+          pm25: weatherRes.weather.pm25 ?? 0,
+          pm10: weatherRes.weather.pm10 ?? 0,
+          fetchedAt: weatherRes.weather.fetchedAt,
+          is_stale: Boolean(weatherRes.is_fallback),
+        });
+      }
+      if (bmkgRes && typeof bmkgRes.title === "string") {
+        setBmkgNowcast(bmkgRes);
+      }
+    });
+
+    return () => controller.abort();
+  }, [activeHotspotObj, isOnline]);
 
   const activeContextAssets = useMemo(() => {
     if (isSemeruRegion) return assets;
@@ -2535,14 +2691,14 @@ export default function HomePage() {
               </div>
 
               {/* Indikator 1 Baris Peringatan Cuaca BMKG Aktif (hanya jika aktif & Info sedang tertutup) */}
-              {bmkgNowcast?.has_active_alert && !showCorridorInfo && !isNationalAssetContext && (
+              {bmkgNowcast?.has_active_alert && !showCorridorInfo && (
                 <button
                   type="button"
                   onClick={() => setShowCorridorInfo(true)}
                   className="mt-2 flex w-full items-center justify-between gap-2 rounded-md border-l-2 border-amber-600 bg-slate-50 px-2.5 py-1.5 text-left text-[11px] text-slate-700 transition-colors hover:bg-slate-100"
                 >
                   <span className="min-w-0 truncate">
-                    <span className="font-semibold text-slate-900">Cuaca BMKG: </span>
+                    <span className="font-semibold text-slate-900">Cuaca BMKG ({bmkgNowcast.region}): </span>
                     {bmkgNowcast.title}
                   </span>
                   <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" strokeWidth={2} aria-hidden="true" />
@@ -2567,6 +2723,34 @@ export default function HomePage() {
                       Seluruh Indonesia
                     </button>
                   </div>
+
+                  {nationalHazards.dashboardStats.totalVolcanoes > 0 && (
+                    <div
+                      aria-label="Statistik level aktivitas gunung api nasional PVMBG"
+                      className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-lg border border-slate-200/80 bg-slate-50 px-2.5 py-1.5 text-[10.5px] text-slate-600 tabular-nums"
+                    >
+                      <span className="font-semibold text-slate-800">
+                        Gunung Api ({nationalHazards.dashboardStats.totalVolcanoes})
+                      </span>
+                      <span className="flex items-center gap-2">
+                        <span>
+                          Awas <strong className="text-slate-900">{nationalHazards.dashboardStats.awas}</strong>
+                        </span>
+                        <span>·</span>
+                        <span>
+                          Siaga <strong className="text-red-700">{nationalHazards.dashboardStats.siaga}</strong>
+                        </span>
+                        <span>·</span>
+                        <span>
+                          Waspada <strong className="text-amber-700">{nationalHazards.dashboardStats.waspada}</strong>
+                        </span>
+                        <span>·</span>
+                        <span>
+                          Normal <strong className="text-slate-700">{nationalHazards.dashboardStats.normal}</strong>
+                        </span>
+                      </span>
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Ringkasan 4 bencana geologi nasional">
                     {nationalHazards.summaryCards.map((item) => {
@@ -2709,7 +2893,7 @@ export default function HomePage() {
                             }`}
                             aria-hidden="true"
                           />
-                          <span>Peringatan Cuaca BMKG (Jawa Timur)</span>
+                          <span>Peringatan Cuaca BMKG ({bmkgNowcast.region})</span>
                         </span>
                         <span className="text-[10.5px] text-slate-500">Sumber: BMKG</span>
                       </div>
@@ -3234,7 +3418,7 @@ export default function HomePage() {
                           aria-hidden="true"
                         />
                         <span className="text-[11.5px] font-semibold text-slate-900">
-                          Peringatan Cuaca BMKG (Jawa Timur)
+                          Peringatan Cuaca BMKG ({bmkgNowcast.region})
                         </span>
                         <Badge variant={bmkgNowcast.has_active_alert ? "warning" : "safe"} className="text-[10px]">
                           {bmkgNowcast.has_active_alert ? "Aktif" : "Kondusif"}

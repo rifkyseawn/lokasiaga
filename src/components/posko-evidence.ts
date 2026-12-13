@@ -54,13 +54,22 @@ function rektekLink(value: unknown) {
   return null;
 }
 
-function mediaItems(feed: EvidenceFeed) {
+function mediaItems(feed: EvidenceFeed, kind: "visual" | "helicorder") {
   const seen = new Set<string>();
   return records(feed?.payload).flatMap((item) => {
     const id = item.id;
     if (typeof id !== "string" || !id || id.length > 100 || /[^a-zA-Z0-9_-]/.test(id) || seen.has(id)) return [];
     seen.add(id);
-    return { id, title: text(item.title), src: `/api/media/visual/${id}` };
+    return {
+      id,
+      kind,
+      title: text(item.title),
+      src: `/api/media/visual/${id}`,
+      detailId: text(item.detail_id),
+      station: text(item.station),
+      sensor: text(item.sensor),
+      capturedAt: text(item.captured_at),
+    };
   });
 }
 
@@ -145,9 +154,22 @@ export function extractPoskoEvidence(
 
   const focusNonVolcano = Boolean(activeHotspot && activeHotspot.hazard_type !== "volcano");
 
+  const vonaNotice = text(targetVona?.noticenumber) ?? text(vona?.noticenumber);
+  const vonaSmithsonianRaw = targetVona?.smithsonian_id ?? vona?.smithsonian_id;
+  const vonaSmithsonianId =
+    typeof vonaSmithsonianRaw === "number" && Number.isFinite(vonaSmithsonianRaw)
+      ? String(vonaSmithsonianRaw)
+      : text(vonaSmithsonianRaw);
+  const venUuid = text(targetVen?.uuid) ?? text(ven?.uuid);
+
   return {
     focusLabel: activeHotspot ? activeHotspot.name : targetVolcanoDisplayName,
     focusIsNonVolcano: focusNonVolcano,
+    capRefs: {
+      vonaNotice,
+      vonaSmithsonianId,
+      venUuid,
+    },
     focusSummary: focusNonVolcano && activeHotspot
       ? {
           title: activeHotspot.name,
@@ -246,8 +268,8 @@ export function extractPoskoEvidence(
     }),
     hasDeltaHistory: Array.isArray(overview?.deltas),
     media: [
-      { name: "CCTV", feed: visual, items: mediaItems(visual) },
-      { name: "Helicorder", feed: helicorder, items: mediaItems(helicorder) },
+      { name: "CCTV", feed: visual, items: mediaItems(visual, "visual") },
+      { name: "Helicorder", feed: helicorder, items: mediaItems(helicorder, "helicorder") },
     ],
     rektek: {
       feed: rektek,

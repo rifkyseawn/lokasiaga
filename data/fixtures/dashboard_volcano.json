@@ -1,0 +1,12 @@
+{
+  "source": "MAGMA Indonesia, PVMBG (offline fixture fallback)",
+  "data": {
+    "summary": [
+      { "level": 4, "status": "Level IV (Awas)", "jumlah": 0 },
+      { "level": 3, "status": "Level III (Siaga)", "jumlah": 3 },
+      { "level": 2, "status": "Level II (Waspada)", "jumlah": 24 },
+      { "level": 1, "status": "Level I (Normal)", "jumlah": 42 }
+    ],
+    "total": 69
+  }
+}

@@ -6,6 +6,7 @@ import {
   type NationalHazardsSnapshot,
   type NationalLocationProfile,
 } from "./national-hazards";
+import { DEFAULT_EXTERNAL_TIMEOUT_MS, MAGMA_HOSTS, safeExternalFetch } from "./external-allowlist";
 import { enforceRateLimit } from "./rate-limit";
 
 const MAGMA_MY_LOCATION_URL = "https://vsi.esdm.go.id/data/api/public/geohazard/my-location";
@@ -276,11 +277,11 @@ export async function lookupNationalLocation(
       lastUpstreamCallAt = Date.now();
       try {
         const query = new URLSearchParams({ lat: qLat.toFixed(4), lng: qLng.toFixed(4) });
-        const response = await fetch(`${MAGMA_MY_LOCATION_URL}?${query}`, {
-          cache: "no-store",
-          redirect: "error",
-          signal: AbortSignal.timeout(6_000),
-        });
+        const response = await safeExternalFetch(
+          `${MAGMA_MY_LOCATION_URL}?${query}`,
+          {},
+          { allowedHosts: MAGMA_HOSTS, timeoutMs: DEFAULT_EXTERNAL_TIMEOUT_MS },
+        );
         if (response.ok) {
           const rawJson = (await response.json()) as unknown;
           const parsed = parseMyLocationPayload(rawJson, fallback);

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { fetchAllowedMedia, latestReleases, mediaItems, readFixture, fixtureEnabled, UpstreamError } from "@/lib/magma-client";
+import { lookupDetailMediaUrl } from "@/lib/magma-extended";
 import { magmaResponse } from "@/lib/magma-response";
 
 const idSchema = z.string().max(100).regex(/^[a-zA-Z0-9_-]+$/);
@@ -8,6 +9,10 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   const parsed = idSchema.safeParse((await context.params).id);
   if (!parsed.success) return magmaResponse({ error: "ID media tidak valid." }, { status: 400 });
   try {
+    // On-demand detail images registered server-side (still strictly allowlisted in fetchAllowedMedia)
+    const detailUrl = lookupDetailMediaUrl(parsed.data);
+    if (detailUrl) return await fetchAllowedMedia(detailUrl);
+
     const feeds = ["visual", "helicorder"] as const;
     const cached = await latestReleases([...feeds]).catch((error: unknown) => {
       if (!fixtureEnabled()) throw error;

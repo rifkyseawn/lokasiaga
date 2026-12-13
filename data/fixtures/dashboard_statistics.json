@@ -1,0 +1,19 @@
+{
+  "source": "MAGMA Indonesia, PVMBG (offline fixture fallback)",
+  "data": {
+    "volcano": {
+      "total": 69,
+      "awas": 0,
+      "siaga": 3,
+      "waspada": 24,
+      "normal": 42
+    },
+    "releases": {
+      "var": 69,
+      "ven": 12,
+      "vona": 8,
+      "earthquake_tsunami": 15,
+      "ground_movement": 15
+    }
+  }
+}

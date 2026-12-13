@@ -71,9 +71,24 @@ export interface NationalHazardSummaryCard {
   releasedAt: string | null;
 }
 
+export interface NationalDashboardStats {
+  awas: number;
+  siaga: number;
+  waspada: number;
+  normal: number;
+  totalVolcanoes: number;
+  varCount: number | null;
+  venCount: number | null;
+  vonaCount: number | null;
+  earthquakeCount: number | null;
+  groundMovementCount: number | null;
+  sourceFeed: "dashboard_api" | "home_esdm" | "status_cache";
+}
+
 export interface NationalHazardsSnapshot {
   volcanoes: NationalVolcanoItem[];
   volcanoCounts: { level4: number; level3: number; level2: number; level1: number; total: number };
+  dashboardStats: NationalDashboardStats;
   earthquakes: NationalEarthquakeItem[];
   tsunami: NationalTsunamiStatus;
   groundMovements: NationalGroundMovementItem[];
@@ -305,6 +320,9 @@ export function extractNationalHazards(overview: Record<string, unknown> | null)
   const eqListWrap = unwrapPayload(overview, "earthquake_tsunami_list");
   const gmLatestWrap = unwrapPayload(overview, "ground_movement");
   const gmListWrap = unwrapPayload(overview, "ground_movement_list");
+  const homeEsdmWrap = unwrapPayload(overview, "home_esdm");
+  const dashVolcanoWrap = unwrapPayload(overview, "dashboard_volcano");
+  const dashStatsWrap = unwrapPayload(overview, "dashboard_statistics");
 
   // 1. Volcano status map from status-date (authoritative level & date per volcano name)
   const statusByName = new Map<string, { level: number; statusText: string; date: string | null }>();
@@ -521,9 +539,91 @@ export function extractNationalHazards(overview: Record<string, unknown> | null)
     },
   ];
 
+  // 6. Parse national dashboard statistics (/geohazard-dashboard/gunung-api, /statistics, /home/esdm)
+  const dashVolcanoRoot = asRecord(dashVolcanoWrap.payload);
+  const dashVolcanoData = asRecord(dashVolcanoRoot?.data) ?? dashVolcanoRoot;
+  const dashStatsRoot = asRecord(dashStatsWrap.payload);
+  const dashStatsData = asRecord(dashStatsRoot?.data) ?? dashStatsRoot;
+  const homeEsdmRoot = asRecord(homeEsdmWrap.payload);
+  const homeVolcanoGroups = asRecords(asRecord(homeEsdmRoot?.gunung_api)?.original);
+
+  let dashAwas = statusCounts.level4;
+  let dashSiaga = statusCounts.level3;
+  let dashWaspada = statusCounts.level2;
+  let dashNormal = statusCounts.level1;
+  let statsSource: NationalDashboardStats["sourceFeed"] = "status_cache";
+
+  const dashSummaryList = asRecords(dashVolcanoData?.summary ?? dashVolcanoData?.latest ?? dashVolcanoData?.levels);
+  if (dashSummaryList.length > 0) {
+    let a = 0;
+    let s = 0;
+    let w = 0;
+    let n = 0;
+    for (const grp of dashSummaryList) {
+      const lvl = asNum(grp.level);
+      const count = asNum(grp.jumlah ?? grp.count ?? grp.total) ?? 0;
+      if (lvl === 4) a = count;
+      else if (lvl === 3) s = count;
+      else if (lvl === 2) w = count;
+      else if (lvl === 1) n = count;
+    }
+    if (a + s + w + n > 0) {
+      dashAwas = a;
+      dashSiaga = s;
+      dashWaspada = w;
+      dashNormal = n;
+      statsSource = "dashboard_api";
+    }
+  } else if (homeVolcanoGroups.length > 0 && statusCounts.total === 0) {
+    for (const grp of homeVolcanoGroups) {
+      const lvl = asNum(grp.level);
+      const count = asNum(grp.jumlah) ?? asRecords(grp.daftar_gunungapi).length;
+      if (lvl === 4) dashAwas = count;
+      else if (lvl === 3) dashSiaga = count;
+      else if (lvl === 2) dashWaspada = count;
+      else if (lvl === 1) dashNormal = count;
+    }
+    if (dashAwas + dashSiaga + dashWaspada + dashNormal > 0) {
+      statsSource = "home_esdm";
+    }
+  }
+
+  const statVolcanoObj = asRecord(dashStatsData?.volcano ?? dashStatsData?.gunung_api);
+  if (statVolcanoObj) {
+    const a = asNum(statVolcanoObj.awas ?? statVolcanoObj.level4);
+    const s = asNum(statVolcanoObj.siaga ?? statVolcanoObj.level3);
+    const w = asNum(statVolcanoObj.waspada ?? statVolcanoObj.level2);
+    const n = asNum(statVolcanoObj.normal ?? statVolcanoObj.level1);
+    if (a !== null && s !== null && w !== null && n !== null && a + s + w + n > 0) {
+      dashAwas = a;
+      dashSiaga = s;
+      dashWaspada = w;
+      dashNormal = n;
+      statsSource = "dashboard_api";
+    }
+  }
+
+  const statReleasesObj = asRecord(dashStatsData?.releases ?? dashStatsData?.statistik ?? dashStatsData);
+  const dashboardStats: NationalDashboardStats = {
+    awas: dashAwas,
+    siaga: dashSiaga,
+    waspada: dashWaspada,
+    normal: dashNormal,
+    totalVolcanoes: dashAwas + dashSiaga + dashWaspada + dashNormal,
+    varCount: asNum(statReleasesObj?.var ?? statReleasesObj?.total_var) ?? (volcanoes.length || null),
+    venCount: asNum(statReleasesObj?.ven ?? statReleasesObj?.total_ven),
+    vonaCount: asNum(statReleasesObj?.vona ?? statReleasesObj?.total_vona),
+    earthquakeCount:
+      asNum(statReleasesObj?.earthquake_tsunami ?? statReleasesObj?.gempa_bumi) ?? (earthquakes.length || null),
+    groundMovementCount:
+      asNum(statReleasesObj?.ground_movement ?? statReleasesObj?.gerakan_tanah) ?? (groundMovements.length || null),
+    sourceFeed: statsSource,
+  };
+
   return {
     volcanoes,
     volcanoCounts: statusCounts,
+    dashboardStats,
     earthquakes,
     tsunami,
     groundMovements,

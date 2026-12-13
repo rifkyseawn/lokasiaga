@@ -12,7 +12,17 @@ export async function GET() {
     const data = Object.fromEntries(rows.map((row) => {
       const feed = row.hazardType;
       const payload = feed === "visual" || feed === "helicorder"
-        ? mediaItems(feed, row.raw).map(({ id, title }) => ({ id, title, url: "/api/media/visual/" + id }))
+        ? mediaItems(feed, row.raw).map(({ id, title, detailId, volcanoCode, volcanoName, station, sensor, capturedAt }) => ({
+            id,
+            title,
+            url: "/api/media/visual/" + id,
+            detail_id: detailId,
+            volcano_code: volcanoCode,
+            volcano_name: volcanoName,
+            station,
+            sensor,
+            captured_at: capturedAt,
+          }))
         : row.raw;
       return [feed, {
         payload, released_at: row.releasedAt || null, fetched_at: row.fetchedAt.toISOString(),

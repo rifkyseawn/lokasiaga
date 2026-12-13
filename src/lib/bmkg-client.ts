@@ -1,9 +1,12 @@
 import { XMLParser } from "fast-xml-parser";
+import { BMKG_HOSTS, DEFAULT_EXTERNAL_TIMEOUT_MS, safeExternalFetch } from "./external-allowlist";
 
 export const BMKG_NOWCAST_RSS_URL = "https://www.bmkg.go.id/alerts/nowcast/id";
+export const BMKG_FORECAST_BASE_URL = "https://api.bmkg.go.id/publik/prakiraan-cuaca";
 export const BMKG_SOURCE_NAME = "BMKG (Badan Meteorologi, Klimatologi, dan Geofisika)";
 export const BMKG_SOURCE_LABEL = "Sumber Peringatan Cuaca: BMKG";
 export const BMKG_CACHE_TTL_MS = 10 * 60 * 1000; // Minimal 10 menit (patuh batas 60 req/menit BMKG)
+const BMKG_FORECAST_TTL_MS = 30 * 60 * 1000;
 
 const ALLOWED_BMKG_HOSTS = new Set(["www.bmkg.go.id", "bmkg.go.id"]);
 
@@ -31,6 +34,23 @@ const SEMERU_CORRIDOR_DISTRICTS: Array<{ key: string; label: string }> = [
   { key: "probolinggo", label: "Probolinggo" },
 ];
 
+const PROVINCE_ALIASES: Record<string, string[]> = {
+  "jawa timur": ["jawa timur", "jatim"],
+  "jawa tengah": ["jawa tengah", "jateng"],
+  "di yogyakarta": ["di yogyakarta", "yogyakarta", "diy"],
+  "jawa barat": ["jawa barat", "jabar"],
+  "sumatera barat": ["sumatera barat", "sumbar"],
+  "sumatera utara": ["sumatera utara", "sumut"],
+  "sumatera selatan": ["sumatera selatan", "sumsel"],
+  "nusa tenggara barat": ["nusa tenggara barat", "ntb"],
+  "nusa tenggara timur": ["nusa tenggara timur", "ntt"],
+  "sulawesi utara": ["sulawesi utara", "sulut"],
+  "sulawesi tengah": ["sulawesi tengah", "sulteng"],
+  "sulawesi selatan": ["sulawesi selatan", "sulsel"],
+  "sulawesi barat": ["sulawesi barat", "sulbar"],
+  "maluku utara": ["maluku utara", "malut"],
+};
+
 // Parser XML anti-XXE sesuai AGENTS.md B.4 (processEntities: false)
 const bmkgXmlParser = new XMLParser({
   ignoreAttributes: false,
@@ -38,6 +58,17 @@ const bmkgXmlParser = new XMLParser({
   allowBooleanAttributes: true,
   trimValues: true,
 });
+
+export interface BmkgForecastSummary {
+  adm4: string;
+  location: string | null;
+  weather_desc: string | null;
+  temp_c: number | null;
+  humidity_pct: number | null;
+  wind_kmh: number | null;
+  local_datetime: string | null;
+  source: string;
+}
 
 export interface BmkgNowcastPayload {
   status: "aktif" | "tidak_ada_peringatan";
@@ -60,6 +91,7 @@ export interface BmkgNowcastPayload {
   source: string;
   source_label: string;
   disclaimer: string;
+  forecast?: BmkgForecastSummary | null;
 }
 
 interface ParsedRssItem {
@@ -67,6 +99,13 @@ interface ParsedRssItem {
   link: string | null;
   description: string;
   pubDate: string | null;
+}
+
+interface ParsedRssBundle {
+  channelPubDate: string | null;
+  items: ParsedRssItem[];
+  fetchedAt: string;
+  expiresAtMs: number;
 }
 
 interface ParsedCapDetail {
@@ -85,12 +124,20 @@ interface CacheEntry {
   expiresAtMs: number;
 }
 
-let memoryCache: CacheEntry | null = null;
-let inflightPromise: Promise<BmkgNowcastPayload> | null = null;
+let rssCache: ParsedRssBundle | null = null;
+let rssInflight: Promise<ParsedRssBundle> | null = null;
+const provinceCache = new Map<string, CacheEntry>();
+const provinceInflight = new Map<string, Promise<BmkgNowcastPayload>>();
+const capDetailCache = new Map<string, { detail: ParsedCapDetail; expiresAtMs: number }>();
+const forecastCache = new Map<string, { forecast: BmkgForecastSummary | null; expiresAtMs: number }>();
 
 export function resetBmkgCacheForTest(): void {
-  memoryCache = null;
-  inflightPromise = null;
+  rssCache = null;
+  rssInflight = null;
+  provinceCache.clear();
+  provinceInflight.clear();
+  capDetailCache.clear();
+  forecastCache.clear();
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -119,11 +166,26 @@ function toTitleCase(input: string): string {
     .join(" ");
 }
 
+function normalizeProvinceLabel(province?: string): string {
+  const cleaned = (province ?? "").trim();
+  if (!cleaned) return "Jawa Timur";
+  const lower = cleaned.toLowerCase();
+  if (lower === "diy" || lower === "yogyakarta" || lower === "di yogyakarta") return "DI Yogyakarta";
+  if (lower === "dki jakarta" || lower === "jakarta") return "DKI Jakarta";
+  return toTitleCase(cleaned);
+}
+
+function provinceKeywords(provinceLabel: string): string[] {
+  const lower = provinceLabel.toLowerCase();
+  return PROVINCE_ALIASES[lower] ?? [lower];
+}
+
 export function isAllowedBmkgUrl(rawUrl: string | null | undefined): boolean {
   if (!rawUrl) return false;
   try {
     const parsed = new URL(rawUrl);
-    return parsed.protocol === "https:" && ALLOWED_BMKG_HOSTS.has(parsed.hostname.toLowerCase());
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.port) return false;
+    return ALLOWED_BMKG_HOSTS.has(parsed.hostname.toLowerCase());
   } catch {
     return false;
   }
@@ -162,7 +224,7 @@ export function parseBmkgNowcastRss(xmlText: string): {
   channelPubDate: string | null;
   items: ParsedRssItem[];
 } {
-  if (/<!ENTITY\s+/i.test(xmlText)) {
+  if (/<!\s*(?:DOCTYPE|ENTITY)\b/i.test(xmlText)) {
     throw new Error("Deklarasi XML ENTITY ditolak (anti-XXE).");
   }
   const parsed = bmkgXmlParser.parse(xmlText) as Record<string, unknown>;
@@ -190,7 +252,7 @@ export function parseBmkgNowcastRss(xmlText: string): {
 }
 
 export function parseBmkgCapDetail(xmlText: string): ParsedCapDetail {
-  if (/<!ENTITY\s+/i.test(xmlText)) {
+  if (/<!\s*(?:DOCTYPE|ENTITY)\b/i.test(xmlText)) {
     throw new Error("Deklarasi XML ENTITY ditolak (anti-XXE).");
   }
   const parsed = bmkgXmlParser.parse(xmlText) as Record<string, unknown>;
@@ -222,18 +284,23 @@ export function parseBmkgCapDetail(xmlText: string): ParsedCapDetail {
   };
 }
 
-function buildCalmFallback(fetchedAt: string, isFallback: boolean, publishedAt: string | null = null): BmkgNowcastPayload {
+function buildCalmFallback(
+  fetchedAt: string,
+  isFallback: boolean,
+  region = "Jawa Timur",
+  publishedAt: string | null = null,
+): BmkgNowcastPayload {
   return {
     status: "tidak_ada_peringatan",
     has_active_alert: false,
-    region: "Jawa Timur",
+    region,
     corridor_affected: false,
     title: "Tidak ada peringatan cuaca ekstrem aktif",
     event: null,
     severity: null,
     description: isFallback
-      ? "Feed peringatan dini cuaca BMKG Jawa Timur sedang tidak dapat dijangkau (mode offline/fallback aman)."
-      : "Saat ini tidak terdapat peringatan dini cuaca ekstrem (nowcast) BMKG yang aktif untuk wilayah Jawa Timur.",
+      ? `Feed peringatan dini cuaca BMKG ${region} sedang tidak dapat dijangkau (mode offline/fallback aman).`
+      : `Saat ini tidak terdapat peringatan dini cuaca ekstrem (nowcast) BMKG yang aktif untuk wilayah ${region}.`,
     affected_areas: [],
     corridor_areas: [],
     published_at: publishedAt,
@@ -249,84 +316,112 @@ function buildCalmFallback(fetchedAt: string, isFallback: boolean, publishedAt: 
   };
 }
 
-async function fetchXmlWithTimeout(url: string, timeoutMs: number): Promise<string> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, {
-      cache: "no-store",
-      signal: controller.signal,
+async function fetchXmlWithTimeout(url: string, timeoutMs = DEFAULT_EXTERNAL_TIMEOUT_MS): Promise<string> {
+  const res = await safeExternalFetch(
+    url,
+    {
       headers: {
         Accept: "application/xml, application/rss+xml, text/xml;q=0.9, */*;q=0.1",
         "User-Agent": "LokaSiaga-BMKG-Nowcast/1.0",
       },
-    });
-    if (!res.ok) {
-      throw new Error(`BMKG HTTP ${res.status}`);
+    },
+    { allowedHosts: BMKG_HOSTS, timeoutMs },
+  );
+  if (!res.ok) {
+    await res.body?.cancel();
+    throw new Error(`BMKG HTTP ${res.status}`);
+  }
+  return await res.text();
+}
+
+async function getCachedNationalRss(): Promise<ParsedRssBundle> {
+  const nowMs = Date.now();
+  if (rssCache && nowMs < rssCache.expiresAtMs) {
+    return rssCache;
+  }
+  if (rssInflight) {
+    return rssInflight;
+  }
+  rssInflight = (async () => {
+    try {
+      const rssXml = await fetchXmlWithTimeout(BMKG_NOWCAST_RSS_URL, DEFAULT_EXTERNAL_TIMEOUT_MS);
+      const parsed = parseBmkgNowcastRss(rssXml);
+      const bundle: ParsedRssBundle = {
+        ...parsed,
+        fetchedAt: new Date().toISOString(),
+        expiresAtMs: Date.now() + BMKG_CACHE_TTL_MS,
+      };
+      rssCache = bundle;
+      return bundle;
+    } finally {
+      rssInflight = null;
     }
-    return await res.text();
-  } finally {
-    clearTimeout(timer);
+  })();
+  return rssInflight;
+}
+
+async function getCachedCapDetail(link: string): Promise<ParsedCapDetail | null> {
+  if (!isAllowedBmkgUrl(link)) return null;
+  const cached = capDetailCache.get(link);
+  if (cached && Date.now() < cached.expiresAtMs) return cached.detail;
+  try {
+    const capXml = await fetchXmlWithTimeout(link, DEFAULT_EXTERNAL_TIMEOUT_MS);
+    const detail = parseBmkgCapDetail(capXml);
+    capDetailCache.set(link, { detail, expiresAtMs: Date.now() + BMKG_CACHE_TTL_MS });
+    return detail;
+  } catch {
+    return null;
   }
 }
 
-async function fetchLiveBmkgJatimNowcast(): Promise<BmkgNowcastPayload> {
+async function resolveNowcastForProvince(provinceLabel: string): Promise<BmkgNowcastPayload> {
   const nowIso = new Date().toISOString();
-
   if (process.env.BMKG_OFFLINE_FALLBACK === "true") {
-    return buildCalmFallback(nowIso, true);
+    return buildCalmFallback(nowIso, true, provinceLabel);
   }
 
-  const rssXml = await fetchXmlWithTimeout(BMKG_NOWCAST_RSS_URL, 6500);
-  const { channelPubDate, items } = parseBmkgNowcastRss(rssXml);
+  const bundle = await getCachedNationalRss();
+  const isJatim = provinceLabel.toLowerCase() === "jawa timur";
+  const keywords = provinceKeywords(provinceLabel);
 
-  const jatimItems = items.filter((item) => {
+  const matchedItems = bundle.items.filter((item) => {
     const combined = `${item.title} ${item.description}`.toLowerCase();
-    return (
-      combined.includes("jawa timur") ||
-      extractCorridorAreas(combined).length > 0
-    );
+    if (keywords.some((kw) => combined.includes(kw))) return true;
+    if (isJatim && extractCorridorAreas(combined).length > 0) return true;
+    return false;
   });
 
-  if (jatimItems.length === 0) {
-    return buildCalmFallback(nowIso, false, channelPubDate);
+  if (matchedItems.length === 0) {
+    return buildCalmFallback(nowIso, false, provinceLabel, bundle.channelPubDate);
   }
 
-  // Prioritaskan item Jawa Timur yang langsung menyebut kecamatan Koridor Semeru–Lumajang–Malang
-  const ranked = [...jatimItems].sort((a, b) => {
-    const ca = extractCorridorAreas(`${a.title} ${a.description}`).length;
-    const cb = extractCorridorAreas(`${b.title} ${b.description}`).length;
-    return cb - ca;
-  });
+  const ranked = isJatim
+    ? [...matchedItems].sort((a, b) => {
+        const ca = extractCorridorAreas(`${a.title} ${a.description}`).length;
+        const cb = extractCorridorAreas(`${b.title} ${b.description}`).length;
+        return cb - ca;
+      })
+    : matchedItems;
   const primary = ranked[0];
 
-  let capDetail: ParsedCapDetail | null = null;
-  if (primary.link && isAllowedBmkgUrl(primary.link)) {
-    try {
-      const capXml = await fetchXmlWithTimeout(primary.link, 5000);
-      capDetail = parseBmkgCapDetail(capXml);
-    } catch {
-      // Fallback mulus tetap memakai data RSS jika XML detail lambat/gagal
-      capDetail = null;
-    }
-  }
+  const capDetail = primary.link ? await getCachedCapDetail(primary.link) : null;
 
-  const title = capDetail?.headline || primary.title || "Peringatan Dini Cuaca Jawa Timur";
+  const title = capDetail?.headline || primary.title || `Peringatan Dini Cuaca ${provinceLabel}`;
   const description = capDetail?.description || primary.description;
   const combinedText = `${title} ${description} ${(capDetail?.areas ?? []).join(" ")}`;
-  const corridorAreas = extractCorridorAreas(combinedText);
+  const corridorAreas = isJatim ? extractCorridorAreas(combinedText) : [];
   const extractedAreas = extractAreasFromDescription(description);
   const affectedAreas =
     extractedAreas.length > 0
       ? extractedAreas
       : capDetail?.areas.length
         ? capDetail.areas
-        : ["Jawa Timur"];
+        : [provinceLabel];
 
   return {
     status: "aktif",
     has_active_alert: true,
-    region: "Jawa Timur",
+    region: provinceLabel,
     corridor_affected: corridorAreas.length > 0,
     title,
     event: capDetail?.event ?? "Peringatan Dini Cuaca",
@@ -334,7 +429,7 @@ async function fetchLiveBmkgJatimNowcast(): Promise<BmkgNowcastPayload> {
     description,
     affected_areas: affectedAreas.slice(0, 24),
     corridor_areas: corridorAreas,
-    published_at: capDetail?.sent ?? primary.pubDate ?? channelPubDate,
+    published_at: capDetail?.sent ?? primary.pubDate ?? bundle.channelPubDate,
     effective_at: capDetail?.effective ?? primary.pubDate ?? null,
     expires_at: capDetail?.expires ?? null,
     fetched_at: nowIso,
@@ -348,44 +443,107 @@ async function fetchLiveBmkgJatimNowcast(): Promise<BmkgNowcastPayload> {
 }
 
 /**
- * Mengambil peringatan dini cuaca (Nowcast CAP XML) BMKG Jawa Timur dengan cache server minimal 10 menit
- * dan fallback aman jika jaringan mati / mode Docker offline.
+ * Mengambil peringatan dini cuaca (Nowcast CAP XML) BMKG untuk provinsi mana pun di Indonesia
+ * menggunakan 1 cache feed nasional (minimal 10 menit) & fallback aman jika offline.
  */
-export async function getBmkgJatimNowcast(): Promise<BmkgNowcastPayload> {
+export async function getBmkgNowcastForProvince(province?: string): Promise<BmkgNowcastPayload> {
+  const provinceLabel = normalizeProvinceLabel(province);
+  const cacheKey = provinceLabel.toLowerCase();
   const nowMs = Date.now();
-  if (memoryCache && nowMs < memoryCache.expiresAtMs) {
-    return memoryCache.payload;
+  const hit = provinceCache.get(cacheKey);
+  if (hit && nowMs < hit.expiresAtMs) {
+    return hit.payload;
   }
 
-  if (inflightPromise) {
-    return inflightPromise;
-  }
+  const inflight = provinceInflight.get(cacheKey);
+  if (inflight) return inflight;
 
-  inflightPromise = (async () => {
+  const job = (async () => {
     try {
-      const fresh = await fetchLiveBmkgJatimNowcast();
-      memoryCache = {
+      const fresh = await resolveNowcastForProvince(provinceLabel);
+      provinceCache.set(cacheKey, {
         payload: fresh,
         expiresAtMs: Date.now() + BMKG_CACHE_TTL_MS,
-      };
+      });
       return fresh;
     } catch {
-      if (memoryCache) {
+      if (hit) {
         return {
-          ...memoryCache.payload,
+          ...hit.payload,
           is_stale: true,
         };
       }
-      const fallback = buildCalmFallback(new Date().toISOString(), true);
-      memoryCache = {
+      const fallback = buildCalmFallback(new Date().toISOString(), true, provinceLabel);
+      provinceCache.set(cacheKey, {
         payload: fallback,
         expiresAtMs: Date.now() + Math.min(BMKG_CACHE_TTL_MS, 2 * 60 * 1000),
-      };
+      });
       return fallback;
     } finally {
-      inflightPromise = null;
+      provinceInflight.delete(cacheKey);
     }
   })();
 
-  return inflightPromise;
+  provinceInflight.set(cacheKey, job);
+  return job;
+}
+
+/**
+ * Backward-compatible entrypoint untuk Koridor Semeru / Jawa Timur.
+ */
+export async function getBmkgJatimNowcast(): Promise<BmkgNowcastPayload> {
+  return getBmkgNowcastForProvince("Jawa Timur");
+}
+
+/**
+ * Opsional: Prakiraan cuaca tingkat desa/kelurahan (kode Kemendagri adm4) dari api.bmkg.go.id.
+ * Hardcoded base URL, 4.5s timeout, redirect: "error", 30-menit cache, graceful null fallback.
+ */
+export async function getBmkgForecastByAdm4(adm4: string): Promise<BmkgForecastSummary | null> {
+  if (!/^\d{2}\.\d{2}\.\d{2}\.\d{4}$/.test(adm4)) return null;
+  if (process.env.BMKG_OFFLINE_FALLBACK === "true") return null;
+
+  const cached = forecastCache.get(adm4);
+  if (cached && Date.now() < cached.expiresAtMs) return cached.forecast;
+
+  try {
+    const qs = new URLSearchParams({ adm4 });
+    const response = await safeExternalFetch(
+      `${BMKG_FORECAST_BASE_URL}?${qs.toString()}`,
+      { headers: { Accept: "application/json", "User-Agent": "LokaSiaga-BMKG/1.0" } },
+      { allowedHosts: BMKG_HOSTS, timeoutMs: DEFAULT_EXTERNAL_TIMEOUT_MS },
+    );
+    if (!response.ok) {
+      await response.body?.cancel();
+      forecastCache.set(adm4, { forecast: null, expiresAtMs: Date.now() + 5 * 60_000 });
+      return null;
+    }
+    const raw = (await response.json()) as Record<string, unknown>;
+    const lokasi = asRecord(raw.lokasi);
+    const dataArr = asArray(raw.data);
+    const firstData = asRecord(dataArr[0]);
+    const cuacaGroups = asArray(firstData?.cuaca);
+    const firstSlot = asRecord(Array.isArray(cuacaGroups[0]) ? cuacaGroups[0][0] : cuacaGroups[0]);
+    if (!firstSlot) {
+      forecastCache.set(adm4, { forecast: null, expiresAtMs: Date.now() + 5 * 60_000 });
+      return null;
+    }
+
+    const summary: BmkgForecastSummary = {
+      adm4,
+      location:
+        [asText(lokasi?.desa), asText(lokasi?.kecamatan), asText(lokasi?.kotkab)].filter(Boolean).join(", ") || null,
+      weather_desc: asText(firstSlot.weather_desc) || null,
+      temp_c: typeof firstSlot.t === "number" ? firstSlot.t : null,
+      humidity_pct: typeof firstSlot.hu === "number" ? firstSlot.hu : null,
+      wind_kmh: typeof firstSlot.ws === "number" ? firstSlot.ws : null,
+      local_datetime: asText(firstSlot.local_datetime) || null,
+      source: BMKG_SOURCE_NAME,
+    };
+    forecastCache.set(adm4, { forecast: summary, expiresAtMs: Date.now() + BMKG_FORECAST_TTL_MS });
+    return summary;
+  } catch {
+    forecastCache.set(adm4, { forecast: null, expiresAtMs: Date.now() + 5 * 60_000 });
+    return null;
+  }
 }

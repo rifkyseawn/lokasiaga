@@ -150,3 +150,22 @@
 - **Verifikasi & Persiapan Sprint 8 (`README.md`, `LICENSES.md`, `AI_USAGE_LOG.md`, Video Demo):**
   - `npx vitest run` (termasuk `tests/national-hazards.test.ts`), `npm run build`, dan audit keamanan/secret diverifikasi lulus bersih.
   - Setelah merge `fix/national-4-hazards` ke `main`, redeploy Vercel agar `pg_cron` menyinkronkan 3 feed daftar nasional baru ke Supabase, lalu lanjut Sprint 8: pastikan `README.md` dan `LICENSES.md` mencantumkan **MAGMA Indonesia (PVMBG)**, **Open-Meteo (CC BY 4.0)**, **Data Terbuka BMKG**, **emsifa/api-wilayah-indonesia**, serta menonjolkan cakupan **Nasional Indonesia (4 Bencana Geologi)** + **Koridor Detail Graf Semeru–Lumajang–Malang** pada video demo 2–3 menit.
+
+## Shift Handoff - 13 Desember 2026 - Integrasi Penuh MAGMA Open API v2 & API Resmi Pendukung (`main`)
+- **Ringkasan Integrasi Endpoint MAGMA Open API v2 Baru:**
+  - `src/lib/magma-client.ts` + `data/fixtures/{dashboard_volcano,dashboard_statistics}.json` + `src/lib/national-hazards.ts`: menambah `/api/v2/geohazard-dashboard/gunung-api` dan `/api/v2/geohazard-dashboard/statistics` (plus `/api/v2/home/esdm`) untuk statistik level gunung api nasional (Awas/Siaga/Waspada/Normal) & jumlah rilis di ringkasan wilayah Posko.
+  - `src/lib/magma-extended.ts` + `src/app/api/magma/{filter,detail}/route.ts`: endpoint *on-demand* ter-cache (TIDAK dimasukkan ke cron 5 menit demi kuota 5.000 req/hari):
+    - `/api/v2/area/{provinces,cities,districts}` dengan cache server **minimal 24 jam** + fallback daftar provinsi Indonesia.
+    - `/api/v2/ground-movement/filter` & `/api/v2/earthquake-tsunami/filter` (cache 10 menit + fallback cache lokal).
+    - `/api/v2/volcano/visual/:id/detail` & `/api/v2/volcano/helicorder/:scnl/detail` (cache 15 menit, gambar diregistrasi server-side ke `/api/media/visual/<id>` — nol kebocoran token MAGMA).
+    - `/api/public/cap/vona/latest/:smithsonianId`, `/api/public/cap/vona/:noticeNumber`, `/api/public/cap/ven/:uuid` (parsing XML anti-XXE `processEntities: false` + fallback cache lokal).
+  - `src/app/api/geohazard/check-location/route.ts`: endpoint nasional `my-location` dengan grid cache 0,02° & fallback lokal otomatis.
+  - `src/app/api/media/wms/route.ts` & `HazardMap.tsx`: dukungan penuh `GetMap`, `GetLegendGraphic` (tampil di popover Legenda Peta saat WMS aktif, fallback 204 bersih), dan `GetFeatureInfo` (klik peta saat WMS aktif menampilkan kartu info zonasi PVMBG).
+- **Ringkasan API Resmi Pendukung (Hardcoded Base URL, Zod Strict, `redirect: "error"`, `AbortSignal.timeout(4500)`):**
+  - **OSRM Nasional (`src/lib/osrm-client.ts`, `/api/route/national`):** rute jalan nyata se-Indonesia di luar Koridor Semeru (cache 15 menit) dengan fallback otomatis ke estimasi jarak lurus Haversine (`"Estimasi jarak lurus (mode offline)"`). Koridor Semeru tetap 100% graf lokal Dijkstra (`semeru_graph.json`).
+  - **Open-Meteo Dinamis (`src/lib/weather-client.ts`, `/api/weather/context`):** parameter `latitude`/`longitude` mengikuti koordinat hotspot yang dipilih pengguna (cache grid 0,05° 15 menit + fallback aman).
+  - **BMKG Open Data Nasional (`src/lib/bmkg-client.ts`, `/api/weather/bmkg-nowcast`):** 1 cache nasional RSS 10 menit yang memfilter otomatis provinsi hotspot aktif (`?province=...`), plus dukungan opsional prakiraan cuaca desa `?adm4=...` dengan fallback `null` aman.
+  - **Evaluasi SIGI-PU & PetaBencana.id (sesuai pengunci keamanan):** uji live menunjukkan `sigi.pu.go.id` timeout (> 4,5 detik) pada query jalan & membatasi `IGTPUPR`, sehingga tidak dipaksakan live proxy (tetap memakai dataset lokal OSM nasional); PetaBencana.id sengaja dilewati agar fokus 100% tetap pada 4 bencana geologi PVMBG.
+- **Keamanan & Lisensi:**
+  - `src/lib/external-allowlist.ts`: allowlist domain HTTPS ketat terpusat; nol parameter URL mentah dari klien; semua proxy hardcode base URL + `redirect: "error"` + timeout 4,5 detik.
+  - `LICENSES.md`: lengkap mencatat MAGMA PVMBG, Open-Meteo (CC BY 4.0), Data Terbuka BMKG, OpenStreetMap/OSRM (ODbL 1.0), `emsifa/api-wilayah-indonesia`, catatan evaluasi SIGI-PU & PetaBencana.id, serta seluruh lisensi paket open source.

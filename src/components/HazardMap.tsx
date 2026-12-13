@@ -1227,7 +1227,16 @@ export function HazardMap({
   const [mapReady, setMapReady] = useState(false);
   const [basemapMode, setBasemapMode] = useState<BasemapMode>("osm_crisp");
   const [showWms, setShowWms] = useState(false);
+  const showWmsRef = useRef(false);
+  showWmsRef.current = showWms;
   const [wmsUnavailable, setWmsUnavailable] = useState(false);
+  const [wmsLegendHidden, setWmsLegendHidden] = useState(false);
+  const [wmsFeatureInfo, setWmsFeatureInfo] = useState<{
+    lat: number;
+    lng: number;
+    layers: string;
+    entries: Array<[string, string]>;
+  } | null>(null);
   const [showZones, setShowZones] = useState(true);
   const [showShelters, setShowShelters] = useState(true);
   const [showCorridors, setShowCorridors] = useState(false);
@@ -1900,6 +1909,59 @@ export function HazardMap({
           ),
         )
         .addTo(map);
+    });
+
+    // WMS GetFeatureInfo on-demand saat layer WMS PVMBG aktif & pengguna klik titik di peta
+    map.on("click", (e) => {
+      if (!showWmsRef.current) return;
+      const hit = map.queryRenderedFeatures(e.point, {
+        layers: ["layer-national-volcanoes", "layer-national-earthquakes", "layer-national-landslides"],
+      });
+      if (hit.length > 0) return;
+
+      const bounds = map.getBounds();
+      const canvas = map.getCanvas();
+      const width = Math.max(64, Math.min(4096, Math.round(canvas.clientWidth || 512)));
+      const height = Math.max(64, Math.min(4096, Math.round(canvas.clientHeight || 512)));
+      const x = Math.max(0, Math.min(width, Math.round(e.point.x)));
+      const y = Math.max(0, Math.min(height, Math.round(e.point.y)));
+      const bbox = `${bounds.getWest().toFixed(5)},${bounds.getSouth().toFixed(5)},${bounds.getEast().toFixed(5)},${bounds.getNorth().toFixed(5)}`;
+      const params = new URLSearchParams({
+        request: "GetFeatureInfo",
+        layers: PVMBG_WMS_LAYER,
+        bbox,
+        width: String(width),
+        height: String(height),
+        x: String(x),
+        y: String(y),
+      });
+
+      void fetch(`/api/media/wms?${params.toString()}`, { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((json: { data?: { features?: Array<{ properties?: Record<string, unknown> }>; layers?: string } } | null) => {
+          const props = json?.data?.features?.[0]?.properties;
+          if (!props) {
+            setWmsFeatureInfo(null);
+            return;
+          }
+          const entries = Object.entries(props)
+            .filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== "")
+            .slice(0, 6)
+            .map(([k, v]): [string, string] => [k, String(v)]);
+          if (entries.length === 0) {
+            setWmsFeatureInfo(null);
+            return;
+          }
+          setWmsFeatureInfo({
+            lat: e.lngLat.lat,
+            lng: e.lngLat.lng,
+            layers: json?.data?.layers ?? PVMBG_WMS_LAYER,
+            entries,
+          });
+        })
+        .catch(() => {
+          setWmsFeatureInfo(null);
+        });
     });
 
     // Anchor puncak Gunung Semeru (floating pill bersih)
@@ -3192,11 +3254,52 @@ export function HazardMap({
                   <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#92400E]" />
                   <span>Gerakan Tanah / Longsor</span>
                 </div>
+                {showWms && !wmsUnavailable && !wmsLegendHidden && (
+                  <div className="mt-1.5 border-t border-slate-100 pt-2">
+                    <p className="mb-1 text-[10px] font-semibold text-slate-400">Legenda WMS PVMBG</p>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={`/api/media/wms?request=GetLegendGraphic&layers=${encodeURIComponent(PVMBG_WMS_LAYER)}`}
+                      alt={`Legenda WMS ${PVMBG_WMS_LAYER}`}
+                      loading="lazy"
+                      onError={() => setWmsLegendHidden(true)}
+                      className="max-h-24 w-auto rounded border border-slate-100 bg-white p-1"
+                    />
+                  </div>
+                )}
               </div>
             )}
           </>
         )}
       </div>
+
+      {/* Info Zonasi WMS PVMBG (GetFeatureInfo saat WMS aktif dan pengguna klik titik peta) */}
+      {showWms && wmsFeatureInfo && (
+        <div className="no-print absolute bottom-12 left-3.5 z-10 w-64 rounded-xl bg-white/96 p-3 text-[11px] shadow-[0_8px_24px_rgba(15,23,42,0.14)] ring-1 ring-slate-900/10 backdrop-blur-xs sm:bottom-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="truncate font-semibold text-slate-900">Info Zonasi WMS PVMBG</span>
+            <button
+              type="button"
+              onClick={() => setWmsFeatureInfo(null)}
+              aria-label="Tutup info zonasi WMS"
+              className="rounded-full p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-900"
+            >
+              <X className="h-3.5 w-3.5" strokeWidth={2} />
+            </button>
+          </div>
+          <p className="mt-0.5 text-[10px] text-slate-500 tabular-nums">
+            {wmsFeatureInfo.lat.toFixed(4)}, {wmsFeatureInfo.lng.toFixed(4)} · {wmsFeatureInfo.layers}
+          </p>
+          <dl className="mt-2 space-y-1 border-t border-slate-100 pt-1.5">
+            {wmsFeatureInfo.entries.map(([key, value]) => (
+              <div key={key} className="flex items-baseline justify-between gap-2">
+                <dt className="truncate text-[10.5px] text-slate-500">{key}</dt>
+                <dd className="max-w-[140px] truncate text-right font-medium text-slate-800">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
 
       {/* Ringkasan Rute Aktif (Floating Card ala Airbnb / Apple Maps) */}
       {activeRoute && (

@@ -74,7 +74,7 @@ export function ComplianceFooter({
           >
             magma.esdm.go.id
           </a>
-          ) · Open-Meteo (CC BY 4.0) · BMKG · OpenStreetMap (ODbL 1.0)
+          ) · Open-Meteo (CC BY 4.0) · BMKG · OpenStreetMap (ODbL 1.0) · OSRM
         </p>
       </footer>
     );
@@ -133,7 +133,7 @@ export function ComplianceFooter({
           ) : null}
         </span>
         <span className="mx-1.5 text-slate-300">·</span>
-        <span>Fasilitas &amp; Peta: OpenStreetMap (ODbL 1.0)</span>
+        <span>Fasilitas, Peta &amp; Rute: OpenStreetMap (ODbL 1.0) · OSRM</span>
       </p>
     </footer>
   );

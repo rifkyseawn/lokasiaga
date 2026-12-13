@@ -120,11 +120,45 @@ function latestFeedFetchedAt(feeds: Array<EvidenceFeed | undefined>): string | n
   return latestIso;
 }
 
-function MediaFigure({ src, title }: { src: string; title: string }) {
+interface OnDemandMediaDetail {
+  volcano_name: string | null;
+  station: string | null;
+  sensor: string | null;
+  captured_at: string | null;
+  image_urls: string[];
+  source_mode: string;
+}
+
+interface OnDemandCapDetail {
+  identifier: string | null;
+  sent: string | null;
+  event: string | null;
+  severity: string | null;
+  headline: string | null;
+  description: string | null;
+  instruction: string | null;
+  areas: string[];
+  source_mode: string;
+}
+
+function MediaFigure({
+  src,
+  title,
+  kind,
+  detailId,
+}: {
+  src: string;
+  title: string;
+  kind?: "visual" | "helicorder";
+  detailId?: string | null;
+}) {
   const figureRef = useRef<HTMLElement>(null);
   const captionId = useId();
   const [state, setState] = useState<"initial" | "failed" | "retrying" | "loaded">("initial");
   const [retryAt, setRetryAt] = useState(0);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailData, setDetailData] = useState<OnDemandMediaDetail | null>(null);
   const showFallback = state === "failed" || state === "retrying";
   const status =
     state === "failed"
@@ -142,6 +176,31 @@ function MediaFigure({ src, title }: { src: string; title: string }) {
     setState("retrying");
   }
 
+  async function toggleFullDetail() {
+    if (!detailId || !kind) return;
+    if (detailOpen) {
+      setDetailOpen(false);
+      return;
+    }
+    setDetailOpen(true);
+    if (detailData) return;
+    setDetailLoading(true);
+    try {
+      const params = new URLSearchParams({ kind, id: detailId });
+      const res = await fetch(`/api/magma/detail?${params.toString()}`, { cache: "no-store" });
+      if (res.ok) {
+        const json = (await res.json()) as { data?: OnDemandMediaDetail };
+        if (json.data) setDetailData(json.data);
+      }
+    } catch {
+      // Fallback safely without breaking image card
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
+  const activeSrc = detailOpen && detailData?.image_urls?.[0] ? detailData.image_urls[0] : src;
+
   return (
     <figure
       ref={figureRef}
@@ -154,7 +213,7 @@ function MediaFigure({ src, title }: { src: string; title: string }) {
           // Retry through the same allowlisted proxy with a fresh browser cache key.
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={retryAt ? `${src}?retry=${retryAt}` : src}
+            src={retryAt ? `${activeSrc}?retry=${retryAt}` : activeSrc}
             alt={title}
             loading={retryAt ? "eager" : "lazy"}
             decoding="async"
@@ -185,8 +244,34 @@ function MediaFigure({ src, title }: { src: string; title: string }) {
           )}
         </div>
       </div>
-      <figcaption id={captionId} className="wrap-anywhere px-2.5 py-1.5 text-[11.5px] font-medium text-slate-700">
-        {title}
+      <figcaption id={captionId} className="space-y-1 px-2.5 py-1.5 text-[11.5px] font-medium text-slate-700">
+        <div className="flex items-center justify-between gap-2">
+          <span className="min-w-0 truncate">{title}</span>
+          {detailId && kind && (
+            <button
+              type="button"
+              onClick={() => void toggleFullDetail()}
+              className="shrink-0 text-[10.5px] font-medium text-slate-500 underline decoration-slate-300 underline-offset-2 hover:text-slate-900"
+            >
+              {detailOpen ? "Tutup" : "Detail"}
+            </button>
+          )}
+        </div>
+        {detailOpen && (
+          <div className="border-t border-slate-200/80 pt-1 text-[10.5px] font-normal text-slate-500 tabular-nums">
+            {detailLoading ? (
+              <span>Memuat detail MAGMA...</span>
+            ) : detailData ? (
+              <span>
+                {[detailData.volcano_name, detailData.station, detailData.sensor, detailData.captured_at ? formatWibTimestamp(detailData.captured_at) : null]
+                  .filter(Boolean)
+                  .join(" · ") || `ID: ${detailId}`}
+              </span>
+            ) : (
+              <span>Detail on-demand memakai cache lokal.</span>
+            )}
+          </div>
+        )}
       </figcaption>
     </figure>
   );
@@ -204,7 +289,33 @@ function NationalFieldBlock({ field }: { field: EvidenceField }) {
 
 export function PoskoEvidence({ overview, overviewMeta, activeHotspot }: EvidenceProps) {
   const [recExpanded, setRecExpanded] = useState(false);
+  const [capDetail, setCapDetail] = useState<OnDemandCapDetail | null>(null);
+  const [capDetailLoading, setCapDetailLoading] = useState(false);
+  const [capDetailKey, setCapDetailKey] = useState<string | null>(null);
   const evidence = extractPoskoEvidence(overview, activeHotspot);
+
+  async function loadCapDetail(kind: "cap_vona" | "cap_vona_latest" | "cap_ven", id: string) {
+    const key = `${kind}:${id}`;
+    if (capDetailKey === key) {
+      setCapDetailKey(null);
+      return;
+    }
+    setCapDetailKey(key);
+    setCapDetailLoading(true);
+    setCapDetail(null);
+    try {
+      const params = new URLSearchParams({ kind, id });
+      const res = await fetch(`/api/magma/detail?${params.toString()}`, { cache: "no-store" });
+      if (res.ok) {
+        const json = (await res.json()) as { data?: OnDemandCapDetail };
+        if (json.data) setCapDetail(json.data);
+      }
+    } catch {
+      setCapDetail(null);
+    } finally {
+      setCapDetailLoading(false);
+    }
+  }
 
   const [statusSection, varSection, vonaSection, venSection] = evidence.official;
   const allFeeds: Array<EvidenceFeed | undefined> = [
@@ -390,28 +501,93 @@ export function PoskoEvidence({ overview, overviewMeta, activeHotspot }: Evidenc
             </div>
           )}
 
-          {/* Deskripsi VONA Semeru (Verbatim) */}
+          {/* Deskripsi VONA Semeru (Verbatim) + On-Demand CAP 1.2 XML Detail */}
           {vonaDesc && (
             <div className="space-y-1 border-t border-slate-100 pt-2.5">
-              <h3 className="text-[11px] font-semibold text-slate-500">Pemberitahuan Abu Vulkanik (VONA)</h3>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[11px] font-semibold text-slate-500">Pemberitahuan Abu Vulkanik (VONA)</h3>
+                {(evidence.capRefs.vonaNotice || evidence.capRefs.vonaSmithsonianId) && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void loadCapDetail(
+                        evidence.capRefs.vonaNotice ? "cap_vona" : "cap_vona_latest",
+                        (evidence.capRefs.vonaNotice ?? evidence.capRefs.vonaSmithsonianId)!,
+                      )
+                    }
+                    className="text-[10.5px] font-medium text-slate-500 underline decoration-slate-300 underline-offset-2 hover:text-slate-900"
+                  >
+                    {capDetailKey?.startsWith("cap_vona") ? "Tutup CAP" : "CAP XML"}
+                  </button>
+                )}
+              </div>
               <p className={officialText}>{vonaDesc}</p>
+              {capDetailKey?.startsWith("cap_vona") && (
+                <div className="mt-1.5 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[11px] text-slate-700">
+                  {capDetailLoading ? (
+                    <p className="text-slate-500">Memuat dokumen CAP 1.2 PVMBG...</p>
+                  ) : capDetail?.headline || capDetail?.description ? (
+                    <div className="space-y-1">
+                      <p className="font-semibold text-slate-900">{capDetail.headline ?? "CAP VONA PVMBG"}</p>
+                      {capDetail.description && <p className="whitespace-pre-wrap leading-relaxed">{capDetail.description}</p>}
+                      {capDetail.instruction && <p className="whitespace-pre-wrap text-slate-600">{capDetail.instruction}</p>}
+                      <p className="text-[10px] text-slate-500 tabular-nums">
+                        CAP 1.2 · {capDetail.identifier ?? "PVMBG"}
+                        {capDetail.sent ? ` · ${formatWibTimestamp(capDetail.sent)}` : ""}
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-slate-500">Detail CAP XML belum tersedia (mode cache lokal).</p>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
-          {/* Pemberitahuan Erupsi (VEN Semeru — Verbatim) */}
+          {/* Pemberitahuan Erupsi (VEN Semeru — Verbatim) + On-Demand CAP XML Detail */}
           {hasVenContent && (
             <div className="space-y-1.5 border-t border-slate-100 pt-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-[11px] font-semibold text-slate-500">Pemberitahuan Erupsi (VEN)</h3>
-                {venActivity && (
-                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-medium text-slate-700">
-                    {venActivity}
-                  </span>
-                )}
+                <div className="flex items-center gap-2">
+                  {venActivity && (
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-medium text-slate-700">
+                      {venActivity}
+                    </span>
+                  )}
+                  {evidence.capRefs.venUuid && (
+                    <button
+                      type="button"
+                      onClick={() => void loadCapDetail("cap_ven", evidence.capRefs.venUuid!)}
+                      className="text-[10.5px] font-medium text-slate-500 underline decoration-slate-300 underline-offset-2 hover:text-slate-900"
+                    >
+                      {capDetailKey?.startsWith("cap_ven") ? "Tutup CAP" : "CAP XML"}
+                    </button>
+                  )}
+                </div>
               </div>
               {venVisual && <p className={officialText}>{venVisual}</p>}
               {venInstrumental && <p className="text-xs leading-relaxed text-slate-600">{venInstrumental}</p>}
               {venRec && <p className={officialText}>{venRec}</p>}
+              {capDetailKey?.startsWith("cap_ven") && (
+                <div className="mt-1.5 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[11px] text-slate-700">
+                  {capDetailLoading ? (
+                    <p className="text-slate-500">Memuat dokumen CAP 1.2 VEN...</p>
+                  ) : capDetail?.headline || capDetail?.description ? (
+                    <div className="space-y-1">
+                      <p className="font-semibold text-slate-900">{capDetail.headline ?? "CAP VEN PVMBG"}</p>
+                      {capDetail.description && <p className="whitespace-pre-wrap leading-relaxed">{capDetail.description}</p>}
+                      {capDetail.instruction && <p className="whitespace-pre-wrap text-slate-600">{capDetail.instruction}</p>}
+                      <p className="text-[10px] text-slate-500 tabular-nums">
+                        CAP 1.2 · {capDetail.identifier ?? "PVMBG"}
+                        {capDetail.sent ? ` · ${formatWibTimestamp(capDetail.sent)}` : ""}
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-slate-500">Detail CAP XML belum tersedia (mode cache lokal).</p>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -462,7 +638,13 @@ export function PoskoEvidence({ overview, overviewMeta, activeHotspot }: Evidenc
                     </p>
                     <div className="mt-2 grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">
                       {items.map((item, index) => (
-                        <MediaFigure key={item.id} src={item.src} title={item.title ?? `${name} ${index + 1}`} />
+                        <MediaFigure
+                          key={item.id}
+                          src={item.src}
+                          title={item.title ?? `${name} ${index + 1}`}
+                          kind={item.kind}
+                          detailId={item.detailId}
+                        />
                       ))}
                     </div>
                   </details>

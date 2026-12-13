@@ -25,6 +25,8 @@ export const feeds = {
   ground_movement: "/api/v2/ground-movement/latest",
   ground_movement_list: "/api/v2/ground-movement",
   home_esdm: "/api/v2/home/esdm",
+  dashboard_volcano: "/api/v2/geohazard-dashboard/gunung-api",
+  dashboard_statistics: "/api/v2/geohazard-dashboard/statistics",
   rektek: "/api/v2/geohazard-dashboard/rektek",
   press_release: "/api/v2/press-release",
   cap: "/api/public/cap/feed",
@@ -202,7 +204,14 @@ async function saveFeed(hazardType: Feed, raw: unknown, fetchedAt: Date) {
       target: [magmaReleases.hazardType, magmaReleases.externalId],
       set: values,
     });
-    if (change && hazardType !== "visual" && hazardType !== "helicorder" && hazardType !== "home_esdm") {
+    if (
+      change &&
+      hazardType !== "visual" &&
+      hazardType !== "helicorder" &&
+      hazardType !== "home_esdm" &&
+      hazardType !== "dashboard_volcano" &&
+      hazardType !== "dashboard_statistics"
+    ) {
       await tx.insert(releaseDeltas).values({ hazardType, ...change, detectedAt: fetchedAt });
     }
   });
@@ -249,7 +258,13 @@ export async function magmaOverview() {
     const dbRows = rows.map((row) => ({ ...row, raw: JSON.parse(row.rawJson) as unknown }));
     if (rows.length && fixtureEnabled()) {
       const present = new Set(rows.map((row) => row.hazardType));
-      const supplemental: Feed[] = ["earthquake_tsunami_list", "ground_movement_list", "home_esdm"].filter(
+      const supplemental: Feed[] = [
+        "earthquake_tsunami_list",
+        "ground_movement_list",
+        "home_esdm",
+        "dashboard_volcano",
+        "dashboard_statistics",
+      ].filter(
         (feed): feed is Feed => !present.has(feed),
       );
       if (supplemental.length) {
@@ -277,7 +292,24 @@ export function mediaItems(feed: Feed, raw: unknown) {
     const url = scalar(record(item.preview).url, ...urls, item.url, item.image_url, item.photo_url, item.image, item.link, item.visual, item.helicorder);
     if (!url) return [];
     const key = createHash("sha256").update(url).digest("hex").slice(0, 24);
-    return [{ id: feed + "_" + key, url, title: scalar(item.title, item.name) ?? "" }];
+    const detailId = feed === "helicorder" ? scalar(item.scnl, item.id) ?? null : scalar(item.id) ?? null;
+    const volcanoCode = scalar(item.volcano_code) ?? null;
+    const volcanoName = scalar(item.volcano_name) ?? null;
+    const station = scalar(item.station) ?? null;
+    const sensor = scalar(item.sensor, item.channel) ?? null;
+    const capturedAt = scalar(item.captured_at) ?? null;
+    const fallbackTitle = [volcanoName, station, sensor].filter(Boolean).join(" · ");
+    return [{
+      id: feed + "_" + key,
+      url,
+      title: scalar(item.title, item.name) ?? fallbackTitle,
+      detailId,
+      volcanoCode,
+      volcanoName,
+      station,
+      sensor,
+      capturedAt,
+    }];
   });
 }
 
