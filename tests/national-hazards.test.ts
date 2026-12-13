@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { GET as getWmsTile } from "../src/app/api/media/wms/route";
 import eqLatest from "../data/fixtures/earthquake_tsunami.json";
 import eqList from "../data/fixtures/earthquake_tsunami_list.json";
 import gmLatest from "../data/fixtures/ground_movement.json";
@@ -132,5 +133,45 @@ describe("National 4-hazard UI & PrintableBrief A4", () => {
     expect(whatIfHtml).toContain('value="landslide_piket_nol"');
     expect(whatIfHtml).toContain("Risiko Tsunami");
     expect(whatIfHtml).toContain("MODE SIMULASI / LATIHAN POSKO - BUKAN DATA LIVE PVMBG");
+  });
+});
+
+describe("PVMBG WMS same-origin proxy (/api/media/wms)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("rejects layers without allowed PVMBG workspace or invalid bbox with HTTP 400", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const badLayer = await getWmsTile(new Request("http://localhost:3000/api/media/wms?layers=krb_gunungapi&bbox=1,2,3,4"));
+    expect(badLayer.status).toBe(400);
+    const badBbox = await getWmsTile(new Request("http://localhost:3000/api/media/wms?layers=stakeholder_pvmbg:Jabar_Zonasi&bbox=invalid"));
+    expect(badBbox.status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("proxies valid PVMBG WMS PNG with nosniff and returns clean transparent PNG on 404 out-of-extent", async () => {
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { "Content-Type": "image/png" } }))
+      .mockResolvedValueOnce(new Response("Not found", { status: 404 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const okRes = await getWmsTile(
+      new Request("http://localhost:3000/api/media/wms?layers=stakeholder_pvmbg:Jabar_Zonasi&bbox=11892990,-724011,11893601,-723400&width=256&height=256"),
+    );
+    expect(okRes.status).toBe(200);
+    expect(okRes.headers.get("content-type")).toBe("image/png");
+    expect(okRes.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(fetchMock.mock.calls[0][0]).toContain("https://vsi.esdm.go.id/data/api/public/geohazard/map-layer/wms?");
+    expect(fetchMock.mock.calls[0][0]).toContain("tiled=true");
+
+    const oobRes = await getWmsTile(
+      new Request("http://localhost:3000/api/media/wms?layers=stakeholder_pvmbg:Jabar_Zonasi&bbox=12523442,-939258,12601714,-860986&width=256&height=256"),
+    );
+    expect(oobRes.status).toBe(200);
+    expect(oobRes.headers.get("content-type")).toBe("image/png");
+    expect(oobRes.headers.get("x-wms-status")).toBe("out_of_extent");
   });
 });

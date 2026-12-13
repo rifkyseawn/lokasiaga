@@ -126,8 +126,12 @@ const OSM_TILES = [
   "https://c.tile.openstreetmap.org/{z}/{x}/{y}.png",
 ];
 
+const PVMBG_WMS_LAYER = process.env.NEXT_PUBLIC_PVMBG_WMS_LAYER || "stakeholder_pvmbg:Jabar_Zonasi";
+
+// Melalui proxy same-origin /api/media/wms (anti-SSRF allowlist vsi.esdm.go.id + atasi CORS browser
+// + pakai format resmi GeoWebCache version=1.1.1 & tiled=true & workspace:layer)
 const PVMBG_WMS_TILES = [
-  "https://vsi.esdm.go.id/data/api/public/geohazard/map-layer/wms?service=WMS&request=GetMap&version=1.1.1&layers=krb_gunungapi&styles=&format=image/png&transparent=true&srs=EPSG:3857&bbox={bbox-epsg-3857}&width=256&height=256",
+  `/api/media/wms?layers=${encodeURIComponent(PVMBG_WMS_LAYER)}&bbox={bbox-epsg-3857}&width=256&height=256`,
 ];
 
 const graphNodes = semeruGraphRaw.nodes as Record<string, GraphNodeEntry>;
@@ -796,6 +800,7 @@ export function HazardMap({
             type: "raster",
             tiles: PVMBG_WMS_TILES,
             tileSize: 256,
+            bounds: [94.8, -11.2, 141.2, 6.2],
             attribution: "WMS MAGMA Indonesia, PVMBG",
           },
           "hazard-zones": {
@@ -1928,7 +1933,7 @@ export function HazardMap({
         </div>
       )}
 
-      {/* Catatan Fallback WMS bila server WMS PVMBG tidak mengembalikan tile */}
+      {/* Status Layer WMS PVMBG Aktif (proxy same-origin, bebas CORS/403) atau Fallback */}
       {showWms && wmsUnavailable && (
         <div
           className={`no-print absolute left-3.5 z-10 flex max-w-xs items-start gap-2 rounded-xl bg-warn-bg/96 px-3 py-2 text-[11px] font-medium text-warn-fg shadow-md ring-1 ring-amber-300 ${
@@ -1937,15 +1942,36 @@ export function HazardMap({
         >
           <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" strokeWidth={2} aria-hidden="true" />
           <span>
-            Layer WMS resmi PVMBG saat ini tidak mengembalikan tile zonasi; peta tetap memakai poligon geofence lokal.
+            Layer WMS resmi PVMBG saat ini tidak dapat dijangkau; peta tetap memakai poligon geofence lokal.
           </span>
+        </div>
+      )}
+
+      {showWms && !wmsUnavailable && (
+        <div
+          className={`no-print absolute left-3.5 z-10 flex max-w-sm items-center gap-2 rounded-full bg-slate-900/92 px-3 py-1.5 text-[11px] font-medium text-white shadow-md ring-1 ring-white/15 ${
+            effective3D ? "top-26" : "top-16"
+          }`}
+        >
+          <Layers className="h-3.5 w-3.5 shrink-0 text-sky-300" strokeWidth={2} aria-hidden="true" />
+          <span className="truncate">WMS PVMBG · {PVMBG_WMS_LAYER}</span>
+          <button
+            type="button"
+            onClick={() => {
+              if (effective3D) setNavigation3D(false);
+              mapRef.current?.easeTo({ center: [107.14, -6.822], zoom: 11.2, pitch: 0, bearing: 0, duration: 700 });
+            }}
+            className="shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-[10.5px] font-semibold text-white transition-colors hover:bg-white/25"
+          >
+            Lihat Jabar
+          </button>
         </div>
       )}
 
       {/* Legenda Peta Ringkas (Floating Pill Card) */}
       <div
         className={`no-print absolute left-3.5 z-10 hidden w-48 overflow-hidden rounded-xl bg-white/95 text-[11.5px] shadow-[0_4px_16px_rgba(15,23,42,0.1)] ring-1 ring-slate-900/8 backdrop-blur-xs lg:block ${
-          effective3D ? "top-26" : "top-16"
+          showWms ? (effective3D ? "top-38" : "top-28") : effective3D ? "top-26" : "top-16"
         }`}
       >
         {showWms && wmsUnavailable ? null : (
