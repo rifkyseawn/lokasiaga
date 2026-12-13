@@ -186,15 +186,27 @@ export interface RouteGeoJsonFeature {
   };
 }
 
+export interface TurnByTurnStep {
+  instruction: string;
+  road_name: string | null;
+  distance_m: number;
+  duration_s: number;
+  maneuver_type: string;
+  maneuver_modifier: string | null;
+}
+
 export interface RoutePayload {
   reachable: boolean;
   distance_km: number | null;
+  duration_min?: number | null;
   geojson: RouteGeoJsonFeature | null;
   origin_node: string;
   target_node: string | null;
   target_name: string | null;
   path_names: string[];
   avoided_asset_ids: string[];
+  steps?: TurnByTurnStep[];
+  routing_mode?: "full_graph" | "local_hotspot" | "osrm_live" | "haversine_offline_fallback";
   notice: string;
 }
 

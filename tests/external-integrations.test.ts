@@ -2,10 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   BMKG_HOSTS,
   MAGMA_HOSTS,
+  NOMINATIM_HOSTS,
   OSRM_HOSTS,
   assertAllowedExternalUrl,
   isAllowedExternalUrl,
 } from "@/lib/external-allowlist";
+import {
+  resetGeocodeCacheForTest,
+  searchIndonesianLocations,
+} from "@/lib/geocode-client";
+import { GET as geocodeGet } from "@/app/api/geocode/route";
 import {
   fetchFilteredEarthquakes,
   fetchFilteredGroundMovements,
@@ -57,6 +63,7 @@ beforeEach(() => {
   resetOsrmCacheForTest();
   resetDynamicWeatherCacheForTest();
   resetBmkgCacheForTest();
+  resetGeocodeCacheForTest();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
@@ -66,6 +73,7 @@ afterEach(() => {
   resetOsrmCacheForTest();
   resetDynamicWeatherCacheForTest();
   resetBmkgCacheForTest();
+  resetGeocodeCacheForTest();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
@@ -340,5 +348,96 @@ describe("PVMBG WMS Proxy (GetLegendGraphic & GetFeatureInfo)", () => {
     const infoJson = (await infoRes.json()) as { data: { available: boolean; features: unknown[] } };
     expect(infoJson.data.available).toBe(false);
     expect(infoJson.data.features).toEqual([]);
+  });
+});
+
+describe("Geocode Proxy (/api/geocode · Nominatim + emsifa lokal) & OSRM Turn-by-Turn Steps", () => {
+  it("mengizinkan nominatim.openstreetmap.org di allowlist dan memvalidasi input Zod di /api/geocode", async () => {
+    expect(isAllowedExternalUrl("https://nominatim.openstreetmap.org/search?q=Garut", NOMINATIM_HOSTS)).toBe(true);
+    expect(isAllowedExternalUrl("http://nominatim.openstreetmap.org/search?q=Garut", NOMINATIM_HOSTS)).toBe(false);
+
+    const badShort = await geocodeGet(new Request("http://localhost:3000/api/geocode?q=a"));
+    expect(badShort.status).toBe(400);
+
+    const badChars = await geocodeGet(new Request("http://localhost:3000/api/geocode?q=<script>alert(1)</script>"));
+    expect(badChars.status).toBe(400);
+  });
+
+  it("melayani indeks lokal MAGMA/emsifa secara offline dan fallback Nominatim dengan User-Agent LokaSiaga", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify([
+          {
+            place_id: 991,
+            name: "Kecamatan Lembang",
+            display_name: "Kecamatan Lembang, Kabupaten Bandung Barat, Jawa Barat, Indonesia",
+            lat: "-6.8115",
+            lon: "107.6177",
+          },
+        ]),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    // Local MAGMA + emsifa match (Merapi) returns immediately without calling Nominatim
+    const localHit = await searchIndonesianLocations("Merapi");
+    expect(localHit.results.length).toBeGreaterThan(0);
+    expect(localHit.results.some((r) => r.hotspot_id === "volcano_MER")).toBe(true);
+
+    // Arbitrary Indonesian kecamatan falls back to Nominatim with required User-Agent
+    const nomHit = await searchIndonesianLocations("Lembang");
+    expect(nomHit.source_mode).toBe("local_plus_nominatim");
+    expect(nomHit.results.some((r) => r.label.includes("Lembang"))).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const reqInit = fetchMock.mock.calls[0][1] as RequestInit | undefined;
+    expect(String((reqInit?.headers as Record<string, string>)?.["User-Agent"] ?? "")).toContain("LokaSiaga-MAGMA-Hackathon/1.0");
+  });
+
+  it("meminta OSRM steps=true dan mem-parse petunjuk arah jalan (turn-by-turn) dalam Bahasa Indonesia", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          code: "Ok",
+          routes: [
+            {
+              distance: 4200,
+              duration: 540,
+              geometry: {
+                type: "LineString",
+                coordinates: [
+                  [110.446, -7.542],
+                  [110.469, -7.498],
+                ],
+              },
+              legs: [
+                {
+                  steps: [
+                    { name: "Jl. Raya Selo", distance: 1200, duration: 150, maneuver: { type: "depart" } },
+                    { name: "Jl. Boyolali-Magelang", distance: 2800, duration: 360, maneuver: { type: "turn", modifier: "left" } },
+                    { name: "SMP N 01 Selo", distance: 0, duration: 0, maneuver: { type: "arrive" } },
+                  ],
+                },
+              ],
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const route = await computeNationalOsrmRoute({
+      fromLat: -7.542,
+      fromLng: 110.446,
+      toLat: -7.498,
+      toLng: 110.469,
+      targetName: "SMP N 01 Selo",
+    });
+    expect(String(fetchMock.mock.calls[0][0])).toContain("steps=true");
+    expect(route.steps.length).toBe(3);
+    expect(route.steps[0].instruction).toContain("Jl. Raya Selo");
+    expect(route.steps[1].instruction).toContain("Belok kiri");
+    expect(route.steps[2].instruction).toContain("SMP N 01 Selo");
   });
 });

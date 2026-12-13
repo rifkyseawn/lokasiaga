@@ -32,14 +32,14 @@ export type PoskoTabKey = "priority" | "shelters" | "evidence" | "what-if";
 const baseTabs: ReadonlyArray<{ key: PoskoTabKey; label: string }> = [
   { key: "priority", label: "Prioritas" },
   { key: "evidence", label: "Observasi" },
-  { key: "what-if", label: "What-If" },
+  { key: "what-if", label: "Simulasi" },
 ];
 
 const fullTabs: ReadonlyArray<{ key: PoskoTabKey; label: string }> = [
   { key: "priority", label: "Prioritas" },
   { key: "shelters", label: "Pengungsian" },
   { key: "evidence", label: "Observasi" },
-  { key: "what-if", label: "What-If" },
+  { key: "what-if", label: "Simulasi" },
 ];
 
 const focus = "focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-p3-fg";

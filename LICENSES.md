@@ -60,13 +60,14 @@ SOFTWARE.
 
 ## 3. Sumber Data Terbuka & Resmi Pendukung (Label Sumber Terpisah)
 
-### OpenStreetMap (OSM) & Project OSRM
-- **Host resmi:** `https://tile.openstreetmap.org`, `https://router.project-osrm.org/route/v1/driving` (proxy server-side `/api/route/national`), serta Overpass API pada tahap *pre-build* (`scripts/fetch-hotspot-facilities.mjs`, `scripts/fetch-national-villages.mjs`, `scripts/fetch-national-road-geometries.ts`).
-- **Lisensi:** **Open Database License (ODbL 1.0)** — `https://www.openstreetmap.org/copyright` (perangkat lunak OSRM: BSD-2-Clause).
+### OpenStreetMap (OSM), Project OSRM & Nominatim
+- **Host resmi:** `https://tile.openstreetmap.org`, `https://router.project-osrm.org/route/v1/driving` (proxy server-side `/api/route/national` dengan `steps=true`), `https://nominatim.openstreetmap.org/search` (proxy server-side `/api/geocode` berbatas wilayah Indonesia `countrycodes=id`, timeout 4 detik, cache 30 menit, fallback indeks lokal offline), serta Overpass API pada tahap *pre-build* (`scripts/fetch-hotspot-facilities.mjs`, `scripts/fetch-national-villages.mjs`, `scripts/fetch-national-road-geometries.ts`).
+- **Lisensi:** **Open Database License (ODbL 1.0)** — `https://www.openstreetmap.org/copyright` (perangkat lunak OSRM: BSD-2-Clause; Nominatim: GPL-2.0).
 - **Penggunaan:**
   - Peta dasar (*basemap* raster OSM), 660 fasilitas vital di 48/48 hotspot nasional lintas 5 sektor (`data/national-hotspot-facilities.json`), 281 desa/kelurahan nyata di 48/48 hotspot nasional (`data/national-hotspot-villages.json`), dan 2.648 segmen geometri jalan nyata (`data/national-road-geometries.json`).
-  - Perhitungan rute jalan nasional di luar Koridor Semeru via `/api/route/national` (cache 15 menit, timeout 4,5 detik, fallback otomatis jarak lurus Haversine saat offline). Koridor Semeru tetap memakai graf lokal Dijkstra (`data/semeru_graph.json`) 100% offline.
-- **Label UI terpisah:** `"OpenStreetMap (ODbL 1.0) · OSRM"`.
+  - Perhitungan rute jalan nasional beserta petunjuk arah belok-demi-belok (*turn-by-turn*) di luar Koridor Semeru via `/api/route/national` (cache 15 menit, timeout 4,5 detik, fallback otomatis jarak lurus Haversine saat offline). Koridor Semeru tetap memakai graf lokal Dijkstra (`data/semeru_graph.json`) 100% offline.
+  - Pencarian wilayah/kecamatan/kota seluruh Indonesia via `/api/geocode` (indeks lokal MAGMA + `emsifa` + fallback Nominatim).
+- **Label UI terpisah:** `"OpenStreetMap (ODbL 1.0) · OSRM · Nominatim"`.
 
 ### WorldPop & Referensi Populasi BPS
 - **Sumber & Lisensi:** **WorldPop** — **Creative Commons Attribution 4.0 International (CC BY 4.0)** (`https://www.worldpop.org/about/`), dipadukan dengan angka referensi kependudukan desa **BPS Kabupaten Lumajang** pada tahap *pre-build* `scripts/build_data.py`.
@@ -111,6 +112,7 @@ Seluruh stack runtime dan build LokaSiaga 100% open source (Pasal 9):
 | `jose` | `^6.3.1` | MIT | Signing & verifikasi JWT sesi petugas (`HttpOnly`) |
 | `bcryptjs` | `^3.0.3` | MIT | Hashing kata sandi petugas |
 | `dexie` | `^4.4.7` | Apache-2.0 | Penyimpanan IndexedDB lokal untuk mode offline |
+| `qrcode` | `^1.5.4` | MIT | Generator QR Code SVG lokal (100% offline, tanpa API eksternal) pada Cetak Brief A4 |
 | `lucide-react` | `^1.90.0` | ISC | Ikon vektor UI |
 | `tailwindcss`, `@tailwindcss/postcss` | `^4.3.5` | MIT | Utilitas styling CSS |
 | `typescript`, `tsx`, `vitest`, `drizzle-kit` *(dev)* | `^5.9` / `^4.23` / `^5.1` / `^0.31` | Apache-2.0 / MIT | Kompiler TypeScript, runner seed/script, unit & security testing, migrasi skema |

@@ -8,6 +8,7 @@ export const OFFICIAL_EXTERNAL_HOSTS = new Set<string>([
   "vsi.esdm.go.id",
   "magma.esdm.go.id",
   "router.project-osrm.org",
+  "nominatim.openstreetmap.org",
   "api.open-meteo.com",
   "air-quality-api.open-meteo.com",
   "www.bmkg.go.id",
@@ -17,6 +18,7 @@ export const OFFICIAL_EXTERNAL_HOSTS = new Set<string>([
 
 export const MAGMA_HOSTS = new Set<string>(["vsi.esdm.go.id", "magma.esdm.go.id"]);
 export const OSRM_HOSTS = new Set<string>(["router.project-osrm.org"]);
+export const NOMINATIM_HOSTS = new Set<string>(["nominatim.openstreetmap.org"]);
 export const OPEN_METEO_HOSTS = new Set<string>(["api.open-meteo.com", "air-quality-api.open-meteo.com"]);
 export const BMKG_HOSTS = new Set<string>(["www.bmkg.go.id", "bmkg.go.id", "api.bmkg.go.id"]);
 

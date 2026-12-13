@@ -281,6 +281,11 @@
 
   .brief { font: 9pt/1.2 var(--font-ibm-plex-sans), sans-serif; }
   .brief header { border-bottom: 1pt solid #334155; padding-bottom: 1.5mm; }
+  .brief .brief-header { display: flex; align-items: center; justify-content: space-between; gap: 3mm; }
+  .brief .brief-header-copy { min-width: 0; flex: 1; }
+  .brief .brief-qr { display: flex; flex-direction: column; align-items: center; gap: 0.4mm; flex-shrink: 0; border: 0.5pt solid #cbd5e1; padding: 1mm; background: #ffffff; }
+  .brief .brief-qr svg { width: 15mm; height: 15mm; display: block; }
+  .brief .brief-qr span { font-size: 6.5pt; font-weight: 700; color: #0f172a; }
   .brief h1 { font-size: 16pt; font-weight: 700; }
   .brief h2 { font-size: 9.5pt; font-weight: 700; margin-bottom: 0.6mm; }
   .brief section { margin-top: 1.6mm; }

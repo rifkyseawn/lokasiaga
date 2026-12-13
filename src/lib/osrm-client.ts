@@ -23,11 +23,21 @@ export interface NationalRouteGeoJson {
   }>;
 }
 
+export interface TurnByTurnStep {
+  instruction: string;
+  road_name: string | null;
+  distance_m: number;
+  duration_s: number;
+  maneuver_type: string;
+  maneuver_modifier: string | null;
+}
+
 export interface NationalOsrmRouteResult {
   reachable: true;
   distance_km: number;
   duration_min: number;
   geojson: NationalRouteGeoJson;
+  steps: TurnByTurnStep[];
   routing_mode: "osrm_live" | "haversine_offline_fallback";
   is_fallback: boolean;
   source: string;
@@ -57,6 +67,90 @@ function setBounded(key: string, value: NationalOsrmRouteResult, ttlMs: number) 
     if (oldest !== undefined) routeCache.delete(oldest);
   }
   routeCache.set(key, { value, expiresAt: Date.now() + ttlMs });
+}
+
+function formatIndonesianStepInstruction(
+  maneuverType: string,
+  modifier: string | null,
+  roadName: string | null,
+  targetName: string | null,
+): string {
+  const roadSuffix = roadName ? ` ke ${roadName}` : "";
+  const onRoad = roadName ? ` menyusuri ${roadName}` : "";
+  switch (maneuverType) {
+    case "depart":
+      return roadName ? `Mulai perjalanan menyusuri ${roadName}` : "Mulai bergerak mengikuti jalur aman";
+    case "arrive":
+      return targetName ? `Tiba di tujuan aman (${targetName})` : "Tiba di titik tujuan aman";
+    case "roundabout":
+    case "rotary":
+      return roadName ? `Masuk bundaran lalu keluar menuju ${roadName}` : "Masuk bundaran lalu ikuti jalur keluar";
+    case "fork":
+      return modifier?.includes("left")
+        ? `Ambil percabangan kiri${roadSuffix}`
+        : modifier?.includes("right")
+          ? `Ambil percabangan kanan${roadSuffix}`
+          : `Ikuti percabangan jalan${roadSuffix}`;
+    case "merge":
+      return `Bergabung ke jalur utama${roadSuffix}`;
+    case "new name":
+    case "continue":
+      return roadName ? `Lurus terus mengikuti ${roadName}` : "Lurus terus mengikuti jalur aman";
+    case "turn":
+    case "end of road":
+    case "on ramp":
+    case "off ramp": {
+      if (modifier === "uturn") return `Putar balik${onRoad}`;
+      if (modifier === "sharp left") return `Belok tajam ke kiri${roadSuffix}`;
+      if (modifier === "slight left") return `Serong kiri${roadSuffix}`;
+      if (modifier === "left") return `Belok kiri${roadSuffix}`;
+      if (modifier === "sharp right") return `Belok tajam ke kanan${roadSuffix}`;
+      if (modifier === "slight right") return `Serong kanan${roadSuffix}`;
+      if (modifier === "right") return `Belok kanan${roadSuffix}`;
+      return roadName ? `Lanjutkan ke ${roadName}` : "Lanjutkan perjalanan mengikuti jalur";
+    }
+    default:
+      return roadName ? `Ikuti ${roadName}` : "Lanjutkan perjalanan mengikuti rute aman";
+  }
+}
+
+interface RawOsrmStep {
+  name?: string;
+  ref?: string;
+  distance?: number;
+  duration?: number;
+  maneuver?: { type?: string; modifier?: string };
+}
+
+function parseOsrmSteps(
+  legs: Array<{ steps?: RawOsrmStep[] }> | undefined,
+  targetName: string | null,
+): TurnByTurnStep[] {
+  if (!Array.isArray(legs)) return [];
+  const steps: TurnByTurnStep[] = [];
+  for (const leg of legs) {
+    if (!Array.isArray(leg.steps)) continue;
+    for (const raw of leg.steps) {
+      const mType = typeof raw.maneuver?.type === "string" ? raw.maneuver.type : "continue";
+      const modifier = typeof raw.maneuver?.modifier === "string" ? raw.maneuver.modifier : null;
+      const rawName = typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : null;
+      const rawRef = typeof raw.ref === "string" && raw.ref.trim() ? raw.ref.trim() : null;
+      const roadName = rawName ?? rawRef;
+      const distanceM = typeof raw.distance === "number" && Number.isFinite(raw.distance) ? Math.round(raw.distance) : 0;
+      const durationS = typeof raw.duration === "number" && Number.isFinite(raw.duration) ? Math.round(raw.duration) : 0;
+      // Skip zero-distance intermediate noise except depart/arrive
+      if (distanceM < 15 && mType !== "depart" && mType !== "arrive") continue;
+      steps.push({
+        instruction: formatIndonesianStepInstruction(mType, modifier, roadName, targetName),
+        road_name: roadName,
+        distance_m: distanceM,
+        duration_s: durationS,
+        maneuver_type: mType,
+        maneuver_modifier: modifier,
+      });
+    }
+  }
+  return steps.slice(0, 24);
 }
 
 export function buildHaversineFallbackRoute(
@@ -94,6 +188,18 @@ export function buildHaversineFallbackRoute(
         },
       ],
     },
+    steps: [
+      {
+        instruction: targetName
+          ? `Bergerak menuju ${targetName} mengikuti jalur darat aman & arahan BPBD setempat`
+          : "Bergerak menuju titik aman mengikuti jalur darat & arahan BPBD setempat",
+        road_name: null,
+        distance_m: Math.round(straightKm * 1000),
+        duration_s: durationMin * 60,
+        maneuver_type: "depart",
+        maneuver_modifier: null,
+      },
+    ],
     routing_mode: "haversine_offline_fallback",
     is_fallback: true,
     source: OSRM_SOURCE_LABEL,
@@ -131,7 +237,7 @@ export async function computeNationalOsrmRoute(params: {
   }
 
   const coords = `${fromLng.toFixed(5)},${fromLat.toFixed(5)};${toLng.toFixed(5)},${toLat.toFixed(5)}`;
-  const url = `${OSRM_DRIVING_BASE}/${coords}?overview=full&geometries=geojson&steps=false`;
+  const url = `${OSRM_DRIVING_BASE}/${coords}?overview=full&geometries=geojson&steps=true`;
 
   try {
     const response = await safeExternalFetch(
@@ -147,6 +253,7 @@ export async function computeNationalOsrmRoute(params: {
           distance?: number;
           duration?: number;
           geometry?: { type?: string; coordinates?: unknown };
+          legs?: Array<{ steps?: RawOsrmStep[] }>;
         }>;
       };
       const primary = body.routes?.[0];
@@ -175,6 +282,7 @@ export async function computeNationalOsrmRoute(params: {
         if (cleanCoords.length >= 2) {
           const distanceKm = Math.max(0.1, Number((primary.distance / 1000).toFixed(2)));
           const durationMin = Math.max(1, Math.round(primary.duration / 60));
+          const parsedSteps = parseOsrmSteps(primary.legs, targetName);
           const result: NationalOsrmRouteResult = {
             reachable: true,
             distance_km: distanceKm,
@@ -194,6 +302,7 @@ export async function computeNationalOsrmRoute(params: {
                 },
               ],
             },
+            steps: parsedSteps,
             routing_mode: "osrm_live",
             is_fallback: false,
             source: OSRM_SOURCE_LABEL,

@@ -14,6 +14,7 @@ import {
   Navigation,
   Radar,
   Route,
+  Search,
   Tent,
   X,
 } from "lucide-react";
@@ -22,6 +23,7 @@ import hazardZonesRaw from "../../data/hazard_zones_semeru.json";
 import nationalRoadGeometriesRaw from "../../data/national-road-geometries.json";
 import nationalVillagesRaw from "../../data/national-hotspot-villages.json";
 import { getGeologicalHazardProfile } from "@/lib/hazard-profiles";
+import type { GeocodeResultItem } from "@/lib/geocode-client";
 import { resolveAssetFieldPhotos } from "./FieldPhotoGallery";
 import type {
   AppMode,
@@ -52,6 +54,8 @@ export interface HazardMapProps {
   onSelectRegion?: (regionId: string | null) => void;
   /** Dipanggil saat pengguna mengklik titik bencana MAGMA di peta (termasuk gunung Level I / gempa / longsor di luar 48 hotspot pre-build) agar Tab Observasi selalu langsung mengikuti lokasi yang diklik */
   onSelectMapEvent?: (event: NationalHotspotSummary) => void;
+  /** Dipanggil saat pengguna memilih lokasi/kecamatan/kota dari bar pencarian nasional peta */
+  onSelectSearchLocation?: (item: GeocodeResultItem) => void;
   /** Label status resmi G. Semeru untuk daftar Quick-Jump Wilayah Aktif */
   semeruStatusText?: string | null;
   selectedAssetId: string | null;
@@ -1229,6 +1233,7 @@ export function HazardMap({
   activeRegionId,
   onSelectRegion,
   onSelectMapEvent,
+  onSelectSearchLocation,
   semeruStatusText = null,
   selectedAssetId,
   hoveredAssetId = null,
@@ -1303,6 +1308,12 @@ export function HazardMap({
   const [showCorridors, setShowCorridors] = useState(false);
   const [layersMenuOpen, setLayersMenuOpen] = useState(false);
   const [legendOpen, setLegendOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<GeocodeResultItem[]>([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const searchBoxRef = useRef<HTMLDivElement | null>(null);
+  const layerBoxRef = useRef<HTMLDivElement | null>(null);
   const [internal3D, setInternal3D] = useState(false);
   const isRegionControlled = activeRegionId !== undefined;
   const [internalRegionId, setInternalRegionId] = useState<string | null>(activeRegionId ?? null);
@@ -3115,122 +3126,328 @@ export function HazardMap({
     ? semeruStatusText.replace(/^Level\s+/i, "Lv.")
     : "Lv. III Siaga";
 
+  const activeRegionDisplayLabel =
+    effectiveRegionId === SEMERU_REGION_ID
+      ? `G. Semeru · ${shortSemeruStatus}`
+      : activeHotspot
+        ? activeHotspot.name
+        : `Seluruh Indonesia (${nationalHotspots.length + 1} wilayah)`;
+
+  // Debounced server-side geocode search (emsifa + MAGMA + Nominatim OpenStreetMap)
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 2) {
+      setSearchResults([]);
+      setSearchLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setSearchLoading(true);
+    const timer = window.setTimeout(() => {
+      void fetch(`/api/geocode?q=${encodeURIComponent(q)}`, { cache: "no-store", signal: controller.signal })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((json: { results?: GeocodeResultItem[] } | null) => {
+          if (!controller.signal.aborted && Array.isArray(json?.results)) {
+            setSearchResults(json.results);
+          }
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setSearchResults([]);
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setSearchLoading(false);
+        });
+    }, 220);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchQuery]);
+
+  // Tutup popover pencarian / layer saat klik di luar
+  useEffect(() => {
+    if (!searchOpen && !layersMenuOpen) return;
+    const onPointerDown = (ev: MouseEvent) => {
+      const target = ev.target as Node | null;
+      if (searchOpen && searchBoxRef.current && target && !searchBoxRef.current.contains(target)) {
+        setSearchOpen(false);
+      }
+      if (layersMenuOpen && layerBoxRef.current && target && !layerBoxRef.current.contains(target)) {
+        setLayersMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [searchOpen, layersMenuOpen]);
+
+  const handlePickGeocodeItem = (item: GeocodeResultItem) => {
+    setSearchOpen(false);
+    setSearchQuery("");
+    setSearchResults([]);
+    if (effective3D) setNavigation3D(false);
+    setFollowPaused(false);
+    activePopupRef.current?.remove();
+    activePopupRef.current = null;
+
+    if (item.kind === "hotspot" && item.hotspot_id) {
+      handleRegionDropdownChange(item.hotspot_id);
+      return;
+    }
+
+    const map = mapRef.current;
+    if (map) {
+      map.easeTo({
+        center: [item.lng, item.lat],
+        zoom: Math.max(map.getZoom(), 11.4),
+        pitch: 0,
+        bearing: 0,
+        duration: 750,
+      });
+    }
+    onSelectSearchLocation?.(item);
+  };
+
   return (
     <div className="relative isolate z-0 h-full w-full overflow-hidden bg-slate-200">
       <div ref={containerRef} className="h-full w-full" aria-label="Peta Operasional LokaSiaga 4 Bencana Geologi Indonesia" />
 
-      {/* Floating Single-Row Pill Toolbar: 1 Quick-Jump Wilayah Aktif Indonesia + Layer (+ 3D di Mode Warga) */}
-      <div className="no-print pointer-events-none absolute top-3 left-3 z-20 max-w-[calc(100%-56px)]">
-        <div className="pointer-events-auto inline-flex items-center gap-1 rounded-full bg-white/96 p-1 shadow-[0_4px_16px_rgba(15,23,42,0.12)] ring-1 ring-slate-900/8 backdrop-blur-xs">
-          {/* Quick-Jump Wilayah Bencana Aktif Indonesia (satu sistem nasional terpadu) */}
-          <div className="relative inline-flex max-w-[175px] items-center rounded-full bg-slate-100/90 pl-2.5 pr-1.5 transition-colors focus-within:bg-slate-100 focus-within:ring-1 focus-within:ring-slate-900/20 sm:max-w-[248px]">
-            {effectiveRegionId ? (
-              <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-900" strokeWidth={2} aria-hidden="true" />
-            ) : (
-              <Globe2 className="h-3.5 w-3.5 shrink-0 text-slate-900" strokeWidth={1.9} aria-hidden="true" />
-            )}
-            <select
-              aria-label="Pilih wilayah bencana aktif Indonesia"
-              value={effectiveRegionId ?? ""}
-              onChange={(e) => handleRegionDropdownChange(e.target.value)}
-              className="h-7 w-full cursor-pointer appearance-none truncate bg-transparent pl-1.5 pr-5 text-[11.5px] font-semibold text-slate-900 focus:outline-none"
-            >
-              <option value="">
-                Seluruh Indonesia ({nationalHotspots.length + 1} wilayah)
-              </option>
-              <optgroup label={`Gunung Api Aktif (${groupedHotspots.volcanoes.length + 1})`}>
-                <option value={SEMERU_REGION_ID}>
-                  G. Semeru · {shortSemeruStatus} (Graf Penuh)
-                </option>
-                {groupedHotspots.volcanoes.map((hs) => (
-                  <option key={hs.id} value={hs.id}>
-                    {hs.name} · {hs.status_text}
-                  </option>
-                ))}
-              </optgroup>
-              {groupedHotspots.quakes.length > 0 && (
-                <optgroup label={`Gempa Bumi & Tsunami (${groupedHotspots.quakes.length})`}>
-                  {groupedHotspots.quakes.map((hs) => (
-                    <option key={hs.id} value={hs.id}>
-                      {hs.name}
-                      {hs.hazard_type === "tsunami" ? " · Potensi Tsunami" : ""}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              {groupedHotspots.landslides.length > 0 && (
-                <optgroup label={`Gerakan Tanah / Longsor (${groupedHotspots.landslides.length})`}>
-                  {groupedHotspots.landslides.map((hs) => (
-                    <option key={hs.id} value={hs.id}>
-                      {hs.name}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
-            <ChevronDown
-              className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-slate-500"
-              strokeWidth={2}
-              aria-hidden="true"
-            />
-          </div>
-
-          {/* Toggle 3D khusus Mode Warga */}
-          {mode === "public" && (
+      {/* Kiri Atas Peta: 1 Bar Pencarian & Pilih Wilayah Nasional Terpadu (MAGMA + emsifa + Nominatim) */}
+      <div
+        ref={searchBoxRef}
+        className="no-print pointer-events-none absolute top-3 left-3 z-20 w-[min(calc(100%-156px),320px)] sm:w-[320px]"
+      >
+        <div className="pointer-events-auto relative flex items-center rounded-full bg-white/96 px-3 py-1.5 shadow-[0_4px_16px_rgba(15,23,42,0.12)] ring-1 ring-slate-900/10 backdrop-blur-xs focus-within:ring-slate-900/35">
+          {searchQuery ? (
+            <Search className="h-3.5 w-3.5 shrink-0 text-slate-500" strokeWidth={2} aria-hidden="true" />
+          ) : effectiveRegionId ? (
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-900" strokeWidth={2} aria-hidden="true" />
+          ) : (
+            <Globe2 className="h-3.5 w-3.5 shrink-0 text-slate-900" strokeWidth={1.9} aria-hidden="true" />
+          )}
+          <input
+            type="search"
+            value={searchQuery}
+            onFocus={() => {
+              setSearchOpen(true);
+              setLayersMenuOpen(false);
+            }}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setSearchOpen(true);
+            }}
+            aria-label="Pilih wilayah bencana aktif Indonesia"
+            placeholder={searchOpen ? "Cari kecamatan, kota, atau titik bencana..." : activeRegionDisplayLabel}
+            className="h-7 min-w-0 flex-1 bg-transparent px-2 text-xs font-medium text-slate-900 placeholder:text-slate-700 focus:outline-none focus:placeholder:text-slate-400"
+          />
+          {searchQuery ? (
             <button
               type="button"
-              onClick={() => setNavigation3D(!effective3D)}
-              aria-pressed={effective3D}
-              title="Beralih antara perspektif 3D stabil (45°) dan tampilan 2D datar"
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[11.5px] font-semibold transition-all ${
-                effective3D
-                  ? "bg-slate-900 text-white shadow-xs"
-                  : "text-slate-700 hover:bg-slate-100 hover:text-slate-950"
-              }`}
+              onClick={() => {
+                setSearchQuery("");
+                setSearchResults([]);
+              }}
+              aria-label="Hapus pencarian"
+              className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-900"
             >
-              <Navigation className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
-              <span>{effective3D ? "3D" : "3D"}</span>
+              <X className="h-3.5 w-3.5" strokeWidth={2} />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchOpen((v) => !v);
+                setLayersMenuOpen(false);
+              }}
+              aria-expanded={searchOpen}
+              aria-label="Buka daftar wilayah bencana Indonesia"
+              className="rounded-full p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            >
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform duration-150 ${searchOpen ? "rotate-180" : ""}`}
+                strokeWidth={2}
+              />
             </button>
           )}
-
-          {/* Desktop cepat: WMS PVMBG langsung terlihat 1 klik (di HP masuk popover Layer agar nol numpuk) */}
-          <button
-            type="button"
-            onClick={() => setShowWms((prev) => !prev)}
-            aria-pressed={showWms}
-            className={`hidden items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11.5px] font-medium transition-all md:inline-flex ${
-              showWms
-                ? "bg-slate-900 text-white shadow-xs"
-                : "text-slate-700 hover:bg-slate-100 hover:text-slate-950"
-            }`}
-          >
-            <Layers className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
-            <span>WMS PVMBG</span>
-          </button>
-
-          {/* Tombol Popover Layer (WMS, Zona KRB, Graf Jalan, Peta Dasar) */}
-          <button
-            type="button"
-            onClick={() => setLayersMenuOpen((v) => !v)}
-            aria-expanded={layersMenuOpen}
-            aria-label="Pengaturan layer peta"
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11.5px] font-semibold transition-all ${
-              layersMenuOpen
-                ? "bg-slate-900 text-white shadow-xs"
-                : "text-slate-700 hover:bg-slate-100 hover:text-slate-950"
-            }`}
-          >
-            <Layers className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
-            <span>Layer</span>
-            {(showWms || showCorridors) && !layersMenuOpen && (
-              <span className="h-1.5 w-1.5 rounded-full bg-p3-fg" aria-hidden="true" />
-            )}
-          </button>
         </div>
 
-        {/* Popover Layer Peta Ringkas */}
+        {/* Popover Hasil Pencarian / Quick-Jump Wilayah Nasional */}
+        {searchOpen && (
+          <div className="ui-popover-enter ops-scroll pointer-events-auto mt-1.5 max-h-[60vh] overflow-y-auto rounded-2xl bg-white/98 p-1.5 text-xs shadow-[0_12px_32px_rgba(15,23,42,0.18)] ring-1 ring-slate-900/10 backdrop-blur-xs">
+            {searchQuery.trim().length >= 2 ? (
+              <div className="space-y-0.5">
+                <div className="flex items-center justify-between px-2.5 py-1 text-[10.5px] font-semibold text-slate-500">
+                  <span>Hasil Pencarian Indonesia</span>
+                  {searchLoading && <span className="font-normal text-slate-400">Mencari…</span>}
+                </div>
+                {searchResults.length > 0 ? (
+                  searchResults.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handlePickGeocodeItem(item)}
+                      className="flex w-full items-start justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-slate-100"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-slate-900">{item.label}</p>
+                        <p className="truncate text-[11px] text-slate-500">{item.subtitle}</p>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                        {item.kind === "hotspot"
+                          ? "MAGMA"
+                          : item.kind === "semeru_village" || item.kind === "national_village"
+                            ? "Desa"
+                            : "Indonesia"}
+                      </span>
+                    </button>
+                  ))
+                ) : !searchLoading ? (
+                  <p className="px-2.5 py-3 text-[11.5px] text-slate-500">
+                    Lokasi tidak ditemukan. Coba nama kecamatan, kota, gunung api, atau desa lain di Indonesia.
+                  </p>
+                ) : null}
+              </div>
+            ) : (
+              <div className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchOpen(false);
+                    handleRegionDropdownChange("");
+                  }}
+                  className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition-colors ${
+                    effectiveRegionId === null
+                      ? "bg-slate-900 text-white"
+                      : "text-slate-900 hover:bg-slate-100"
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Globe2 className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                    <span>Seluruh Indonesia ({nationalHotspots.length + 1} wilayah)</span>
+                  </span>
+                </button>
+
+                <div className="px-2.5 pt-1.5 pb-0.5 text-[10.5px] font-semibold text-slate-400">
+                  Gunung Api Aktif ({groupedHotspots.volcanoes.length + 1})
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchOpen(false);
+                    handleRegionDropdownChange(SEMERU_REGION_ID);
+                  }}
+                  className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors ${
+                    effectiveRegionId === SEMERU_REGION_ID
+                      ? "bg-slate-900 text-white"
+                      : "text-slate-800 hover:bg-slate-100"
+                  }`}
+                >
+                  <span className="truncate font-semibold">Gunung Semeru · {shortSemeruStatus}</span>
+                  <span className="shrink-0 text-[10px] opacity-75">Graf Penuh</span>
+                </button>
+                {groupedHotspots.volcanoes.map((hs) => (
+                  <button
+                    key={hs.id}
+                    type="button"
+                    onClick={() => {
+                      setSearchOpen(false);
+                      handleRegionDropdownChange(hs.id);
+                    }}
+                    className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors ${
+                      effectiveRegionId === hs.id
+                        ? "bg-slate-900 text-white"
+                        : "text-slate-800 hover:bg-slate-100"
+                    }`}
+                  >
+                    <span className="truncate font-medium">{hs.name}</span>
+                    <span className="shrink-0 text-[10px] opacity-70">{hs.status_text}</span>
+                  </button>
+                ))}
+
+                {groupedHotspots.quakes.length > 0 && (
+                  <>
+                    <div className="px-2.5 pt-2 pb-0.5 text-[10.5px] font-semibold text-slate-400">
+                      Gempa Bumi &amp; Tsunami ({groupedHotspots.quakes.length})
+                    </div>
+                    {groupedHotspots.quakes.map((hs) => (
+                      <button
+                        key={hs.id}
+                        type="button"
+                        onClick={() => {
+                          setSearchOpen(false);
+                          handleRegionDropdownChange(hs.id);
+                        }}
+                        className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors ${
+                          effectiveRegionId === hs.id
+                            ? "bg-slate-900 text-white"
+                            : "text-slate-800 hover:bg-slate-100"
+                        }`}
+                      >
+                        <span className="truncate font-medium">{hs.name}</span>
+                        {hs.hazard_type === "tsunami" && (
+                          <span className="shrink-0 text-[10px] font-semibold text-red-600">Tsunami</span>
+                        )}
+                      </button>
+                    ))}
+                  </>
+                )}
+
+                {groupedHotspots.landslides.length > 0 && (
+                  <>
+                    <div className="px-2.5 pt-2 pb-0.5 text-[10.5px] font-semibold text-slate-400">
+                      Gerakan Tanah / Longsor ({groupedHotspots.landslides.length})
+                    </div>
+                    {groupedHotspots.landslides.map((hs) => (
+                      <button
+                        key={hs.id}
+                        type="button"
+                        onClick={() => {
+                          setSearchOpen(false);
+                          handleRegionDropdownChange(hs.id);
+                        }}
+                        className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors ${
+                          effectiveRegionId === hs.id
+                            ? "bg-slate-900 text-white"
+                            : "text-slate-800 hover:bg-slate-100"
+                        }`}
+                      >
+                        <span className="truncate font-medium">{hs.name}</span>
+                      </button>
+                    ))}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Kanan Atas Peta (kiri dari tombol zoom MapLibre): 1 Tombol Konsolidasi "Layer & Peta" (3D, WMS, Zona KRB, Graf, Pengungsian, Legenda KRB Resmi) */}
+      <div ref={layerBoxRef} className="no-print pointer-events-none absolute top-3 right-12 z-20 flex flex-col items-end">
+        <button
+          type="button"
+          onClick={() => {
+            setLayersMenuOpen((v) => !v);
+            setSearchOpen(false);
+          }}
+          aria-expanded={layersMenuOpen}
+          aria-label="Pengaturan layer dan tampilan peta"
+          className={`pointer-events-auto inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-semibold shadow-[0_4px_16px_rgba(15,23,42,0.12)] ring-1 backdrop-blur-xs transition-all ${
+            layersMenuOpen
+              ? "bg-slate-900 text-white ring-slate-900"
+              : "bg-white/96 text-slate-800 ring-slate-900/10 hover:bg-white hover:text-slate-950"
+          }`}
+        >
+          <Layers className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+          <span className="hidden sm:inline">Layer &amp; Peta</span>
+          <span className="sm:hidden">Layer</span>
+          {(showWms || showCorridors || effective3D) && !layersMenuOpen && (
+            <span className="h-1.5 w-1.5 rounded-full bg-slate-900" aria-hidden="true" />
+          )}
+        </button>
+
+        {/* Popover Terpadu Layer, Tampilan 3D & Legenda KRB Resmi PVMBG (Tertutup Default) */}
         {layersMenuOpen && (
-          <div className="ui-popover-enter pointer-events-auto mt-2 w-60 rounded-2xl bg-white/98 p-3 text-xs shadow-[0_10px_28px_rgba(15,23,42,0.16)] ring-1 ring-slate-900/10 backdrop-blur-xs">
+          <div className="ui-popover-enter ops-scroll pointer-events-auto mt-1.5 max-h-[70vh] w-68 overflow-y-auto rounded-2xl bg-white/98 p-3 text-xs shadow-[0_12px_32px_rgba(15,23,42,0.18)] ring-1 ring-slate-900/10 backdrop-blur-xs">
             <div className="mb-2 flex items-center justify-between">
               <span className="text-[11px] font-semibold text-slate-500">Layer &amp; Tampilan Peta</span>
               <button
@@ -3242,7 +3459,25 @@ export function HazardMap({
                 <X className="h-3.5 w-3.5" strokeWidth={2} />
               </button>
             </div>
+
             <div className="space-y-1.5">
+              {mode === "public" && (
+                <button
+                  type="button"
+                  onClick={() => setNavigation3D(!effective3D)}
+                  aria-pressed={effective3D}
+                  className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-[11.5px] font-medium transition-colors ${
+                    effective3D ? "bg-slate-900 text-white" : "bg-slate-50 text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Navigation className="h-3.5 w-3.5" strokeWidth={1.9} aria-hidden="true" />
+                    <span>Navigasi 3D Stabil (45°)</span>
+                  </span>
+                  <span className="text-[10px] font-semibold">{effective3D ? "Aktif" : "2D"}</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => setShowWms((prev) => !prev)}
@@ -3322,6 +3557,99 @@ export function HazardMap({
                   {basemapMode === "osm_crisp" ? "OSM Tajam" : "OSM Redup"}
                 </span>
               </button>
+
+              {/* Legenda Peta & KRB Resmi PVMBG (tergabung rapi di dalam popover Layer & Peta) */}
+              <div className="border-t border-slate-100 pt-1.5">
+                <button
+                  type="button"
+                  onClick={() => setLegendOpen((v) => !v)}
+                  aria-expanded={legendOpen}
+                  className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-[11.5px] font-semibold text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-950"
+                >
+                  <span>Legenda &amp; KRB Resmi PVMBG</span>
+                  {legendOpen ? (
+                    <ChevronUp className="h-3.5 w-3.5 text-slate-400" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                  )}
+                </button>
+                {legendOpen && (
+                  <div className="mt-1 space-y-2 rounded-xl border border-slate-100 bg-slate-50/70 px-2.5 py-2 text-[11px] text-slate-600">
+                    <div className="flex items-center justify-between">
+                      <span className="flex items-center gap-2 text-slate-800">
+                        <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#DC2626]" />
+                        P1 Utama
+                      </span>
+                      <span className="mono-num text-[10.5px] font-semibold text-p1-fg">&ge;70</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="flex items-center gap-2 text-slate-800">
+                        <span className="inline-block h-2.5 w-2.5 rounded-full border border-amber-500 bg-white" />
+                        P2 Menengah
+                      </span>
+                      <span className="mono-num text-[10.5px] font-semibold text-p2-fg">40-69</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="flex items-center gap-2 text-slate-800">
+                        <span className="inline-block h-2.5 w-2.5 rounded-full border border-blue-600 bg-white" />
+                        P3 Pantau
+                      </span>
+                      <span className="mono-num text-[10.5px] font-semibold text-p3-fg">&lt;40</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="flex items-center gap-2 text-slate-800">
+                        <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#15803D]" />
+                        Pengungsian Aman
+                      </span>
+                      <span className="mono-num text-[10px] font-semibold text-safe-fg">Shelter</span>
+                    </div>
+                    <div className="my-1 border-t border-slate-200/70" />
+                    <div className="flex items-center gap-2">
+                      <span className="inline-block h-[3px] w-4 rounded-full bg-[#1D4ED8]" />
+                      <span>Rute keluar aman</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="inline-block h-[3px] w-4 rounded-full bg-[#15803D]" />
+                      <span>Jalur sudah dilalui</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="inline-block h-0 w-4 border-t-2 border-dashed border-[#DC2626]" />
+                      <span>Putus / alur lahar</span>
+                    </div>
+                    <div className="my-1 border-t border-slate-200/70" />
+                    <p className="text-[10px] font-semibold text-slate-400">4 Bencana Nasional (PVMBG)</p>
+                    <div className="flex items-center gap-2">
+                      <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#DC2626] ring-2 ring-red-200" />
+                      <span>Gunung Api Siaga/Awas</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#D97706]" />
+                      <span>Gunung Api Waspada</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#EA580C] ring-2 ring-sky-500/70" />
+                      <span>Gempa / Potensi Tsunami</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#92400E]" />
+                      <span>Gerakan Tanah / Longsor</span>
+                    </div>
+                    {!wmsLegendHidden && (
+                      <div className="mt-1.5 border-t border-slate-200/70 pt-2">
+                        <p className="mb-1 text-[10px] font-semibold text-slate-400">Legenda KRB WMS PVMBG</p>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={`/api/media/wms?request=GetLegendGraphic&layers=${encodeURIComponent(PVMBG_WMS_LAYER)}`}
+                          alt={`Legenda WMS ${PVMBG_WMS_LAYER}`}
+                          loading="lazy"
+                          onError={() => setWmsLegendHidden(true)}
+                          className="max-h-24 w-auto rounded border border-slate-200 bg-white p-1"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -3413,121 +3741,7 @@ export function HazardMap({
         </div>
       )}
 
-      {/* Legenda Peta Ringkas (Floating Pill Card) */}
-      <div
-        className={`no-print absolute left-3.5 z-10 hidden w-48 overflow-hidden rounded-xl bg-white/95 text-[11.5px] shadow-[0_4px_16px_rgba(15,23,42,0.1)] ring-1 ring-slate-900/8 backdrop-blur-xs lg:block ${
-          showWms ? (effective3D ? "top-38" : "top-28") : effective3D ? "top-26" : "top-16"
-        }`}
-      >
-        {showWms && wmsUnavailable ? null : (
-          <>
-            <button
-              type="button"
-              onClick={() => setLegendOpen((v) => !v)}
-              className="flex w-full items-center justify-between px-3 py-2 text-left text-[11.5px] font-semibold text-slate-700 transition-colors hover:text-slate-950"
-            >
-              <span>Legenda peta</span>
-              {legendOpen ? (
-                <ChevronUp className="h-3.5 w-3.5 text-slate-400" />
-              ) : (
-                <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
-              )}
-            </button>
-            {legendOpen && (
-              <div className="space-y-2 border-t border-slate-100 px-3 py-2.5 text-[11px] text-slate-600">
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-2 text-slate-800">
-                    <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#DC2626]" />
-                    P1 Utama
-                  </span>
-                  <span className="mono-num text-[10.5px] font-semibold text-p1-fg">&ge;70</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-2 text-slate-800">
-                    <span className="inline-block h-2.5 w-2.5 rounded-full border border-amber-500 bg-white" />
-                    P2 Menengah
-                  </span>
-                  <span className="mono-num text-[10.5px] font-semibold text-p2-fg">40-69</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-2 text-slate-800">
-                    <span className="inline-block h-2.5 w-2.5 rounded-full border border-blue-600 bg-white" />
-                    P3 Pantau
-                  </span>
-                  <span className="mono-num text-[10.5px] font-semibold text-p3-fg">&lt;40</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-2 text-slate-800">
-                    <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#15803D]" />
-                    Pengungsian Aman
-                  </span>
-                  <span className="mono-num text-[10px] font-semibold text-safe-fg">Shelter</span>
-                </div>
-                <div className="my-1 border-t border-slate-100" />
-                <div className="flex items-center gap-2">
-                  <span className="inline-block h-[3px] w-4 rounded-full bg-[#1D4ED8]" />
-                  <span>Rute keluar aman</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="inline-block h-[3px] w-4 rounded-full bg-[#15803D]" />
-                  <span>Jalur sudah dilalui</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="inline-block h-0 w-4 border-t-2 border-dashed border-[#DC2626]" />
-                  <span>Putus / alur lahar</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="inline-block h-2.5 w-4 rounded-xs border border-dashed border-[#DC2626] bg-red-50" />
-                  <span>Zona KRB Gunung Api</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="inline-block h-2.5 w-4 rounded-xs border border-dashed border-[#EA580C] bg-orange-50" />
-                  <span>Zona Guncangan Gempa</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="inline-block h-2.5 w-4 rounded-xs border border-dashed border-[#0284C7] bg-sky-50" />
-                  <span>Zona Pesisir / Tsunami</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="inline-block h-2.5 w-4 rounded-xs border border-dashed border-[#92400E] bg-amber-50" />
-                  <span>Zona Gerakan Tanah</span>
-                </div>
-                <div className="my-1 border-t border-slate-100" />
-                <p className="text-[10px] font-semibold text-slate-400">Nasional Indonesia (PVMBG)</p>
-                <div className="flex items-center gap-2">
-                  <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#DC2626] ring-2 ring-red-200" />
-                  <span>Gunung Api Siaga/Awas</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#D97706]" />
-                  <span>Gunung Api Waspada</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#EA580C] ring-2 ring-sky-500/70" />
-                  <span>Gempa / Potensi Tsunami</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#92400E]" />
-                  <span>Gerakan Tanah / Longsor</span>
-                </div>
-                {showWms && !wmsUnavailable && !wmsLegendHidden && (
-                  <div className="mt-1.5 border-t border-slate-100 pt-2">
-                    <p className="mb-1 text-[10px] font-semibold text-slate-400">Legenda WMS PVMBG</p>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={`/api/media/wms?request=GetLegendGraphic&layers=${encodeURIComponent(PVMBG_WMS_LAYER)}`}
-                      alt={`Legenda WMS ${PVMBG_WMS_LAYER}`}
-                      loading="lazy"
-                      onError={() => setWmsLegendHidden(true)}
-                      className="max-h-24 w-auto rounded border border-slate-100 bg-white p-1"
-                    />
-                  </div>
-                )}
-              </div>
-            )}
-          </>
-        )}
-      </div>
+      {/* Legenda kini menyatu di dalam popover "Layer & Peta" agar sisi kiri peta tetap bersih luas */}
 
       {/* Info Zonasi WMS PVMBG (GetFeatureInfo saat WMS aktif dan pengguna klik titik peta) */}
       {showWms && wmsFeatureInfo && (

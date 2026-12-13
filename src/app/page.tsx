@@ -23,6 +23,7 @@ import {
   RefreshCw,
   RotateCcw,
   Route,
+  Share2,
   ShieldAlert,
   Square,
   Tent,
@@ -33,6 +34,7 @@ import hazardZonesRaw from "../../data/hazard_zones_semeru.json";
 import nationalVillagesRaw from "../../data/national-hotspot-villages.json";
 import { extractNationalHazards } from "@/lib/national-hazards";
 import { getGeologicalHazardProfile } from "@/lib/hazard-profiles";
+import type { GeocodeResultItem } from "@/lib/geocode-client";
 import { mapHazardFilterToLogisticsType, type LogisticsHazardType } from "@/lib/logistics-engine";
 import { ComplianceBanner } from "@/components/ComplianceBanner";
 import { ComplianceFooter } from "@/components/ComplianceFooter";
@@ -63,6 +65,7 @@ import type {
   RoutePayload,
   SectorFilter,
   ShelterItem,
+  TurnByTurnStep,
   UserGpsPosition,
   VillageRouteData,
   WeatherContextData,
@@ -503,6 +506,10 @@ export default function HomePage() {
   const [manualLng, setManualLng] = useState("");
   const [sectorFilter, setSectorFilter] = useState<SectorFilter>("all");
   const [priorityFilter, setPriorityFilter] = useState<PriorityTier | "all">("all");
+  const [signalOnlyFilter, setSignalOnlyFilter] = useState(false);
+  const [osrmSteps, setOsrmSteps] = useState<TurnByTurnStep[]>([]);
+  const [showAllSteps, setShowAllSteps] = useState(false);
+  const pendingDeepLinkRef = useRef<{ lat: number; lng: number; label: string } | null>(null);
   const [assets, setAssets] = useState<PriorityAssetItem[]>([]);
   const [nationalAssets, setNationalAssets] = useState<PriorityAssetItem[]>([]);
   const [nationalHotspots, setNationalHotspots] = useState<NationalHotspotSummary[]>([]);
@@ -759,11 +766,59 @@ export default function HomePage() {
 
   useEffect(() => {
     try {
-      const mode = sessionStorage.getItem("lokasiaga-mode");
-      const village = sessionStorage.getItem("lokasiaga-village");
-      if (mode === "public") setMode("public");
-      if (village) setSelectedVillage(village);
-    } catch { /* Defaults remain usable when browser storage is disabled. */ }
+      const search = new URLSearchParams(window.location.search);
+      const urlMode = search.get("mode")?.toLowerCase();
+      const urlHotspot = search.get("hotspot")?.trim();
+      const urlLat = search.get("lat");
+      const urlLng = search.get("lng");
+      const urlLabel = search.get("label")?.trim();
+
+      if (urlMode === "warga" || urlMode === "public") {
+        setMode("public");
+      } else if (urlMode === "posko") {
+        setMode("posko");
+      } else {
+        const storedMode = sessionStorage.getItem("lokasiaga-mode");
+        if (storedMode === "public") setMode("public");
+      }
+
+      if (urlHotspot && /^[a-z0-9_-]{2,80}$/i.test(urlHotspot)) {
+        setActiveRegionId(urlHotspot);
+        if (urlMode === "warga" || urlMode === "public") {
+          if (urlHotspot === SEMERU_REGION_ID) {
+            setSelectedVillage(VILLAGE_OPTIONS[0]?.name ?? "Pronojiwo");
+          } else {
+            const regionVillages = NATIONAL_VILLAGES_BY_HOTSPOT[urlHotspot] ?? [];
+            setSelectedVillage(
+              regionVillages.length > 0 ? `nv:${urlHotspot}:${regionVillages[0].id}` : `hotspot:${urlHotspot}`,
+            );
+          }
+        }
+      } else {
+        const storedVillage = sessionStorage.getItem("lokasiaga-village");
+        if (storedVillage) setSelectedVillage(storedVillage);
+      }
+
+      if (urlLat !== null && urlLng !== null) {
+        const parsedLat = Number(urlLat);
+        const parsedLng = Number(urlLng);
+        if (
+          Number.isFinite(parsedLat) &&
+          Number.isFinite(parsedLng) &&
+          parsedLat >= -11 &&
+          parsedLat <= 6 &&
+          parsedLng >= 95 &&
+          parsedLng <= 141
+        ) {
+          if (urlMode !== "posko") setMode("public");
+          pendingDeepLinkRef.current = {
+            lat: parsedLat,
+            lng: parsedLng,
+            label: urlLabel && urlLabel.length <= 60 ? urlLabel : "Lokasi Tautan",
+          };
+        }
+      }
+    } catch { /* Defaults remain usable when browser storage or URL params are unavailable. */ }
     if (navigator.onLine) {
       void saveSnapshot("hazard_zones", LOCAL_HAZARD_ZONES).catch(() => {});
       void prepareOfflineShell().catch(() => {});
@@ -1397,6 +1452,9 @@ export default function HomePage() {
               const osrmJson = (await osrmRes.json().catch(() => null)) as {
                 reachable?: boolean;
                 distance_km?: number;
+                duration_min?: number;
+                steps?: TurnByTurnStep[];
+                routing_mode?: "osrm_live" | "haversine_offline_fallback";
                 geojson?: { features?: Array<{ geometry?: { type: "LineString"; coordinates: [number, number][] } }> };
                 target_name?: string | null;
                 notice?: string;
@@ -1406,6 +1464,7 @@ export default function HomePage() {
                 escapeRoute = {
                   reachable: true,
                   distance_km: osrmJson.distance_km ?? Number(nearestShelter.distKm.toFixed(1)),
+                  duration_min: osrmJson.duration_min ?? null,
                   geojson: {
                     type: "Feature",
                     properties: {
@@ -1423,6 +1482,8 @@ export default function HomePage() {
                   target_name: osrmJson.target_name ?? nearestShelter.shelter.name,
                   path_names: [label, nearestShelter.shelter.name],
                   avoided_asset_ids: [],
+                  steps: Array.isArray(osrmJson.steps) ? osrmJson.steps : [],
+                  routing_mode: osrmJson.routing_mode ?? "osrm_live",
                   notice: osrmJson.notice ?? "Rute nasional OpenStreetMap / OSRM (ODbL 1.0).",
                 };
               }
@@ -1682,7 +1743,7 @@ export default function HomePage() {
           ? selectUsableRoute(villageRouteData.shelter_route, villageRouteData.alternate_evacuation_route, villageRouteData.primary_route)
           : selectUsableRoute(villageRouteData.alternate_evacuation_route, villageRouteData.primary_route);
       void loadVillageRoute(selectedVillage, nextIds, before, { preserveSelectedPopup: false });
-      showAvoidToast(`Menghindari ${targetAsset?.name ?? `ruas utama ${name}`} — rute alternatif dihitung ulang.`);
+      showAvoidToast(`Rute alternatif dihitung ulang menghindari ${targetAsset?.name ?? `ruas utama ${name}`} & sinyal kondisi jalur diteruskan ke Posko.`);
     }
     if (!isNational && isOnline && !roadReportPending) {
       await sendCitizenRoadSignal(primaryCorridorAssetId, targetAsset?.name ?? `ruas ${name}`);
@@ -1839,13 +1900,138 @@ export default function HomePage() {
     return { p1, p2, p3 };
   }, [hazardScopedAssets, sectorFilter]);
 
+  // Jalankan pengecekan lokasi Deep-Link (?mode=warga&lat=...&lng=...) tepat setelah mount
+  useEffect(() => {
+    if (!pendingDeepLinkRef.current) return;
+    const { lat, lng, label } = pendingDeepLinkRef.current;
+    pendingDeepLinkRef.current = null;
+    void handleCheckNationalLocation(lat, lng, label);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Ambil petunjuk arah belok-demi-belok (Turn-by-Turn OSRM steps=true) secara non-blocking untuk rute nasional di Mode Warga
+  useEffect(() => {
+    setShowAllSteps(false);
+    if (mode !== "public" || !activeRoute?.reachable) {
+      setOsrmSteps([]);
+      return;
+    }
+    if (Array.isArray(activeRoute.steps) && activeRoute.steps.length > 0) {
+      setOsrmSteps(activeRoute.steps);
+      return;
+    }
+    // Koridor Semeru memakai graf lokal Dijkstra 100% offline -> tampilkan urutan koridor aman dari path_names
+    if (!selectedCitizenHotspotId || !isOnline) {
+      setOsrmSteps([]);
+      return;
+    }
+    const coords = activeRoute.geojson?.geometry?.coordinates;
+    if (!coords || coords.length < 2) {
+      setOsrmSteps([]);
+      return;
+    }
+    const startPt = coords[0];
+    const endPt = coords[coords.length - 1];
+    const controller = new AbortController();
+    const qs = new URLSearchParams({
+      from_lat: startPt[1].toFixed(5),
+      from_lng: startPt[0].toFixed(5),
+      to_lat: endPt[1].toFixed(5),
+      to_lng: endPt[0].toFixed(5),
+    });
+    if (activeRoute.target_name) qs.set("target_name", activeRoute.target_name.slice(0, 100));
+
+    void fetch(`/api/route/national?${qs.toString()}`, { cache: "no-store", signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: { steps?: TurnByTurnStep[] } | null) => {
+        if (!controller.signal.aborted && Array.isArray(json?.steps)) {
+          setOsrmSteps(json.steps);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setOsrmSteps([]);
+      });
+    return () => controller.abort();
+  }, [mode, activeRoute, selectedCitizenHotspotId, isOnline]);
+
+  // Handler saat pengguna memilih lokasi/kecamatan/kota dari Bar Pencarian Nasional di atas peta
+  const handleSelectSearchLocation = (item: GeocodeResultItem) => {
+    if (item.kind === "semeru_village" && item.village_name) {
+      handleSelectRegion(SEMERU_REGION_ID);
+      if (mode === "public") {
+        handleVillageChange(item.village_name);
+      } else {
+        showAvoidToast(`Fokus ke Desa ${item.village_name} (Koridor Semeru).`);
+      }
+      return;
+    }
+    if (item.kind === "national_village" && item.hotspot_id && item.national_village_id) {
+      handleSelectRegion(item.hotspot_id);
+      if (mode === "public") {
+        handleVillageChange(`nv:${item.hotspot_id}:${item.national_village_id}`);
+      } else {
+        showAvoidToast(`Fokus ke ${item.label} (${item.subtitle}).`);
+      }
+      return;
+    }
+    // Kecamatan / kota mana pun di Indonesia -> langsung cek profil bahaya 4 bencana PVMBG & rute aman di Mode Warga
+    if (mode !== "public") {
+      setMode("public");
+      try { sessionStorage.setItem("lokasiaga-mode", "public"); } catch { /* Optional browser preference. */ }
+    }
+    void handleCheckNationalLocation(item.lat, item.lng, item.label);
+  };
+
+  const buildShareDeepLinkUrl = (overrideMode?: "posko" | "warga") => {
+    const origin = typeof window !== "undefined" ? window.location.origin : "https://lokasiaga-tau.vercel.app";
+    const targetMode = overrideMode ?? (mode === "public" ? "warga" : "posko");
+    const qs = new URLSearchParams({ mode: targetMode });
+    if (targetMode === "warga") {
+      const pt = userPosition ?? highlightedPoint ?? (villageRouteData ? { lat: villageRouteData.village.lat, lng: villageRouteData.village.lng } : null);
+      if (selectedCitizenHotspotId) qs.set("hotspot", selectedCitizenHotspotId);
+      if (pt) {
+        qs.set("lat", pt.lat.toFixed(5));
+        qs.set("lng", pt.lng.toFixed(5));
+      }
+    } else if (activeRegionId) {
+      qs.set("hotspot", activeRegionId);
+    }
+    return `${origin}/?${qs.toString()}`;
+  };
+
+  const handleShareWhatsApp = () => {
+    const locName =
+      selectedCitizenNationalVillage
+        ? `Desa ${selectedCitizenNationalVillage.name} (${selectedCitizenHotspot?.name ?? selectedCitizenNationalVillage.hotspot_name})`
+        : selectedCitizenHotspot?.name ?? highlightedPoint?.label ?? `Desa ${selectedVillage}`;
+    const targetName = activeRoute?.target_name ?? villageRouteData?.target_shelter?.name ?? "Titik Aman Terdekat";
+    const distText = activeRoute?.distance_km != null ? `${activeRoute.distance_km.toFixed(1)} km` : "lihat peta";
+    const deepLink = buildShareDeepLinkUrl("warga");
+    const lines = [
+      `[LokaSiaga · Info Jalur Aman]`,
+      `Status Zona: ${publicZoneStatus.label}`,
+      `Lokasi: ${locName}`,
+      `Tujuan Aman: ${targetName} (${distText})`,
+      `Buka peta & rute: ${deepLink}`,
+      `Sumber bahaya: MAGMA Indonesia, PVMBG (bukan kanal peringatan resmi PVMBG; rujuk magma.esdm.go.id).`,
+    ];
+    const waUrl = `https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`;
+    window.open(waUrl, "_blank", "noopener,noreferrer");
+  };
+
+  const signalAssetsCount = useMemo(
+    () => hazardScopedAssets.filter((a) => a.road_signals_count > 0).length,
+    [hazardScopedAssets],
+  );
+
   const filteredAssets = useMemo(() => {
     return hazardScopedAssets.filter((a) => {
       if (sectorFilter !== "all" && a.sector !== sectorFilter) return false;
       if (priorityFilter !== "all" && a.priority !== priorityFilter) return false;
+      if (signalOnlyFilter && a.road_signals_count <= 0) return false;
       return true;
     });
-  }, [hazardScopedAssets, sectorFilter, priorityFilter]);
+  }, [hazardScopedAssets, sectorFilter, priorityFilter, signalOnlyFilter]);
 
   const disruptedAssetIds = useMemo(() => {
     const set = new Set<string>();
@@ -2799,7 +2985,12 @@ export default function HomePage() {
                         : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                     }`}
                   >
-                    <span>Wilayah ({nationalHotspots.length + 1})</span>
+                    <span>Ringkasan 4 Bencana</span>
+                    <ChevronDown
+                      className={`h-3 w-3 shrink-0 transition-transform ${showNationalSummary ? "rotate-180" : ""}`}
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
                   </button>
 
                   <button
@@ -2813,10 +3004,16 @@ export default function HomePage() {
                     }`}
                   >
                     <Info className="h-3 w-3 shrink-0" strokeWidth={2} aria-hidden="true" />
-                    <span>Info</span>
+                    <span className="hidden sm:inline">Cuaca &amp; PVMBG</span>
+                    <span className="sm:hidden">Info</span>
                     {bmkgNowcast?.has_active_alert && !showCorridorInfo && (
                       <span className="h-1.5 w-1.5 rounded-full bg-amber-600" aria-hidden="true" />
                     )}
+                    <ChevronDown
+                      className={`h-3 w-3 shrink-0 transition-transform ${showCorridorInfo ? "rotate-180" : ""}`}
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
                   </button>
 
                   <button
@@ -3088,13 +3285,14 @@ export default function HomePage() {
 
                 <button
                   type="button"
-                  aria-pressed={priorityFilter === "all" && sectorFilter === "all"}
+                  aria-pressed={priorityFilter === "all" && sectorFilter === "all" && !signalOnlyFilter}
                   onClick={() => {
                     setPriorityFilter("all");
                     setSectorFilter("all");
+                    setSignalOnlyFilter(false);
                   }}
                   className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-medium tabular-nums transition-colors ${
-                    priorityFilter === "all" && sectorFilter === "all"
+                    priorityFilter === "all" && sectorFilter === "all" && !signalOnlyFilter
                       ? "bg-slate-900 text-white"
                       : "bg-slate-100 text-slate-700 hover:bg-slate-200/80"
                   }`}
@@ -3150,6 +3348,23 @@ export default function HomePage() {
                       </button>
                     );
                   })}
+
+                <button
+                  type="button"
+                  aria-pressed={signalOnlyFilter}
+                  onClick={() => setSignalOnlyFilter((v) => !v)}
+                  className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium tabular-nums transition-colors ${
+                    signalOnlyFilter
+                      ? "bg-slate-900 text-white"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200/80"
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${signalAssetsCount > 0 ? "bg-amber-600" : "bg-slate-400"}`}
+                    aria-hidden="true"
+                  />
+                  <span>Sinyal Warga ({signalAssetsCount})</span>
+                </button>
 
                 {activeRegionShelters.length > 0 && (
                   <button
@@ -3216,6 +3431,7 @@ export default function HomePage() {
                         setHazardFilter("all");
                         setSectorFilter("all");
                         setPriorityFilter("all");
+                        setSignalOnlyFilter(false);
                       }}
                       className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
                     >
@@ -3244,7 +3460,6 @@ export default function HomePage() {
                     }
                     if (asset.inspection_status === "ditutup") metaParts.push("Ditutup");
                     else if (asset.inspection_status === "aman") metaParts.push("Aman");
-                    if (asset.road_signals_count > 0) metaParts.push(`${asset.road_signals_count} sinyal`);
 
                     return (
                       <li
@@ -3263,9 +3478,17 @@ export default function HomePage() {
                             <p className="line-clamp-2 text-[13.5px] font-semibold leading-snug tracking-[-0.01em] text-slate-900">
                               {asset.name}
                             </p>
-                            <p className="mt-0.5 truncate text-[11.5px] text-slate-500 tabular-nums">
-                              {metaParts.join(" · ")}
-                            </p>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                              <p className="truncate text-[11.5px] text-slate-500 tabular-nums">
+                                {metaParts.join(" · ")}
+                              </p>
+                              {asset.road_signals_count > 0 && (
+                                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700 tabular-nums ring-1 ring-amber-500/40">
+                                  <span className="h-1.5 w-1.5 rounded-full bg-amber-600" aria-hidden="true" />
+                                  {asset.road_signals_count} sinyal warga
+                                </span>
+                              )}
+                            </div>
                           </div>
 
                           <div className="flex shrink-0 items-center gap-1.5">
@@ -3892,29 +4115,90 @@ export default function HomePage() {
                   </p>
                 )}
 
-                {/* Tombol Utama: Navigasi GPS Real-Time (jika GPS aktif) atau Pratinjau Rute 3D + Simpan Rute Offline */}
-                <div className="flex flex-col gap-2 sm:flex-row">
+                {/* Petunjuk Arah Jalan (Turn-by-Turn OSRM steps=true untuk rute nasional, atau urutan koridor aman Dijkstra Semeru) */}
+                {activeRoute?.reachable && (osrmSteps.length > 0 || (activeRoute.path_names?.length ?? 0) > 1) && (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-slate-900">
+                        {osrmSteps.length > 0
+                          ? "Petunjuk Arah Jalan (Turn-by-Turn)"
+                          : "Urutan Koridor Aman (Graf Lokal)"}
+                      </span>
+                      <span className="text-[10px] text-slate-500">
+                        {osrmSteps.length > 0 ? "OSRM · OpenStreetMap" : "Dijkstra Offline"}
+                      </span>
+                    </div>
+                    {osrmSteps.length > 0 ? (
+                      <>
+                        <ol className="mt-2 space-y-1.5">
+                          {(showAllSteps ? osrmSteps : osrmSteps.slice(0, 4)).map((step, idx) => (
+                            <li key={`${idx}-${step.instruction}`} className="flex items-baseline justify-between gap-2 text-[11.5px]">
+                              <span className="min-w-0 text-slate-700">
+                                <span className="mono-num mr-1.5 font-semibold text-slate-400">{idx + 1}.</span>
+                                {step.instruction}
+                              </span>
+                              {step.distance_m > 0 && (
+                                <span className="mono-num shrink-0 text-[10.5px] font-medium text-slate-500">
+                                  {step.distance_m >= 1000
+                                    ? `${(step.distance_m / 1000).toFixed(1)} km`
+                                    : `${step.distance_m} m`}
+                                </span>
+                              )}
+                            </li>
+                          ))}
+                        </ol>
+                        {osrmSteps.length > 4 && (
+                          <button
+                            type="button"
+                            onClick={() => setShowAllSteps((v) => !v)}
+                            className="mt-2 text-[11px] font-semibold text-slate-700 underline decoration-slate-300 underline-offset-2 hover:text-slate-950"
+                          >
+                            {showAllSteps ? "Ringkas petunjuk arah" : `Lihat semua ${osrmSteps.length} langkah`}
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <p className="mt-1.5 text-[11.5px] leading-relaxed text-slate-700">
+                        {activeRoute.path_names.slice(0, 6).join(" → ")}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* 3 Tombol Aksi Nyata: Mulai Navigasi di Peta + Bagikan ke WhatsApp + Simpan Rute Offline */}
+                <div className="space-y-2">
                   <button
                     type="button"
                     onClick={handleFocusMapNavigation}
                     disabled={!activeRoute?.reachable && !publicGps.active}
-                    className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white transition-[background-color,transform] duration-150 ease-out hover:bg-slate-800 active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-500"
+                    className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white transition-[background-color,transform] duration-150 ease-out hover:bg-slate-800 active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-500"
                   >
                     <MapIcon className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
                     <span>
-                      {publicGps.active ? "Mulai Navigasi GPS Real-Time" : "Lihat Rute 3D di Peta"}
+                      {publicGps.active ? "Mulai Navigasi GPS Real-Time" : "Mulai Navigasi di Peta"}
                     </span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => void saveOfflineRoute()}
-                    disabled={!canSaveOfflineRoute}
-                    className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-900 transition-colors hover:bg-slate-50 disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-500"
-                  >
-                    <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
-                    <span>Simpan Rute Offline</span>
-                  </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={handleShareWhatsApp}
+                      className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-900 transition-colors hover:bg-slate-50"
+                    >
+                      <Share2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" strokeWidth={2} aria-hidden="true" />
+                      <span>Bagikan WhatsApp</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void saveOfflineRoute()}
+                      disabled={!canSaveOfflineRoute}
+                      className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-900 transition-colors hover:bg-slate-50 disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-500"
+                    >
+                      <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                      <span>Simpan Offline</span>
+                    </button>
+                  </div>
                 </div>
 
                 {(offlineRouteStatus || !canSaveOfflineRoute) && (
@@ -4279,6 +4563,7 @@ export default function HomePage() {
             activeRegionId={activeRegionId}
             onSelectRegion={handleSelectRegion}
             onSelectMapEvent={setSelectedMapEvent}
+            onSelectSearchLocation={handleSelectSearchLocation}
             semeruStatusText={officialSummary.statusText}
             selectedAssetId={selectedAssetId}
             hoveredAssetId={hoveredAssetId}
@@ -4410,7 +4695,9 @@ export default function HomePage() {
         onClose={() => setPhotoGallery(null)}
         onUploadPhoto={openOfficer}
       />
-      <div ref={printRoot} className="print-only">{brief && <PrintableBrief brief={brief} />}</div>
+      <div ref={printRoot} className="print-only">
+        {brief && <PrintableBrief brief={brief} shareUrl={buildShareDeepLinkUrl("posko")} />}
+      </div>
     </div>
   );
 }

@@ -121,7 +121,12 @@ describe("National 4-hazard UI & PrintableBrief A4", () => {
         simulation_banner: null,
       },
     };
-    const html = renderToStaticMarkup(createElement(PrintableBrief, { brief }));
+    const html = renderToStaticMarkup(
+      createElement(PrintableBrief, {
+        brief,
+        shareUrl: "https://lokasiaga-tau.vercel.app/?mode=posko&hotspot=volcano_SMR",
+      }),
+    );
     expect(html).toContain("Ringkasan 4 bencana geologi nasional (PVMBG)");
     expect(html).toContain("Gunung Api");
     expect(html).toContain("Gempa Bumi");
@@ -129,6 +134,9 @@ describe("National 4-hazard UI & PrintableBrief A4", () => {
     expect(html).toContain("Gerakan Tanah");
     expect(html).toContain("Tidak melakukan aktivitas di Besuk Kobokan.");
     expect(html).toContain("MAGMA Indonesia, PVMBG");
+    expect(html).toContain("<svg");
+    expect(html).toContain("QR Code LokaSiaga");
+    expect(html).toContain("?mode=posko&amp;hotspot=volcano_SMR");
   });
 
   it("renders national earthquake/tsunami & ground-movement evidence in PoskoEvidence and 5 scenarios in WhatIfPanel", () => {

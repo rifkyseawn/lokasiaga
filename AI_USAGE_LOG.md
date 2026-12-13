@@ -21,7 +21,7 @@ Alat bantu AI (**Google Antigravity** dan konsultasi arsitektur pengembangan) di
 1. **Perancangan & Scaffolding:** menyusun kerangka awal Next.js App Router, skema Drizzle PostgreSQL (`src/db/schema.ts`), script pra-komputasi graf (`scripts/build_data.py`), dan konfigurasi `Dockerfile` / `docker-compose.yml`.
 2. **Implementasi & Refactoring Kode:** membantu penulisan Route Handlers, validasi skema `zod`, mesin Dijkstra TypeScript, integrasi 30 endpoint MAGMA Open API v2 + API pendukung (BMKG, Open-Meteo, OSRM), komponen UI MapLibre GL & Panel Posko/Warga, serta penyimpanan offline Dexie + Service Worker.
 3. **Debugging & Perbaikan UI/UX:** mendiagnosis error build/TypeScript, bug stacking context (`z-index`) peta vs bottom-sheet mobile, perbaikan geometri jalan OSM, penyatuan sistem nasional 4 bencana, dan perombakan tampilan monokrom profesional.
-4. **Penulisan Pengujian & Dokumentasi:** menyusun suite unit & security tests di Vitest (`tests/*.test.ts` — 11 file, 135 kasus uji) serta menyusun dokumentasi (`README.md`, `LICENSES.md`, `HANDOFF.md`, `AI_USAGE_LOG.md`).
+4. **Penulisan Pengujian & Dokumentasi:** menyusun suite unit & security tests di Vitest (`tests/*.test.ts` — 11 file, 138 kasus uji) serta menyusun dokumentasi (`README.md`, `LICENSES.md`, `HANDOFF.md`, `AI_USAGE_LOG.md`).
 
 ---
 
@@ -35,7 +35,7 @@ Alat bantu AI (**Google Antigravity** dan konsultasi arsitektur pengembangan) di
 | **Sprint 4–5** | Peta MapLibre GL 2D/3D, Panel Posko 3/4 tab, modal petugas, alur Warga GPS, integrasi BMKG Nowcast CAP XML. | Uji klik manual desktop & mobile (`390×844`), `tests/sprint5-*.test.ts` & `tests/bmkg-client.test.ts`. |
 | **Sprint 6–7** | Cetak Brief 1 halaman A4 (`PrintableBrief.tsx`), Dexie offline + `/sw.js`, deploy Vercel + Supabase `pg_cron`, uji Docker mandiri. | Verifikasi cetak tepat 1 halaman A4, reload offline di Chrome DevTools, `docker compose up --build`, audit `npm audit --omit=dev`. |
 | **Revisi Nasional & API Lengkap** | Penyatuan 1 sistem nasional 4 bencana, pre-build 660 fasilitas di 48/48 hotspot lintas 5 sektor + 281 desa/kelurahan nyata OSM + 2.648 segmen jalan OSM, tab Pengungsian & Logistik, penyesuaian zona/bobot/panduan per 4 bencana, integrasi 30 endpoint MAGMA + OSRM/Open-Meteo/BMKG dinamis + WMS `GetLegendGraphic`/`GetFeatureInfo`. | Uji manual lintas wilayah (Semeru, Merapi, Marapi, Kerinci, Gunung Talang), `tests/national-hazards.test.ts`, `tests/shelter-logistics.test.ts`, `tests/external-integrations.test.ts`. |
-| **Sprint 8** | Finalisasi `README.md`, `LICENSES.md`, `AI_USAGE_LOG.md`, pembaruan `docs/npm_audit_report.json`. | Audit 0 secret, audit 0 kata lama, `npx vitest run` (11/11 file, 135/135 tes lulus), dan `npm run build` lulus 100%. |
+| **Sprint 8** | Finalisasi `README.md`, `LICENSES.md`, `AI_USAGE_LOG.md`, pembaruan `docs/npm_audit_report.json`. | Audit 0 secret, audit 0 kata lama, `npx vitest run` (11/11 file, 138/138 tes lulus), dan `npm run build` lulus 100%. |
 
 ---
 
