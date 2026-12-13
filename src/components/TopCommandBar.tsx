@@ -60,7 +60,7 @@ export function TopCommandBar({
                 LokaSiaga
               </span>
               <span className="hidden text-xs font-normal text-slate-400 lg:inline">
-                Nasional · Koridor Semeru
+                Nasional · 4 Bencana Geologi
               </span>
             </div>
           </div>

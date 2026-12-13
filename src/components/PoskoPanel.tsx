@@ -4,7 +4,7 @@ import { useId, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { formatWibTimestamp } from "@/lib/format";
 import { extractPoskoEvidence, type EvidenceFeed, type EvidenceField } from "./posko-evidence";
-import type { ApiMeta, PriorityAssetItem } from "./types";
+import type { ApiMeta, NationalHotspotSummary, PriorityAssetItem } from "./types";
 import { CheckboxField } from "./ui/checkbox";
 import { Tabs } from "./ui/tabs";
 import { WhatIfPanel } from "./WhatIfPanel";
@@ -12,6 +12,7 @@ import { WhatIfPanel } from "./WhatIfPanel";
 interface EvidenceProps {
   overview: Record<string, unknown> | null;
   overviewMeta: ApiMeta | null;
+  activeHotspot?: NationalHotspotSummary | null;
 }
 
 export interface PoskoPanelProps extends EvidenceProps {
@@ -21,6 +22,9 @@ export interface PoskoPanelProps extends EvidenceProps {
   activeTab?: PoskoTabKey;
   onTabChange?: (next: PoskoTabKey) => void;
   assets?: PriorityAssetItem[];
+  hotspotAssets?: PriorityAssetItem[];
+  /** Pintasan satu klik ke wilayah graf jalan penuh (G. Semeru) dari tab What-If saat berada di wilayah Radius Bahaya MAGMA */
+  onJumpToFullGraph?: () => void;
 }
 
 export type PoskoTabKey = "priority" | "shelters" | "evidence" | "what-if";
@@ -198,9 +202,9 @@ function NationalFieldBlock({ field }: { field: EvidenceField }) {
   );
 }
 
-export function PoskoEvidence({ overview, overviewMeta }: EvidenceProps) {
+export function PoskoEvidence({ overview, overviewMeta, activeHotspot }: EvidenceProps) {
   const [recExpanded, setRecExpanded] = useState(false);
-  const evidence = extractPoskoEvidence(overview);
+  const evidence = extractPoskoEvidence(overview, activeHotspot);
 
   const [statusSection, varSection, vonaSection, venSection] = evidence.official;
   const allFeeds: Array<EvidenceFeed | undefined> = [
@@ -302,8 +306,41 @@ export function PoskoEvidence({ overview, overviewMeta }: EvidenceProps) {
         )}
       </header>
 
-      {/* 1. Status & Rekomendasi Resmi (Gabungan Status + VAR + VONA + VEN dalam 1 Kartu Bersih) */}
-      {hasOfficialCardContent && (
+      {/* 1. Status & Rekomendasi Resmi — Dinamis untuk Wilayah / Bencana Aktif (Semeru, Merapi, Gempa, Longsor, dll.) */}
+      {evidence.focusIsNonVolcano && evidence.focusSummary ? (
+        <section className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-200/80">
+              <span className="h-1.5 w-1.5 rounded-full bg-amber-600" aria-hidden="true" />
+              <span>{evidence.focusSummary.statusText}</span>
+            </span>
+            <span className="text-[11px] font-medium text-slate-500">Fokus Wilayah Aktif</span>
+          </div>
+          <h3 className="text-[13.5px] font-semibold text-slate-900">{evidence.focusSummary.title}</h3>
+          {evidence.focusSummary.detailLine && (
+            <p className="text-xs leading-relaxed text-slate-700 tabular-nums">
+              {evidence.focusSummary.detailLine}
+            </p>
+          )}
+          {evidence.focusSummary.recommendation && (
+            <div className="space-y-1 border-t border-slate-100 pt-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11.5px] font-semibold text-slate-900">Rekomendasi Resmi PVMBG</span>
+                <button
+                  type="button"
+                  onClick={() => setRecExpanded((v) => !v)}
+                  className="text-[11px] font-medium text-slate-600 underline decoration-slate-300 underline-offset-2 hover:text-slate-900"
+                >
+                  {recExpanded ? "Tampilkan ringkas" : "Baca selengkapnya"}
+                </button>
+              </div>
+              <div className={`${officialText} ${recExpanded ? "" : "line-clamp-4"}`}>
+                {evidence.focusSummary.recommendation}
+              </div>
+            </div>
+          )}
+        </section>
+      ) : hasOfficialCardContent && (
         <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -319,7 +356,7 @@ export function PoskoEvidence({ overview, overviewMeta }: EvidenceProps) {
                 </span>
               )}
             </div>
-            <span className="text-[11px] font-medium text-slate-500">Gunung Semeru</span>
+            <span className="text-[11px] font-medium text-slate-500">{evidence.focusLabel}</span>
           </div>
 
           {officialTimestamps.length > 0 && (
@@ -572,7 +609,18 @@ export function PoskoEvidence({ overview, overviewMeta }: EvidenceProps) {
   );
 }
 
-export function PoskoPanel({ priority, shelters, activeTab, onTabChange, overview, overviewMeta, assets }: PoskoPanelProps) {
+export function PoskoPanel({
+  priority,
+  shelters,
+  activeTab,
+  onTabChange,
+  overview,
+  overviewMeta,
+  assets,
+  activeHotspot,
+  hotspotAssets,
+  onJumpToFullGraph,
+}: PoskoPanelProps) {
   const [internalActive, setInternalActive] = useState<PoskoTabKey>("priority");
   const effectiveTabs = shelters ? fullTabs : baseTabs;
   const active: PoskoTabKey = activeTab ?? internalActive;
@@ -615,7 +663,7 @@ export function PoskoPanel({ priority, shelters, activeTab, onTabChange, overvie
             tabIndex={0}
             className={`ops-scroll min-h-0 flex-1 overflow-y-auto bg-white ${focus}`}
           >
-            <PoskoEvidence overview={overview} overviewMeta={overviewMeta} />
+            <PoskoEvidence overview={overview} overviewMeta={overviewMeta} activeHotspot={activeHotspot} />
           </div>
           <div
             role="tabpanel"
@@ -625,7 +673,14 @@ export function PoskoPanel({ priority, shelters, activeTab, onTabChange, overvie
             tabIndex={0}
             className={`ops-scroll min-h-0 flex-1 overflow-y-auto bg-white ${focus}`}
           >
-            {active === "what-if" && <WhatIfPanel assets={assets} />}
+            {active === "what-if" && (
+              <WhatIfPanel
+                assets={assets}
+                activeHotspot={activeHotspot}
+                hotspotAssets={hotspotAssets}
+                onJumpToFullGraph={onJumpToFullGraph}
+              />
+            )}
           </div>
         </>
       )}

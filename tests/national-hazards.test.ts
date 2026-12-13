@@ -231,7 +231,8 @@ describe("National MAGMA hotspot vital facilities (pre-built OSM + deterministic
       expect(item.total_score).toBeLessThanOrEqual(100);
       expect(["P1", "P2", "P3"]).toContain(item.priority);
       expect(item.distance_to_hazard_km).not.toBeNull();
-      expect(item.distance_to_hazard_km!).toBeLessThanOrEqual(15.1);
+      const maxRadiusKm = item.hotspot_hazard_type === "quake" || item.hotspot_hazard_type === "tsunami" ? 38.1 : 15.1;
+      expect(item.distance_to_hazard_km!).toBeLessThanOrEqual(maxRadiusKm);
       expect(item.osm_source).toBe(OSM_SOURCE_LABEL);
     }
 

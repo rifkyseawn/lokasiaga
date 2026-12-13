@@ -107,15 +107,16 @@ export function ShelterLogisticsPanel({
   }
 
   const corridorTotals = useMemo(() => {
-    const totalEvacuees = shelters.reduce((sum, s) => sum + s.current_evacuees, 0);
-    const totalCapacity = shelters.reduce((sum, s) => sum + s.capacity, 0);
-    const totalVulnerable = shelters.reduce((sum, s) => sum + s.vulnerable_count, 0);
-    const openCount = shelters.filter((s) => s.status === "OPEN").length;
-    const nearFullCount = shelters.filter((s) => s.status === "NEAR_FULL").length;
-    const fullCount = shelters.filter((s) => s.status === "FULL").length;
-    const allUrgent = Array.from(new Set(shelters.flatMap((s) => s.urgent_needs)));
+    const sourceList = visibleList;
+    const totalEvacuees = sourceList.reduce((sum, s) => sum + s.current_evacuees, 0);
+    const totalCapacity = sourceList.reduce((sum, s) => sum + s.capacity, 0);
+    const totalVulnerable = sourceList.reduce((sum, s) => sum + s.vulnerable_count, 0);
+    const openCount = sourceList.filter((s) => s.status === "OPEN").length;
+    const nearFullCount = sourceList.filter((s) => s.status === "NEAR_FULL").length;
+    const fullCount = sourceList.filter((s) => s.status === "FULL").length;
+    const allUrgent = Array.from(new Set(sourceList.flatMap((s) => s.urgent_needs)));
     return { totalEvacuees, totalCapacity, totalVulnerable, openCount, nearFullCount, fullCount, allUrgent };
-  }, [shelters]);
+  }, [visibleList]);
 
   const combinedPlan = useMemo(
     () =>
@@ -152,7 +153,7 @@ export function ShelterLogisticsPanel({
 
   async function handleSaveShelter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!officer || !selectedShelter || selectedShelter.scope !== "corridor" || saving) return;
+    if (!officer || !selectedShelter || saving) return;
     setSaving(true);
     setSaveFeedback(null);
     try {
@@ -455,9 +456,8 @@ export function ShelterLogisticsPanel({
             <p className="text-[10.5px] leading-relaxed text-slate-500">{selectedPlan.disclaimer}</p>
           </section>
 
-          {/* 3. FORM PEMBARUAN DATA POSKO (HANYA PETUGAS LOGIN — PASAL 7.1) */}
-          {selectedShelter.scope === "corridor" && (
-            <section className="rounded-xl border border-slate-200 bg-slate-50/75 p-3.5 text-xs">
+          {/* 3. FORM PEMBARUAN DATA POSKO (HANYA PETUGAS LOGIN — BERLAKU SAMA RATA DI SELURUH INDONESIA — PASAL 7.1) */}
+          <section className="rounded-xl border border-slate-200 bg-slate-50/75 p-3.5 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 font-semibold text-slate-950">
                   <ShieldCheck className="h-4 w-4 text-emerald-700" strokeWidth={2} aria-hidden="true" />
@@ -571,26 +571,31 @@ export function ShelterLogisticsPanel({
                   </button>
                 </div>
               )}
-            </section>
-          )}
+          </section>
         </div>
       </div>
     );
   }
 
-  // MASTER LIST VIEW (ALL SHELTERS + COMBINED SPHERE/BNPB LOGISTICS SUMMARY)
+  // MASTER LIST VIEW (ALL SHELTERS + COMBINED SPHERE/BNPB LOGISTICS SUMMARY — EQUAL FOR SEMERU & ALL NATIONAL HOTSPOTS)
+  const regionTitle = isNationalContext
+    ? visibleList.length > 0 && visibleList.every((s) => s.hotspot_name === visibleList[0].hotspot_name)
+      ? `Pengungsian ${visibleList[0].hotspot_name} (${visibleList.length} titik aman)`
+      : `Pengungsian Indonesia (${visibleList.length} titik aman)`
+    : `Pengungsian G. Semeru (${visibleList.length} titik aman)`;
+
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white">
       {controlsBar}
 
       <div className="ops-scroll min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3.5 pb-16 sm:px-5">
-        {/* Ringkasan Keterisian Pengungsian Koridor */}
-        {!isNationalContext && (
+        {/* Ringkasan Keterisian Pengungsian Wilayah Aktif (sama rata Semeru & Nasional) */}
+        {visibleList.length > 0 && (
           <section className="rounded-xl border border-slate-200/90 bg-slate-50/75 p-3.5 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 font-semibold text-slate-950">
                 <Tent className="h-4 w-4 text-emerald-700" strokeWidth={2} aria-hidden="true" />
-                <span>Pengungsian Koridor Semeru ({shelters.length} titik aman)</span>
+                <span>{regionTitle}</span>
               </span>
               <Badge variant="info" className="text-[10px]">
                 {combinedPlan.evacueeBasisLabel}

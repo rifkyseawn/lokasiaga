@@ -2,8 +2,9 @@ import { z } from "zod";
 import { ApiError, assetId, empty, handle, json, query } from "@/lib/api-input";
 import { requireOfficerWithCsrf } from "@/lib/auth";
 import { magmaResponse } from "@/lib/magma-response";
+import { findHotspotSupplyRoute } from "@/lib/national-routing";
 import { cachedMeta, enrichSemeruSheltersWithSupply, operationalAssets, routingBlocks } from "@/lib/operations";
-import { updateShelterState } from "@/lib/shelter-store";
+import { listNationalShelters, updateShelterState } from "@/lib/shelter-store";
 
 export const runtime = "nodejs";
 
@@ -33,8 +34,17 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     if (!updated) throw new ApiError(404, "Titik pengungsian tidak ditemukan.");
 
     const [rows, meta] = await Promise.all([operationalAssets().catch(() => []), cachedMeta()]);
-    const [enriched] = await enrichSemeruSheltersWithSupply(routingBlocks(rows), [updated]);
 
+    if (updated.scope === "national") {
+      const allNational = await listNationalShelters();
+      const enriched = {
+        ...updated,
+        supply_route: findHotspotSupplyRoute(updated, allNational),
+      };
+      return magmaResponse({ shelter: enriched }, meta);
+    }
+
+    const [enriched] = await enrichSemeruSheltersWithSupply(routingBlocks(rows), [updated]);
     return magmaResponse({ shelter: enriched }, meta);
   });
 }
