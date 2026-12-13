@@ -207,9 +207,17 @@ describe("National MAGMA hotspot vital facilities (pre-built OSM + deterministic
   it("loads a valid, deduplicated, real OSM pre-build dataset under 1.5 MB with ODbL 1.0 attribution", () => {
     const dataset = getNationalHotspotDataset();
     expect(dataset.source).toBe(OSM_SOURCE_LABEL);
-    expect(dataset.hotspot_covered_count).toBeGreaterThanOrEqual(20);
-    expect(dataset.facilities.length).toBeGreaterThanOrEqual(150);
+    expect(dataset.hotspot_covered_count).toBe(dataset.hotspots.length);
+    expect(dataset.hotspot_covered_count).toBeGreaterThanOrEqual(48);
+    expect(dataset.facilities.length).toBeGreaterThanOrEqual(500);
     expect(Buffer.byteLength(JSON.stringify(dataset), "utf8")).toBeLessThan(1_500_000);
+
+    const sectors = new Set(dataset.facilities.map((f) => f.sector));
+    expect(sectors.has("pu_bridge")).toBe(true);
+    expect(sectors.has("health_facility")).toBe(true);
+    expect(sectors.has("pln_substation")).toBe(true);
+    expect(sectors.has("rail_airport")).toBe(true);
+    expect(sectors.has("evacuation_point")).toBe(true);
 
     const osmIds = new Set(dataset.facilities.map((f) => f.osm_id));
     expect(osmIds.size).toBe(dataset.facilities.length);
@@ -231,7 +239,13 @@ describe("National MAGMA hotspot vital facilities (pre-built OSM + deterministic
       expect(item.total_score).toBeLessThanOrEqual(100);
       expect(["P1", "P2", "P3"]).toContain(item.priority);
       expect(item.distance_to_hazard_km).not.toBeNull();
-      const maxRadiusKm = item.hotspot_hazard_type === "quake" || item.hotspot_hazard_type === "tsunami" ? 38.1 : 15.1;
+      // Adaptive disaster-aware radius: offshore coastal quakes/tsunami (<=176 km), island volcanoes/airports (<=56 km), remote landslides (<=46 km)
+      const maxRadiusKm =
+        item.hotspot_hazard_type === "quake" || item.hotspot_hazard_type === "tsunami"
+          ? 176
+          : item.hotspot_hazard_type === "volcano"
+            ? 56
+            : 46;
       expect(item.distance_to_hazard_km!).toBeLessThanOrEqual(maxRadiusKm);
       expect(item.osm_source).toBe(OSM_SOURCE_LABEL);
     }

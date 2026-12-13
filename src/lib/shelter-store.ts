@@ -80,31 +80,38 @@ const BASE_SEMERU_SHELTERS: ShelterRecord[] = (rawSheltersFile.shelters as RawSe
 // In-memory cache/fallback when DB is offline or during unit tests without Postgres
 const memoryOverrides = new Map<string, PersistedShelterOverride>();
 let tableEnsured = false;
+let ensureTableInflight: Promise<boolean> | null = null;
 
 async function ensureShelterStatesTable(): Promise<boolean> {
   if (tableEnsured) return true;
-  try {
-    await db.execute(sql`
-      CREATE TABLE IF NOT EXISTS shelter_states (
-        shelter_id TEXT PRIMARY KEY,
-        capacity INTEGER NOT NULL DEFAULT 0,
-        current_evacuees INTEGER NOT NULL DEFAULT 0,
-        vulnerable_count INTEGER NOT NULL DEFAULT 0,
-        status TEXT NOT NULL DEFAULT 'OPEN',
-        urgent_needs TEXT NOT NULL DEFAULT '[]',
-        officer_note TEXT,
-        updated_by TEXT,
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `);
-    await db.execute(sql`
-      ALTER TABLE shelter_states ADD COLUMN IF NOT EXISTS capacity INTEGER NOT NULL DEFAULT 0
-    `);
-    tableEnsured = true;
-    return true;
-  } catch {
-    return false;
-  }
+  if (ensureTableInflight) return ensureTableInflight;
+  ensureTableInflight = (async () => {
+    try {
+      await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS shelter_states (
+          shelter_id TEXT PRIMARY KEY,
+          capacity INTEGER NOT NULL DEFAULT 0,
+          current_evacuees INTEGER NOT NULL DEFAULT 0,
+          vulnerable_count INTEGER NOT NULL DEFAULT 0,
+          status TEXT NOT NULL DEFAULT 'OPEN',
+          urgent_needs TEXT NOT NULL DEFAULT '[]',
+          officer_note TEXT,
+          updated_by TEXT,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `);
+      await db.execute(sql`
+        ALTER TABLE shelter_states ADD COLUMN IF NOT EXISTS capacity INTEGER NOT NULL DEFAULT 0
+      `);
+      tableEnsured = true;
+      return true;
+    } catch {
+      return false;
+    } finally {
+      ensureTableInflight = null;
+    }
+  })();
+  return ensureTableInflight;
 }
 
 function parseStatus(value: unknown): ShelterStatus {
@@ -127,13 +134,34 @@ function parseStringArray(raw: unknown): string[] {
 
 async function readDbOverrides(): Promise<Map<string, PersistedShelterOverride>> {
   const merged = new Map<string, PersistedShelterOverride>(memoryOverrides);
-  const ready = await ensureShelterStatesTable();
-  if (!ready) return merged;
-  try {
-    const result = await db.execute(sql`
+  const queryRows = () =>
+    db.execute(sql`
       SELECT shelter_id, capacity, current_evacuees, vulnerable_count, status, urgent_needs, officer_note, updated_by, updated_at
       FROM shelter_states
     `);
+
+  let result: unknown;
+  try {
+    result = await queryRows();
+    tableEnsured = true;
+  } catch (err) {
+    // Only run DDL lazily when the table or capacity column does not exist yet
+    const code = (err as { code?: string; cause?: { code?: string } } | null)?.code
+      ?? (err as { cause?: { code?: string } } | null)?.cause?.code;
+    if (code === "42P01" || code === "42703") {
+      const ready = await ensureShelterStatesTable();
+      if (!ready) return merged;
+      try {
+        result = await queryRows();
+      } catch {
+        return merged;
+      }
+    } else {
+      return merged;
+    }
+  }
+
+  try {
     const rows = Array.isArray(result) ? result : (result as { rows?: unknown[] }).rows ?? [];
     for (const rawRow of rows) {
       const row = rawRow as Record<string, unknown>;

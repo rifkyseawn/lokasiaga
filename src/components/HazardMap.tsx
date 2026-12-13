@@ -20,6 +20,7 @@ import {
 import semeruGraphRaw from "../../data/semeru_graph.json";
 import hazardZonesRaw from "../../data/hazard_zones_semeru.json";
 import nationalRoadGeometriesRaw from "../../data/national-road-geometries.json";
+import { getGeologicalHazardProfile } from "@/lib/hazard-profiles";
 import { resolveAssetFieldPhotos } from "./FieldPhotoGallery";
 import type {
   AppMode,
@@ -217,7 +218,7 @@ const nationalRoadEdges = (
 
 function buildCorridorGeoJson(
   disruptedSet: Set<string>,
-  activeHotspot?: NationalHotspotSummary,
+  nationalHotspots: NationalHotspotSummary[] = [],
   nationalAssets: PriorityAssetItem[] = [],
 ): {
   normal: GeoJSON.FeatureCollection;
@@ -266,48 +267,52 @@ function buildCorridorGeoJson(
     }
   }
 
-  // 2. Koridor jalan asli OpenStreetMap (OSRM pre-snapped) untuk wilayah bencana nasional aktif
-  if (activeHotspot) {
-    const hotspotAssets = nationalAssets.filter((a) => a.hotspot_id === activeHotspot.id);
-    const hotspotAssetIdSet = new Set(hotspotAssets.map((a) => a.asset_id));
-    const p1BridgeOrAvoidedSet = new Set<string>([
-      ...disruptedSet,
-      ...hotspotAssets
-        .filter((a) => a.priority === "P1" && a.sector === "pu_bridge")
-        .map((a) => a.asset_id),
-    ]);
-    const coreRadiusKm =
-      activeHotspot.hazard_type === "volcano"
-        ? activeHotspot.severity_level >= 4
-          ? 7.0
-          : activeHotspot.severity_level === 3
-            ? 5.0
-            : 3.5
-        : activeHotspot.hazard_type === "landslide"
-          ? 2.8
-          : 10.0;
+  // 2. Koridor jalan asli OpenStreetMap (OSRM pre-snapped) untuk SEMUA wilayah bencana nasional secara merata
+  if (nationalHotspots.length > 0) {
+    const hotspotById = new Map(nationalHotspots.map((h) => [h.id, h]));
+    const hotspotIdByAssetId = new Map<string, string>();
+    const p1BridgeOrAvoidedSet = new Set<string>(disruptedSet);
+    for (const a of nationalAssets) {
+      if (a.hotspot_id) hotspotIdByAssetId.set(a.asset_id, a.hotspot_id);
+      if (a.priority === "P1" && a.sector === "pu_bridge") {
+        p1BridgeOrAvoidedSet.add(a.asset_id);
+      }
+    }
 
-    let disruptedAdded = 0;
-    let normalAdded = 0;
+    const disruptedCounts = new Map<string, number>();
+    const normalCounts = new Map<string, number>();
 
     for (const [edgeKey, edgeData] of Object.entries(nationalRoadEdges)) {
       if (!Array.isArray(edgeData?.c) || edgeData.c.length < 2) continue;
       const [idA, idB] = edgeKey.split("|");
-      const belongs =
-        edgeKey.includes(activeHotspot.id) ||
-        hotspotAssetIdSet.has(idA) ||
-        hotspotAssetIdSet.has(idB);
-      if (!belongs) continue;
+      let hsId = hotspotIdByAssetId.get(idA) ?? hotspotIdByAssetId.get(idB);
+      if (!hsId) {
+        const prefixMatch = edgeKey.match(/(?:volcano|quake|landslide|tsunami)_[A-Za-z0-9]+/);
+        if (prefixMatch) hsId = prefixMatch[0];
+      }
+      if (!hsId) continue;
+      const hs = hotspotById.get(hsId);
+      if (!hs) continue;
 
-      // Skip long synthetic supply hub connectors from cluttering disrupted hazard roads
       const isHubEdge = idA.startsWith("hub_") || idB.startsWith("hub_");
+      const coreRadiusKm =
+        hs.hazard_type === "volcano"
+          ? hs.severity_level >= 4
+            ? 7.0
+            : hs.severity_level === 3
+              ? 5.0
+              : 3.5
+          : hs.hazard_type === "landslide"
+            ? 3.2
+            : 11.0;
+
       const midPt = edgeData.c[Math.floor(edgeData.c.length / 2)];
       const startPt = edgeData.c[0];
       const endPt = edgeData.c[edgeData.c.length - 1];
       const touchesCore =
-        haversineKmMap(midPt[1], midPt[0], activeHotspot.lat, activeHotspot.lng) <= coreRadiusKm * 1.15 ||
-        haversineKmMap(startPt[1], startPt[0], activeHotspot.lat, activeHotspot.lng) <= coreRadiusKm ||
-        haversineKmMap(endPt[1], endPt[0], activeHotspot.lat, activeHotspot.lng) <= coreRadiusKm;
+        haversineKmMap(midPt[1], midPt[0], hs.lat, hs.lng) <= coreRadiusKm * 1.15 ||
+        haversineKmMap(startPt[1], startPt[0], hs.lat, hs.lng) <= coreRadiusKm ||
+        haversineKmMap(endPt[1], endPt[0], hs.lat, hs.lng) <= coreRadiusKm;
 
       const isDisrupted =
         !isHubEdge &&
@@ -316,7 +321,8 @@ function buildCorridorGeoJson(
       const feature: GeoJSON.Feature = {
         type: "Feature",
         properties: {
-          roadName: activeHotspot.name,
+          roadName: hs.name,
+          hotspotId: hs.id,
           assetId: idA,
           isLaharPath: isDisrupted,
           weightKm: edgeData.d,
@@ -327,12 +333,18 @@ function buildCorridorGeoJson(
         },
       };
 
-      if (isDisrupted && disruptedAdded < 8) {
-        disruptedFeatures.push(feature);
-        disruptedAdded++;
-      } else if (normalAdded < 18) {
-        normalFeatures.push(feature);
-        normalAdded++;
+      if (isDisrupted) {
+        const cur = disruptedCounts.get(hs.id) ?? 0;
+        if (cur < 6) {
+          disruptedFeatures.push(feature);
+          disruptedCounts.set(hs.id, cur + 1);
+        }
+      } else {
+        const cur = normalCounts.get(hs.id) ?? 0;
+        if (cur < 12) {
+          normalFeatures.push(feature);
+          normalCounts.set(hs.id, cur + 1);
+        }
       }
     }
   }
@@ -537,7 +549,7 @@ function buildNationalEventPopupNode(
   return root;
 }
 
-function createSectorSvg(sector: AssetSector, assetId: string): SVGSVGElement {
+function createSectorSvg(sector: AssetSector, assetId: string, facilityType?: string | null, assetName?: string | null): SVGSVGElement {
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
@@ -550,6 +562,7 @@ function createSectorSvg(sector: AssetSector, assetId: string): SVGSVGElement {
   svg.setAttribute("stroke-linejoin", "round");
   svg.setAttribute("aria-hidden", "true");
 
+  const lowerName = (assetName ?? "").toLowerCase();
   const paths: string[] = [];
   if (sector === "pu_bridge") {
     paths.push("M3 15h18", "M5 15V9", "M19 15V9", "M5 12c3.5-4 10.5-4 14 0", "M9 15v-3", "M15 15v-3");
@@ -559,10 +572,12 @@ function createSectorSvg(sector: AssetSector, assetId: string): SVGSVGElement {
     paths.push("M13 2L4 14h7l-1 8 9-12h-7l1-8z");
   } else if (sector === "evacuation_point") {
     paths.push("M12 3 4 7v5c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V7l-8-4z", "M9.5 12.2 11.2 14l3.5-3.8");
-  } else if (assetId.includes("bandara")) {
+  } else if (facilityType === "airport" || assetId.includes("bandara") || lowerName.includes("bandara")) {
     paths.push(
       "M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z",
     );
+  } else if (facilityType === "ferry_port" || lowerName.includes("pelabuhan") || lowerName.includes("dermaga")) {
+    paths.push("M12 5a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z", "M12 5v16", "M5 12H2a10 10 0 0 0 20 0h-3");
   } else {
     paths.push(
       "M8 3h8a4 4 0 0 1 4 4v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a4 4 0 0 1 4-4z",
@@ -1120,36 +1135,62 @@ function makeCirclePolygon(lat: number, lng: number, radiusKm: number, steps = 4
   return ring;
 }
 
-function buildHotspotRadiusGeoJson(hotspot: NationalHotspotSummary | undefined, radiusKm = 15): GeoJSON.FeatureCollection {
-  if (!hotspot) return { type: "FeatureCollection", features: [] };
-  const coreRadiusKm =
-    hotspot.hazard_type === "volcano"
-      ? hotspot.severity_level >= 4
-        ? 7.0
-        : hotspot.severity_level === 3
-          ? 5.0
-          : 3.5
-      : hotspot.hazard_type === "tsunami" || (hotspot.hazard_type === "quake" && hotspot.severity_level >= 3)
-        ? 14.0
-        : hotspot.hazard_type === "quake"
-          ? 9.0
-          : 2.5;
-  const outerRadiusKm = Math.max(radiusKm, coreRadiusKm + 3.5);
-  return {
-    type: "FeatureCollection",
-    features: [
+function buildAllHotspotZonesGeoJson(
+  hotspots: NationalHotspotSummary[],
+  hazardFilter: NationalHazardFilter,
+): GeoJSON.FeatureCollection {
+  if (!hotspots.length) return { type: "FeatureCollection", features: [] };
+  const features: GeoJSON.Feature[] = [];
+  for (const hotspot of hotspots) {
+    if (hazardFilter !== "all") {
+      if (hazardFilter === "quake" && hotspot.hazard_type !== "quake" && hotspot.hazard_type !== "tsunami") continue;
+      if (hazardFilter !== "quake" && hotspot.hazard_type !== hazardFilter) continue;
+    }
+    const coreRadiusKm =
+      hotspot.hazard_type === "volcano"
+        ? hotspot.severity_level >= 4
+          ? 7.0
+          : hotspot.severity_level === 3
+            ? 5.0
+            : 3.5
+        : hotspot.hazard_type === "tsunami" || (hotspot.hazard_type === "quake" && hotspot.severity_level >= 3)
+          ? 14.0
+          : hotspot.hazard_type === "quake"
+            ? 9.0
+            : 3.0;
+    const outerRadiusKm =
+      hotspot.hazard_type === "volcano"
+        ? Math.max(11.0, coreRadiusKm + 4.0)
+        : hotspot.hazard_type === "landslide"
+          ? 8.5
+          : Math.max(18.0, coreRadiusKm + 6.0);
+    const profile = getGeologicalHazardProfile(hotspot.hazard_type);
+    features.push(
       {
         type: "Feature",
-        properties: { id: `${hotspot.id}_outer`, name: hotspot.name, ringType: "outer" },
-        geometry: { type: "Polygon", coordinates: [makeCirclePolygon(hotspot.lat, hotspot.lng, outerRadiusKm)] },
+        properties: {
+          id: `${hotspot.id}_outer`,
+          name: hotspot.name,
+          hazardType: hotspot.hazard_type,
+          ringType: "outer",
+          color: profile.zoneOuterColor,
+        },
+        geometry: { type: "Polygon", coordinates: [makeCirclePolygon(hotspot.lat, hotspot.lng, outerRadiusKm, 36)] },
       },
       {
         type: "Feature",
-        properties: { id: `${hotspot.id}_core`, name: hotspot.name, ringType: "core" },
-        geometry: { type: "Polygon", coordinates: [makeCirclePolygon(hotspot.lat, hotspot.lng, coreRadiusKm)] },
+        properties: {
+          id: `${hotspot.id}_core`,
+          name: hotspot.name,
+          hazardType: hotspot.hazard_type,
+          ringType: "core",
+          color: profile.zoneCoreColor,
+        },
+        geometry: { type: "Polygon", coordinates: [makeCirclePolygon(hotspot.lat, hotspot.lng, coreRadiusKm, 36)] },
       },
-    ],
-  };
+    );
+  }
+  return { type: "FeatureCollection", features };
 }
 
 function haversineKmMap(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -1203,7 +1244,7 @@ export function HazardMap({
   const nationalMarkersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
   const villageMarkersRef = useRef<maplibregl.Marker[]>([]);
   const summitMarkerRef = useRef<maplibregl.Marker | null>(null);
-  const hotspotSummitMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const hotspotSummitMarkersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
   const pointMarkerRef = useRef<maplibregl.Marker | null>(null);
   const radarMarkerRef = useRef<maplibregl.Marker | null>(null);
   const radarLabelMarkerRef = useRef<maplibregl.Marker | null>(null);
@@ -1303,9 +1344,9 @@ export function HazardMap({
     [activeHotspotId, nationalHotspots],
   );
   const corridorsGeoJson = useMemo(
-    () => buildCorridorGeoJson(new Set([...disruptedAssetIds, ...localAvoidedAssetIds]), activeHotspot, nationalAssets),
+    () => buildCorridorGeoJson(new Set([...disruptedAssetIds, ...localAvoidedAssetIds]), nationalHotspots, nationalAssets),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [disruptedKey, activeHotspot, nationalAssets],
+    [disruptedKey, nationalHotspots, nationalAssets],
   );
   const routeGeoJson = useMemo(() => buildRouteGeoJson(activeRoute), [activeRoute]);
   const traveledGeoJson = useMemo(
@@ -1325,8 +1366,8 @@ export function HazardMap({
     [nationalHazards],
   );
   const activeHotspotRadiusGeoJson = useMemo(
-    () => buildHotspotRadiusGeoJson(activeHotspot, 15),
-    [activeHotspot],
+    () => buildAllHotspotZonesGeoJson(nationalHotspots, hazardFilter),
+    [nationalHotspots, hazardFilter],
   );
 
   const userPositionRef = useRef<UserGpsPosition | null>(userPosition);
@@ -1670,20 +1711,22 @@ export function HazardMap({
             id: "layer-active-hotspot-radius-fill",
             type: "fill",
             source: "active-hotspot-radius",
+            minzoom: 7.4,
             paint: {
-              "fill-color": ["case", ["==", ["get", "ringType"], "core"], "#DC2626", "#D97706"],
-              "fill-opacity": ["case", ["==", ["get", "ringType"], "core"], 0.14, 0.045],
+              "fill-color": ["coalesce", ["get", "color"], "#DC2626"],
+              "fill-opacity": ["case", ["==", ["get", "ringType"], "core"], 0.13, 0.045],
             },
           },
           {
             id: "layer-active-hotspot-radius-outline",
             type: "line",
             source: "active-hotspot-radius",
+            minzoom: 7.4,
             paint: {
-              "line-color": ["case", ["==", ["get", "ringType"], "core"], "#B91C1C", "#B45309"],
-              "line-width": ["case", ["==", ["get", "ringType"], "core"], 2.0, 1.4],
+              "line-color": ["coalesce", ["get", "color"], "#B91C1C"],
+              "line-width": ["case", ["==", ["get", "ringType"], "core"], 1.9, 1.3],
               "line-dasharray": [3, 2],
-              "line-opacity": ["case", ["==", ["get", "ringType"], "core"], 0.88, 0.55],
+              "line-opacity": ["case", ["==", ["get", "ringType"], "core"], 0.85, 0.55],
             },
           },
           {
@@ -1727,7 +1770,7 @@ export function HazardMap({
     });
 
     map.on("moveend", () => {
-      if (map.getZoom() >= 9.0) {
+      if (map.getZoom() >= 8.0) {
         setViewportRev((rev) => rev + 1);
       }
     });
@@ -2071,6 +2114,10 @@ export function HazardMap({
         marker.remove();
       }
       nationalMarkersRef.current.clear();
+      for (const marker of hotspotSummitMarkersRef.current.values()) {
+        marker.remove();
+      }
+      hotspotSummitMarkersRef.current.clear();
       map.remove();
       mapRef.current = null;
       setMapReady(false);
@@ -2103,13 +2150,15 @@ export function HazardMap({
     map.setLayoutProperty("layer-pvmbg-wms", "visibility", showWms ? "visible" : "none");
   }, [showWms, mapReady]);
 
-  // 4. Sync Geofence Hazard Zones visibility
+  // 4. Sync Geofence Hazard Zones visibility (Semeru + seluruh zona 4 bencana nasional)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
     const vis = showZones ? "visible" : "none";
     map.setLayoutProperty("layer-zones-fill", "visibility", vis);
     map.setLayoutProperty("layer-zones-outline", "visibility", vis);
+    map.setLayoutProperty("layer-active-hotspot-radius-fill", "visibility", vis);
+    map.setLayoutProperty("layer-active-hotspot-radius-outline", "visibility", vis);
   }, [showZones, mapReady]);
 
   // 5. Sync Corridor network visibility & disrupted data
@@ -2451,7 +2500,7 @@ export function HazardMap({
       btn.style.lineHeight = "1";
       btn.style.transform = isSelected ? "scale(1.12)" : isHovered ? "scale(1.06)" : "scale(1)";
 
-      const svg = createSectorSvg(asset.sector, asset.asset_id);
+      const svg = createSectorSvg(asset.sector, asset.asset_id, asset.facility_type, asset.name);
       svg.style.color = st.iconColor;
       btn.appendChild(svg);
 
@@ -2483,7 +2532,7 @@ export function HazardMap({
     }
   }, [assets, selectedAssetId, hoveredAssetId, mapReady]);
 
-  // 10b. Sync Active National Hotspot 15 km Radius Ring GeoJSON + Sleek Summit/Center Label Pill (sama seperti G. Semeru)
+  // 10b. Sync All National 4-Hazard Zones GeoJSON + Clickable Viewport Summit/Epicenter Label Pills (sama merata seperti G. Semeru)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
@@ -2491,54 +2540,82 @@ export function HazardMap({
       activeHotspotRadiusGeoJson,
     );
 
-    hotspotSummitMarkerRef.current?.remove();
-    hotspotSummitMarkerRef.current = null;
+    for (const m of hotspotSummitMarkersRef.current.values()) {
+      m.remove();
+    }
+    hotspotSummitMarkersRef.current.clear();
 
-    if (activeHotspot) {
-      const el = document.createElement("div");
-      el.style.zIndex = "15";
-      el.className =
-        "pointer-events-none flex items-center gap-1.5 rounded-full bg-slate-950/90 px-2.5 py-1 text-[10.5px] font-semibold tracking-tight text-white shadow-md ring-1 ring-white/15";
+    if (isNationalZoom && !activeHotspot) return;
+
+    const bounds = map.getBounds();
+    const padLat = 0.25;
+    const padLng = 0.25;
+    const south = bounds.getSouth() - padLat;
+    const north = bounds.getNorth() + padLat;
+    const west = bounds.getWest() - padLng;
+    const east = bounds.getEast() + padLng;
+
+    const visibleHotspots = nationalHotspots
+      .filter((hs) => {
+        if (hazardFilter !== "all") {
+          if (hazardFilter === "quake" && hs.hazard_type !== "quake" && hs.hazard_type !== "tsunami") return false;
+          if (hazardFilter !== "quake" && hs.hazard_type !== hazardFilter) return false;
+        }
+        if (activeHotspot && hs.id === activeHotspot.id) return true;
+        return hs.lat >= south && hs.lat <= north && hs.lng >= west && hs.lng <= east;
+      })
+      .slice(0, 14);
+
+    for (const hs of visibleHotspots) {
+      const isSelectedHs = activeHotspot?.id === hs.id;
+      const el = document.createElement("button");
+      el.type = "button";
+      el.style.zIndex = isSelectedHs ? "22" : "15";
+      el.className = `pointer-events-auto flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[10.5px] font-semibold tracking-tight text-white shadow-md ring-1 transition-colors ${
+        isSelectedHs
+          ? "bg-slate-950 ring-white/40"
+          : "bg-slate-900/88 ring-white/15 hover:bg-slate-950"
+      }`;
       const indicator = document.createElement("span");
-      if (activeHotspot.hazard_type === "volcano") {
+      if (hs.hazard_type === "volcano") {
         indicator.style.display = "inline-block";
         indicator.style.width = "0";
         indicator.style.height = "0";
         indicator.style.borderLeft = "4px solid transparent";
         indicator.style.borderRight = "4px solid transparent";
         indicator.style.borderBottom =
-          activeHotspot.severity_level >= 3 ? "7px solid #EF4444" : "7px solid #F59E0B";
+          hs.severity_level >= 3 ? "7px solid #EF4444" : "7px solid #F59E0B";
       } else {
         indicator.style.display = "inline-block";
         indicator.style.width = "6px";
         indicator.style.height = "6px";
         indicator.style.borderRadius = "9999px";
         indicator.style.backgroundColor =
-          activeHotspot.hazard_type === "tsunami"
+          hs.hazard_type === "tsunami"
             ? "#38BDF8"
-            : activeHotspot.hazard_type === "quake"
+            : hs.hazard_type === "quake"
               ? "#FB923C"
               : "#F59E0B";
       }
       const txt = document.createElement("span");
-      txt.textContent = activeHotspot.name.length > 28 ? `${activeHotspot.name.slice(0, 26)}…` : activeHotspot.name;
+      txt.textContent = hs.name.length > 26 ? `${hs.name.slice(0, 24)}…` : hs.name;
       el.append(indicator, txt);
+      el.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        setEffectiveRegionRef.current(hs.id);
+      });
 
-      hotspotSummitMarkerRef.current = new maplibregl.Marker({
+      const marker = new maplibregl.Marker({
         element: el,
         anchor: "bottom",
         offset: [0, -10],
         subpixelPositioning: true,
       })
-        .setLngLat([activeHotspot.lng, activeHotspot.lat])
+        .setLngLat([hs.lng, hs.lat])
         .addTo(map);
+      hotspotSummitMarkersRef.current.set(hs.id, marker);
     }
-
-    return () => {
-      hotspotSummitMarkerRef.current?.remove();
-      hotspotSummitMarkerRef.current = null;
-    };
-  }, [activeHotspot, activeHotspotRadiusGeoJson, mapReady]);
+  }, [activeHotspot, activeHotspotRadiusGeoJson, nationalHotspots, hazardFilter, isNationalZoom, viewportRev, mapReady]);
 
   // 10c. Render National MAGMA Hotspot Vital Facilities strictly when zoom >= 9.0 (NEVER flood national zoom < 9)
   useEffect(() => {
@@ -2606,7 +2683,7 @@ export function HazardMap({
       btn.style.lineHeight = "1";
       btn.style.transform = isSelected ? "scale(1.12)" : isHovered ? "scale(1.06)" : "scale(1)";
 
-      const svg = createSectorSvg(asset.sector, asset.asset_id);
+      const svg = createSectorSvg(asset.sector, asset.asset_id, asset.facility_type, asset.name);
       svg.style.color = st.iconColor;
       btn.appendChild(svg);
 
@@ -2688,7 +2765,7 @@ export function HazardMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedAssetId, assets, nationalAssets, localAvoidedKey, canUploadPhoto, suppressPopups, activeRoute, effective3D, mapReady]);
 
-  // 10d. Render Safe Evacuation Shelters / Titik Pengungsian (ikon tenda hijau + badge keterisian, nol goyang)
+  // 10d. Render Safe Evacuation Shelters / Titik Pengungsian (merata untuk Semeru & seluruh wilayah nasional di viewport)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
@@ -2699,11 +2776,31 @@ export function HazardMap({
     shelterMarkersRef.current.clear();
 
     if (!showShelters || !shelters.length) return;
+    if (isNationalZoom && !effectiveRegionId) return;
 
-    for (const shelter of shelters) {
+    const bounds = map.getBounds();
+    const padLat = 0.14;
+    const padLng = 0.14;
+    const south = bounds.getSouth() - padLat;
+    const north = bounds.getNorth() + padLat;
+    const west = bounds.getWest() - padLng;
+    const east = bounds.getEast() + padLng;
+
+    const hotspotTypeById = new Map(nationalHotspots.map((h) => [h.id, h.hazard_type]));
+    const visibleShelters = shelters
+      .filter((s) => {
+        if (s.id === selectedShelterId) return true;
+        if (activeHotspotId && s.hotspot_id === activeHotspotId) return true;
+        return s.lat >= south && s.lat <= north && s.lng >= west && s.lng <= east;
+      })
+      .slice(0, 36);
+
+    for (const shelter of visibleShelters) {
       const isSelected = shelter.id === selectedShelterId;
       const isFull = shelter.status === "FULL";
       const isNearFull = shelter.status === "NEAR_FULL";
+      const shelterHazard = shelter.hotspot_id ? hotspotTypeById.get(shelter.hotspot_id) : "volcano";
+      const hazardProfile = getGeologicalHazardProfile(shelterHazard);
 
       const wrapper = document.createElement("div");
       wrapper.style.lineHeight = "0";
@@ -2713,7 +2810,7 @@ export function HazardMap({
       btn.type = "button";
       btn.setAttribute(
         "aria-label",
-        `Pengungsian ${shelter.name} (${shelter.current_evacuees} dari ${shelter.capacity} jiwa)`,
+        `${hazardProfile.shelterRole} ${shelter.name} (${shelter.current_evacuees} dari ${shelter.capacity} jiwa)`,
       );
       btn.style.display = "inline-flex";
       btn.style.alignItems = "center";
@@ -2752,7 +2849,7 @@ export function HazardMap({
             ? `${shelter.current_evacuees.toLocaleString("id-ID")} jiwa`
             : shelter.capacity > 0
               ? `Kap. ${shelter.capacity.toLocaleString("id-ID")}`
-              : "Posko Aman";
+              : hazardProfile.shelterShortBadge;
       btn.appendChild(label);
 
       btn.addEventListener("click", (ev) => {
@@ -2769,12 +2866,9 @@ export function HazardMap({
       })
         .setLngLat([shelter.lng, shelter.lat])
         .addTo(map);
-      if (isNationalZoomRef.current && !effectiveRegionId) {
-        marker.getElement().style.display = "none";
-      }
       shelterMarkersRef.current.set(shelter.id, marker);
     }
-  }, [shelters, selectedShelterId, showShelters, effectiveRegionId, mapReady]);
+  }, [shelters, nationalHotspots, selectedShelterId, showShelters, effectiveRegionId, activeHotspotId, isNationalZoom, viewportRev, mapReady]);
 
   // 11b. Popup & framing for selected Shelter
   useEffect(() => {
@@ -3233,8 +3327,20 @@ export function HazardMap({
                   <span>Putus / alur lahar</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="inline-block h-2.5 w-4 rounded-xs border border-dashed border-p2-fg bg-p2-bg" />
-                  <span>Zona geofence</span>
+                  <span className="inline-block h-2.5 w-4 rounded-xs border border-dashed border-[#DC2626] bg-red-50" />
+                  <span>Zona KRB Gunung Api</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="inline-block h-2.5 w-4 rounded-xs border border-dashed border-[#EA580C] bg-orange-50" />
+                  <span>Zona Guncangan Gempa</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="inline-block h-2.5 w-4 rounded-xs border border-dashed border-[#0284C7] bg-sky-50" />
+                  <span>Zona Pesisir / Tsunami</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="inline-block h-2.5 w-4 rounded-xs border border-dashed border-[#92400E] bg-amber-50" />
+                  <span>Zona Gerakan Tanah</span>
                 </div>
                 <div className="my-1 border-t border-slate-100" />
                 <p className="text-[10px] font-semibold text-slate-400">Nasional Indonesia (PVMBG)</p>

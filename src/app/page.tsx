@@ -31,6 +31,7 @@ import {
 import semeruGraphRaw from "../../data/semeru_graph.json";
 import hazardZonesRaw from "../../data/hazard_zones_semeru.json";
 import { extractNationalHazards } from "@/lib/national-hazards";
+import { getGeologicalHazardProfile } from "@/lib/hazard-profiles";
 import { mapHazardFilterToLogisticsType, type LogisticsHazardType } from "@/lib/logistics-engine";
 import { ComplianceBanner } from "@/components/ComplianceBanner";
 import { ComplianceFooter } from "@/components/ComplianceFooter";
@@ -806,6 +807,11 @@ export default function HomePage() {
       setSelectedAssetId(null);
       setBridgeImpact(null);
       setHighlightedPoint(null);
+      if (shelter.scope === "national" && shelter.hotspot_id) {
+        setActiveRegionId(shelter.hotspot_id);
+      } else {
+        setActiveRegionId(SEMERU_REGION_ID);
+      }
       if (mode === "posko") {
         setPoskoTab("shelters");
         routeRequest.current.cancel();
@@ -1682,7 +1688,6 @@ export default function HomePage() {
       SECTOR_OPTIONS.filter((opt) => {
         if (opt.id === "all") return true;
         if (opt.id === "evacuation_point") return isNationalAssetContext || sectorCounts.evacuation_point > 0;
-        if (opt.id === "rail_airport") return !isNationalAssetContext || sectorCounts.rail_airport > 0;
         return true;
       }),
     [isNationalAssetContext, sectorCounts],
@@ -1778,14 +1783,9 @@ export default function HomePage() {
     if (mode === "public" && selectedCitizenHotspotId) {
       return nationalShelters.filter((s) => s.hotspot_id === selectedCitizenHotspotId);
     }
-    if (activeHotspotId) {
-      return nationalShelters.filter((s) => s.hotspot_id === activeHotspotId);
-    }
-    if (isSemeruRegion || (mode === "public" && !selectedCitizenHotspotId)) {
-      return shelters;
-    }
-    return [];
-  }, [mode, selectedCitizenHotspotId, activeHotspotId, isSemeruRegion, nationalShelters, shelters]);
+    // Di Mode Posko & overview, kirim SELURUH shelter (Semeru + seluruh 48 wilayah nasional) agar saat user pan/zoom ke Merapi/daerah lain pil hijau langsung tampil merata (dicull otomatis ke viewport di HazardMap)
+    return [...shelters, ...nationalShelters];
+  }, [mode, selectedCitizenHotspotId, nationalShelters, shelters]);
 
   const activeRegionShelters = useMemo(() => {
     if (!isNationalAssetContext) return shelters;
@@ -2313,15 +2313,20 @@ export default function HomePage() {
                             {selectedAsset.hotspot_name ?? "Titik Bahaya MAGMA"}
                           </p>
                           <p className="mt-0.5 text-[11px] text-slate-500">
-                            {selectedAsset.hotspot_status_text ?? "Status aktif PVMBG"} · Radius evaluasi 15 km
+                            {selectedAsset.hotspot_status_text ?? "Status aktif PVMBG"} ·{" "}
+                            {getGeologicalHazardProfile(selectedAsset.hotspot_hazard_type).operationalFocus}
                           </p>
                         </div>
                         <span className="shrink-0 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-900 ring-1 ring-slate-200 tabular-nums">
                           {selectedAsset.distance_to_hazard_km !== null && selectedAsset.distance_to_hazard_km !== undefined
                             ? `${selectedAsset.distance_to_hazard_km.toFixed(1)} km`
-                            : "≤15 km"}
+                            : "Radius MAGMA"}
                         </span>
                       </div>
+
+                      <p className="text-[11px] leading-snug text-slate-600">
+                        {getGeologicalHazardProfile(selectedAsset.hotspot_hazard_type).criticalSectorsNote}
+                      </p>
 
                       {selectedAsset.official_recommendation && (
                         <CollapsibleCard
@@ -3325,14 +3330,19 @@ export default function HomePage() {
                     </dl>
                   </div>
                 ) : selectedCitizenHotspot ? (
-                  <div className="flex flex-wrap items-center gap-1.5 rounded-lg bg-white/85 px-2.5 py-2 text-[11px] text-slate-800 ring-1 ring-slate-900/6">
-                    <span className="font-semibold text-slate-950">{selectedCitizenHotspot.name}</span>
-                    <Badge
-                      variant={selectedCitizenHotspot.severity_level >= 3 ? "critical" : "warning"}
-                      className="px-2 py-0 text-[10px]"
-                    >
-                      {selectedCitizenHotspot.status_text}
-                    </Badge>
+                  <div className="space-y-1 rounded-lg bg-white/85 px-2.5 py-2 text-[11px] text-slate-800 ring-1 ring-slate-900/6">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-semibold text-slate-950">{selectedCitizenHotspot.name}</span>
+                      <Badge
+                        variant={selectedCitizenHotspot.severity_level >= 3 ? "critical" : "warning"}
+                        className="px-2 py-0 text-[10px]"
+                      >
+                        {selectedCitizenHotspot.status_text}
+                      </Badge>
+                    </div>
+                    <p className="text-[10.5px] text-slate-600">
+                      {getGeologicalHazardProfile(selectedCitizenHotspot.hazard_type).operationalFocus}
+                    </p>
                   </div>
                 ) : (
                   <div className="flex flex-wrap items-center gap-1.5 rounded-lg bg-white/85 px-2.5 py-2 text-[11px] text-slate-800 ring-1 ring-slate-900/6">
@@ -3469,7 +3479,9 @@ export default function HomePage() {
                       Rute Keluar Aman &amp; Aksi Peta
                     </h2>
                     <p className="text-[11.5px] text-slate-500">
-                      Menghindari ruas ditutup petugas, alur lahar (indga &ge; 3), dan ruas yang kamu tandai.
+                      {selectedCitizenHotspot
+                        ? getGeologicalHazardProfile(selectedCitizenHotspot.hazard_type).evacuationGuidance
+                        : "Menghindari ruas ditutup petugas, alur lahar (indga ≥ 3), dan ruas yang kamu tandai."}
                     </p>
                   </div>
                 </div>

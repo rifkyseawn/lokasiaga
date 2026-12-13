@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ChevronDown, Play } from "lucide-react";
+import { getGeologicalHazardProfile } from "@/lib/hazard-profiles";
 import { Button } from "./ui/button";
 import { CheckboxField } from "./ui/checkbox";
 import { Select, type SelectOption } from "./ui/select";
@@ -341,15 +342,17 @@ export function WhatIfPanel({ assets, activeHotspot, hotspotAssets, onJumpToFull
     : [];
   const activeRegionId = activeHotspot?.id ?? null;
 
-  // Reset selected cuts & result cleanly when switching active disaster region
+  // Reset selected cuts, default scenario matching the active hazard type, & result cleanly when switching active disaster region
   if (syncedHotspotId !== activeRegionId) {
     setSyncedHotspotId(activeRegionId);
     setResult(null);
     setViewStep("input");
     setError(null);
     if (activeHotspot) {
+      setScenario(getGeologicalHazardProfile(activeHotspot.hazard_type).defaultWhatIfScenario);
       setCuts(regionalBridges.length > 0 ? [regionalBridges[0].asset_id] : []);
     } else {
+      setScenario("bridge_cut");
       setCuts(["bridge_gladak_perak"]);
     }
   }
@@ -358,6 +361,36 @@ export function WhatIfPanel({ assets, activeHotspot, hotspotAssets, onJumpToFull
     ? regionalBridges.map((b) => ({ id: b.asset_id, label: b.name }))
     : bridgeOptions.map((id) => ({ id, label: bridgeLabel(id, assets) }));
   const allCombinedAssets = activeHotspot ? [...(hotspotAssets ?? []), ...(assets ?? [])] : assets;
+  const activeHazardProfile = activeHotspot ? getGeologicalHazardProfile(activeHotspot.hazard_type) : null;
+  const contextualScenarioOptions: SelectOption<Scenario>[] = activeHotspot
+    ? [
+        {
+          value: "bridge_cut",
+          label: `Putus akses jembatan · ${activeHotspot.name}`,
+          description: `Uji isolasi rute & pengalihan jika jembatan utama sekitar ${activeHotspot.name} ditutup`,
+        },
+        {
+          value: "vona_red_west",
+          label: "VONA RED, sebaran abu vulkanik",
+          description: "Uji dampak abu vulkanik terhadap bandara, stasiun, & jalur evakuasi",
+        },
+        {
+          value: "quake_m65",
+          label: "Gempa M 6,5 & Risiko Tsunami",
+          description: `Uji guncangan gempa kuat & evakuasi pesisir/dataran tinggi wilayah ${activeHotspot.name}`,
+        },
+        {
+          value: "landslide_piket_nol",
+          label: `Gerakan Tanah / Longsor · ${activeHotspot.name}`,
+          description: `Uji longsor lereng & pemutusan jalan saat hujan deras di ${activeHotspot.name}`,
+        },
+        {
+          value: "zone_entry_semeru",
+          label: `Uji masuk zona bahaya · ${activeHotspot.name}`,
+          description: `Uji alarm zona bahaya & rute keluar menuju ${activeHazardProfile?.shelterRole ?? "posko aman"}`,
+        },
+      ]
+    : scenarioOptions;
 
   useEffect(() => () => request.current?.abort(), []);
 
@@ -431,13 +464,18 @@ export function WhatIfPanel({ assets, activeHotspot, hotspotAssets, onJumpToFull
       {activeHotspot && (
         <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50/75 px-3 py-2.5 text-xs text-slate-700">
           <div className="flex items-start justify-between gap-2">
-            <p className="leading-snug">
-              <span className="font-semibold text-slate-900">{activeHotspot.name}</span> menggunakan model{" "}
-              <span className="font-medium text-slate-900">Radius Bahaya MAGMA</span> (simulasi rute lokal &amp;
-              logistik aktif di wilayah ini).
-            </p>
+            <div className="min-w-0 space-y-0.5">
+              <p className="leading-snug">
+                <span className="font-semibold text-slate-900">{activeHotspot.name}</span> ·{" "}
+                <span className="font-medium text-slate-700">{activeHazardProfile?.operationalFocus}</span>{" "}
+                (model <span className="font-medium text-slate-900">Radius Bahaya MAGMA</span>).
+              </p>
+              <p className="text-[11px] text-slate-500">
+                {activeHazardProfile?.evacuationGuidance}
+              </p>
+            </div>
             <span className="shrink-0 rounded-full bg-slate-200/80 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
-              Radius MAGMA
+              {activeHazardProfile?.shortLabel ?? "MAGMA"}
             </span>
           </div>
           {onJumpToFullGraph && (
@@ -490,7 +528,7 @@ export function WhatIfPanel({ assets, activeHotspot, hotspotAssets, onJumpToFull
             <Select
               id={selectId}
               value={scenario}
-              options={scenarioOptions}
+              options={contextualScenarioOptions}
               disabled={busy}
               ariaLabel="Skenario simulasi"
               onValueChange={(next) => {

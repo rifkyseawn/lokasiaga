@@ -87,19 +87,42 @@ function severityScore(
   return 10;
 }
 
-function proximityScore(distanceKm: number): number {
+function proximityScore(
+  distanceKm: number,
+  hazardType: "volcano" | "quake" | "tsunami" | "landslide" = "volcano",
+): number {
+  // Gempa bumi & potensi tsunami memiliki radius guncangan/pesisir jauh lebih luas (episentrum sering lepas pantai)
+  if (hazardType === "quake" || hazardType === "tsunami") {
+    if (distanceKm <= 12.0) return 30;
+    if (distanceKm <= 25.0) return 25;
+    if (distanceKm <= 45.0) return 20;
+    if (distanceKm <= 75.0) return 15;
+    if (distanceKm <= 115.0) return 11;
+    return 7;
+  }
+  // Gunung api & gerakan tanah terkonsentrasi pada radius inti 3–15 km + koridor lereng/sungai hingga ~30 km
   if (distanceKm <= 3.0) return 30;
   if (distanceKm <= 6.0) return 25;
-  if (distanceKm <= 9.0) return 20;
-  if (distanceKm <= 12.0) return 14;
-  if (distanceKm <= 15.0) return 9;
-  return 4;
+  if (distanceKm <= 10.0) return 20;
+  if (distanceKm <= 15.0) return 15;
+  if (distanceKm <= 24.0) return 10;
+  return 6;
 }
 
 /**
- * Bobot kritikalitas deterministik jenis fasilitas vital (RS & Jembatan Utama > Puskesmas/Gardu > Titik Kumpul).
+ * Bobot kritikalitas deterministik jenis fasilitas vital disesuaikan dengan karakteristik 4 bencana geologi
+ * (0% AI/LLM):
+ * - Gunung Api: jembatan alur lahar, RS, bandara/stasiun (abu VONA), Puskesmas, gardu PLN, posko luar KRB.
+ * - Gempa Bumi: RS trauma & jembatan arteri tertinggi, lintasan rel/bandara, gardu PLN, titik kumpul terbuka.
+ * - Tsunami: pelabuhan/feri pesisir, jembatan akses pantai-dataran tinggi, RS, titik evakuasi tinggi (TEA).
+ * - Gerakan Tanah: jembatan/ruas jalan lereng tertinggi, gardu PLN, RS/Puskesmas, posko relokasi datar.
  */
-function facilityCriticalityScore(facilityType: string, sector: AssetSector): {
+function facilityCriticalityScore(
+  facilityType: string,
+  sector: AssetSector,
+  hazardType: "volcano" | "quake" | "tsunami" | "landslide" = "volcano",
+  vonaActive = false,
+): {
   total: number;
   infraWeight: number;
   serviceWeight: number;
@@ -107,24 +130,106 @@ function facilityCriticalityScore(facilityType: string, sector: AssetSector): {
 } {
   switch (facilityType) {
     case "hospital":
-      return { total: 35, infraWeight: 12, serviceWeight: 23, label: "Rumah Sakit rujukan (OSM)" };
+      return {
+        total: hazardType === "quake" ? 35 : hazardType === "landslide" ? 32 : 35,
+        infraWeight: 12,
+        serviceWeight: hazardType === "landslide" ? 20 : 23,
+        label:
+          hazardType === "quake"
+            ? "Rumah Sakit rujukan trauma pasca-gempa (OSM)"
+            : "Rumah Sakit rujukan (OSM)",
+      };
     case "major_bridge":
-      return { total: 33, infraWeight: 23, serviceWeight: 10, label: "Jembatan jalan utama/nasional (OSM)" };
+      return {
+        total: hazardType === "landslide" || hazardType === "tsunami" ? 35 : 33,
+        infraWeight: hazardType === "landslide" ? 25 : 23,
+        serviceWeight: 10,
+        label:
+          hazardType === "landslide"
+            ? "Jembatan & ruas jalan lereng utama (OSM)"
+            : hazardType === "tsunami"
+              ? "Jembatan akses pantai–dataran tinggi (OSM)"
+              : "Jembatan jalan utama/nasional (OSM)",
+      };
+    case "airport":
+      return {
+        total: hazardType === "volcano" && vonaActive ? 32 : hazardType === "quake" ? 29 : 26,
+        infraWeight: 18,
+        serviceWeight: hazardType === "volcano" && vonaActive ? 14 : 8,
+        label:
+          hazardType === "volcano"
+            ? "Bandara / operasional penerbangan terdampak abu VONA (OSM)"
+            : "Bandara / akses udara logistik darurat (OSM)",
+      };
+    case "ferry_port":
+      return {
+        total: hazardType === "tsunami" ? 33 : hazardType === "quake" ? 27 : 24,
+        infraWeight: 19,
+        serviceWeight: hazardType === "tsunami" ? 14 : 8,
+        label:
+          hazardType === "tsunami"
+            ? "Pelabuhan pesisir / simpul evakuasi laut (OSM)"
+            : "Pelabuhan penyeberangan / suplai maritim (OSM)",
+      };
+    case "rail_station":
+      return {
+        total: hazardType === "quake" ? 28 : 24,
+        infraWeight: 16,
+        serviceWeight: hazardType === "quake" ? 12 : 8,
+        label:
+          hazardType === "quake"
+            ? "Stasiun kereta api — cek kelayakan lintasan pasca-gempa (OSM)"
+            : "Stasiun kereta api / transportasi publik (OSM)",
+      };
     case "clinic":
       return { total: 25, infraWeight: 8, serviceWeight: 17, label: "Puskesmas / klinik kesehatan (OSM)" };
     case "secondary_bridge":
-      return { total: 24, infraWeight: 17, serviceWeight: 7, label: "Jembatan jalan provinsi/sekunder (OSM)" };
+      return {
+        total: hazardType === "landslide" ? 27 : 24,
+        infraWeight: hazardType === "landslide" ? 20 : 17,
+        serviceWeight: 7,
+        label:
+          hazardType === "landslide"
+            ? "Jembatan jalan penghubung lereng (OSM)"
+            : "Jembatan jalan provinsi/sekunder (OSM)",
+      };
     case "substation":
-      return { total: 24, infraWeight: 18, serviceWeight: 6, label: "Gardu listrik / utilitas PLN (OSM)" };
+      return {
+        total: hazardType === "quake" || hazardType === "landslide" ? 26 : 24,
+        infraWeight: 19,
+        serviceWeight: hazardType === "quake" || hazardType === "landslide" ? 7 : 5,
+        label: "Gardu / pembangkit listrik PLN (OSM)",
+      };
     case "assembly_point":
-      return { total: 16, infraWeight: 5, serviceWeight: 11, label: "Titik kumpul evakuasi (OSM)" };
+      return {
+        total: hazardType === "tsunami" ? 26 : hazardType === "quake" ? 19 : 17,
+        infraWeight: 6,
+        serviceWeight: hazardType === "tsunami" ? 20 : 11,
+        label:
+          hazardType === "tsunami"
+            ? "Titik Evakuasi Dataran Tinggi / TEA (OSM)"
+            : hazardType === "quake"
+              ? "Titik kumpul ruang terbuka aman reruntuhan (OSM)"
+              : hazardType === "landslide"
+                ? "Posko relokasi / area datar stabil (OSM)"
+                : "Titik kumpul / posko evakuasi luar KRB (OSM)",
+      };
     case "school_shelter":
-      return { total: 13, infraWeight: 4, serviceWeight: 9, label: "Sekolah / titik evakuasi alternatif (OSM)" };
+      return {
+        total: hazardType === "tsunami" ? 20 : 14,
+        infraWeight: 4,
+        serviceWeight: hazardType === "tsunami" ? 16 : 10,
+        label:
+          hazardType === "tsunami"
+            ? "Sekolah / titik evakuasi sementara (OSM)"
+            : "Sekolah / titik evakuasi alternatif (OSM)",
+      };
     default:
       if (sector === "health_facility") return { total: 25, infraWeight: 8, serviceWeight: 17, label: "Fasilitas kesehatan (OSM)" };
       if (sector === "pu_bridge") return { total: 26, infraWeight: 18, serviceWeight: 8, label: "Jembatan utama (OSM)" };
       if (sector === "pln_substation") return { total: 24, infraWeight: 18, serviceWeight: 6, label: "Gardu listrik (OSM)" };
-      return { total: 15, infraWeight: 5, serviceWeight: 10, label: "Fasilitas evakuasi (OSM)" };
+      if (sector === "rail_airport") return { total: 26, infraWeight: 17, serviceWeight: 9, label: "Simpul rel / bandara / pelabuhan (OSM)" };
+      return { total: 16, infraWeight: 5, serviceWeight: 11, label: "Fasilitas evakuasi (OSM)" };
   }
 }
 
@@ -301,10 +406,10 @@ export function scoreNationalHotspotFacilities(
       0,
       30,
     );
-    const proxPts = proximityScore(distKm);
+    const proxPts = proximityScore(distKm, hazardType);
     const vonaVenBonus = hsMeta?.vonaActive || hsMeta?.venActive ? 5 : 0;
     const p2Proximity = clamp(proxPts + vonaVenBonus, 0, 35);
-    const crit = facilityCriticalityScore(fac.facility_type, fac.sector);
+    const crit = facilityCriticalityScore(fac.facility_type, fac.sector, hazardType, Boolean(hsMeta?.vonaActive));
     const p3Criticality = clamp(crit.total, 0, 35);
 
     const totalScore = clamp(p1Severity + p2Proximity + p3Criticality, 0, 100);

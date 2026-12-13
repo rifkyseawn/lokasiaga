@@ -21,12 +21,16 @@ const OVERPASS_ENDPOINTS = [
 ];
 
 const RADIUS_KM = 15;
-const QUAKE_RADIUS_KM = 38;
-const SHELTER_RADIUS_KM = 15;
+const VOLCANO_EXPANDED_RADIUS_KM = 30;
+const LANDSLIDE_EXPANDED_RADIUS_KM = 32;
+const QUAKE_RADIUS_KM = 40;
+const QUAKE_OFFSHORE_RADIUS_KM = 95;
+const RAIL_AIRPORT_RADIUS_KM = 28;
+const SHELTER_RADIUS_KM = 18;
 const MIN_HOTSPOT_SEPARATION_KM = 18;
 const MAX_HOTSPOTS = 60;
-const MAX_FACILITIES_PER_HOTSPOT = 18;
-const POLITE_DELAY_MS = 1_400;
+const MAX_FACILITIES_PER_HOTSPOT = 22;
+const POLITE_DELAY_MS = 1_100;
 
 function isInsideIndonesia(lat, lng) {
   return Number.isFinite(lat) && Number.isFinite(lng) && lat >= -11 && lat <= 6 && lng >= 95 && lng <= 141;
@@ -168,16 +172,41 @@ function bboxFor(lat, lng, radiusKm) {
   return `${s},${w},${n},${e}`;
 }
 
-function buildOverpassQuery(lat, lng, radiusKm) {
+function buildOverpassQuery(lat, lng, radiusKm, options = {}) {
   const box = bboxFor(lat, lng, radiusKm);
-  const shelterBox = bboxFor(lat, lng, Math.max(SHELTER_RADIUS_KM, Math.min(radiusKm, 25)));
+  const shelterBox = bboxFor(lat, lng, Math.max(SHELTER_RADIUS_KM, Math.min(radiusKm, 35)));
+  const transportBox = bboxFor(lat, lng, Math.max(RAIL_AIRPORT_RADIUS_KM, Math.min(radiusKm, 45)));
+  if (options.supplementOnly) {
+    return `[out:json][timeout:25];
+(
+  node["aeroway"="aerodrome"](${transportBox});
+  way["aeroway"="aerodrome"](${transportBox});
+  node["railway"="station"](${transportBox});
+  node["amenity"="ferry_terminal"](${transportBox});
+  way["amenity"="ferry_terminal"](${transportBox});
+  node["power"~"^(substation|plant)$"](${transportBox});
+  way["power"~"^(substation|plant)$"](${transportBox});
+  node["healthcare"~"^(hospital|clinic|centre)$"](${box});
+  way["healthcare"~"^(hospital|clinic|centre)$"](${box});
+  node["emergency"="assembly_point"](${shelterBox});
+  node["amenity"~"^(community_centre|townhall)$"]["name"](${shelterBox});
+);
+out center tags;`;
+  }
   return `[out:json][timeout:25];
 (
   node["amenity"~"^(hospital|clinic)$"](${box});
   way["amenity"~"^(hospital|clinic)$"](${box});
-  way["bridge"="yes"]["highway"~"^(motorway|trunk|primary|secondary)$"](${box});
-  node["power"="substation"](${box});
-  way["power"="substation"](${box});
+  node["healthcare"~"^(hospital|clinic|centre)$"](${box});
+  way["healthcare"~"^(hospital|clinic|centre)$"](${box});
+  way["bridge"="yes"]["highway"~"^(motorway|trunk|primary|secondary|tertiary)$"](${box});
+  node["power"~"^(substation|plant)$"](${box});
+  way["power"~"^(substation|plant)$"](${box});
+  node["aeroway"="aerodrome"](${transportBox});
+  way["aeroway"="aerodrome"](${transportBox});
+  node["railway"="station"](${transportBox});
+  node["amenity"="ferry_terminal"](${transportBox});
+  way["amenity"="ferry_terminal"](${transportBox});
   node["emergency"="assembly_point"](${box});
   way["emergency"="assembly_point"](${box});
   node["amenity"~"^(community_centre|townhall)$"]["name"](${shelterBox});
@@ -189,8 +218,8 @@ function buildOverpassQuery(lat, lng, radiusKm) {
 out center tags;`;
 }
 
-async function queryOverpass(lat, lng, radiusKm = RADIUS_KM) {
-  const query = buildOverpassQuery(lat, lng, radiusKm);
+async function queryOverpass(lat, lng, radiusKm = RADIUS_KM, options = {}) {
+  const query = buildOverpassQuery(lat, lng, radiusKm, options);
   let lastErr = null;
 
   for (let attempt = 0; attempt < OVERPASS_ENDPOINTS.length; attempt++) {
@@ -242,7 +271,7 @@ function classifyElement(el, hotspot, maxRadiusKm = RADIUS_KM) {
   const safeShelterMinKm = hotspot.hazardType === "volcano" ? 4.5 : hotspot.hazardType === "landslide" ? 1.5 : 0;
   const shelterSafetyBonus = distKm >= safeShelterMinKm ? 25 : -10;
 
-  if (tags.amenity === "hospital") {
+  if (tags.amenity === "hospital" || tags.healthcare === "hospital") {
     return {
       osmId,
       sector: "health_facility",
@@ -251,10 +280,10 @@ function classifyElement(el, hotspot, maxRadiusKm = RADIUS_KM) {
       lat: Number(lat.toFixed(6)),
       lng: Number(lng.toFixed(6)),
       distanceKm: distKm,
-      rankScore: 100 - distKm,
+      rankScore: 100 - distKm * 0.6,
     };
   }
-  if (tags.amenity === "clinic") {
+  if (tags.amenity === "clinic" || tags.healthcare === "clinic" || tags.healthcare === "centre") {
     return {
       osmId,
       sector: "health_facility",
@@ -263,12 +292,19 @@ function classifyElement(el, hotspot, maxRadiusKm = RADIUS_KM) {
       lat: Number(lat.toFixed(6)),
       lng: Number(lng.toFixed(6)),
       distanceKm: distKm,
-      rankScore: 84 - distKm,
+      rankScore: 84 - distKm * 0.6,
     };
   }
-  if (tags.bridge === "yes" && /^(motorway|trunk|primary|secondary)$/.test(tags.highway || "")) {
+  if (tags.bridge === "yes" && /^(motorway|trunk|primary|secondary|tertiary)$/.test(tags.highway || "")) {
     const roadRef = (tags.ref || "").trim();
-    const hwLabel = tags.highway === "trunk" || tags.highway === "motorway" ? "Jalan Nasional" : tags.highway === "primary" ? "Jalan Utama" : "Jalan Provinsi";
+    const hwLabel =
+      tags.highway === "trunk" || tags.highway === "motorway"
+        ? "Jalan Nasional"
+        : tags.highway === "primary"
+          ? "Jalan Utama"
+          : tags.highway === "secondary"
+            ? "Jalan Provinsi"
+            : "Jalan Penghubung";
     const isTrunkOrPrimary = tags.highway === "motorway" || tags.highway === "trunk" || tags.highway === "primary";
     return {
       osmId,
@@ -282,21 +318,64 @@ function classifyElement(el, hotspot, maxRadiusKm = RADIUS_KM) {
       lat: Number(lat.toFixed(6)),
       lng: Number(lng.toFixed(6)),
       distanceKm: distKm,
-      rankScore: (isTrunkOrPrimary ? 94 : 78) - distKm,
+      rankScore: (isTrunkOrPrimary ? 94 : tags.highway === "secondary" ? 80 : 68) - distKm * 0.6,
     };
   }
-  if (tags.power === "substation") {
+  if (tags.power === "substation" || tags.power === "plant") {
+    const isPlant = tags.power === "plant";
     return {
       osmId,
       sector: "pln_substation",
       facilityType: "substation",
       name: rawName
-        ? (/gardu|substation|gi\b|pln/i.test(rawName) ? rawName : `Gardu PLN ${rawName}`)
-        : `Gardu Listrik PLN (${distKm.toFixed(1)} km)`,
+        ? (/gardu|substation|gi\b|pln|plt/i.test(rawName) ? rawName : `${isPlant ? "Pembangkit PLN" : "Gardu PLN"} ${rawName}`)
+        : `${isPlant ? "Pembangkit Listrik" : "Gardu Listrik PLN"} (${distKm.toFixed(1)} km)`,
       lat: Number(lat.toFixed(6)),
       lng: Number(lng.toFixed(6)),
       distanceKm: distKm,
-      rankScore: (rawName ? 82 : 72) - distKm,
+      rankScore: (rawName ? 84 : 72) - distKm * 0.5,
+    };
+  }
+  if (tags.aeroway === "aerodrome") {
+    return {
+      osmId,
+      sector: "rail_airport",
+      facilityType: "airport",
+      name: rawName
+        ? (/bandar|airport|lanud/i.test(rawName) ? rawName : `Bandara ${rawName}`)
+        : `Bandara / Lapangan Terbang (${distKm.toFixed(1)} km)`,
+      lat: Number(lat.toFixed(6)),
+      lng: Number(lng.toFixed(6)),
+      distanceKm: distKm,
+      rankScore: 95 - distKm * 0.4,
+    };
+  }
+  if (tags.railway === "station") {
+    return {
+      osmId,
+      sector: "rail_airport",
+      facilityType: "rail_station",
+      name: rawName
+        ? (/stasiun|station/i.test(rawName) ? rawName : `Stasiun ${rawName}`)
+        : `Stasiun Kereta Api (${distKm.toFixed(1)} km)`,
+      lat: Number(lat.toFixed(6)),
+      lng: Number(lng.toFixed(6)),
+      distanceKm: distKm,
+      rankScore: 86 - distKm * 0.45,
+    };
+  }
+  if (tags.amenity === "ferry_terminal") {
+    return {
+      osmId,
+      sector: "rail_airport",
+      facilityType: "ferry_port",
+      name: rawName
+        ? (/pelabuhan|dermaga|ferry|port/i.test(rawName) ? rawName : `Pelabuhan ${rawName}`)
+        : `Pelabuhan Penyeberangan (${distKm.toFixed(1)} km)`,
+      lat: Number(lat.toFixed(6)),
+      lng: Number(lng.toFixed(6)),
+      distanceKm: distKm,
+      rankScore: 88 - distKm * 0.4,
     };
   }
   if (tags.emergency === "assembly_point") {
@@ -356,20 +435,21 @@ function selectTopFacilitiesForHotspot(classified, seenGlobalOsmIds) {
     deduped.push(item);
   }
 
-  // Per-sector balanced quotas (max ~18 most critical per hotspot, up to 4 safe shelters!)
+  // Per-sector balanced quotas across ALL 5 sectors (same richness as Semeru, max 22 per hotspot)
   const quotas = {
     health_facility: 5,
     pu_bridge: 5,
-    pln_substation: 4,
-    evacuation_point: 4,
+    pln_substation: 3,
+    rail_airport: 4,
+    evacuation_point: 5,
   };
-  const counts = { health_facility: 0, pu_bridge: 0, pln_substation: 0, evacuation_point: 0 };
+  const counts = { health_facility: 0, pu_bridge: 0, pln_substation: 0, rail_airport: 0, evacuation_point: 0 };
   const picked = [];
 
   for (const item of deduped) {
     if (picked.length >= MAX_FACILITIES_PER_HOTSPOT) break;
-    if (counts[item.sector] >= quotas[item.sector]) continue;
-    counts[item.sector]++;
+    if ((counts[item.sector] ?? 0) >= (quotas[item.sector] ?? 4)) continue;
+    counts[item.sector] = (counts[item.sector] ?? 0) + 1;
     seenGlobalOsmIds.add(item.osmId);
     picked.push(item);
   }
@@ -398,11 +478,12 @@ async function writeSnapshot(hotspotSummaries, allFacilities) {
 async function main() {
   const retryMissingOnly = process.argv.includes("--retry-missing");
   const refreshShelters = process.argv.includes("--refresh-shelters");
+  const enrichAll = process.argv.includes("--enrich-all");
   const hotspots = await loadActiveMagmaHotspots();
   console.log(`Selected ${hotspots.length} deduplicated MAGMA hotspots across all 4 hazards outside Koridor Semeru.`);
 
   let existing = null;
-  if (retryMissingOnly || refreshShelters) {
+  if (retryMissingOnly || refreshShelters || enrichAll) {
     try {
       existing = JSON.parse(await readFile(OUTPUT_PATH, "utf8"));
     } catch {
@@ -426,13 +507,18 @@ async function main() {
     const prevSummary = existingSummaryById.get(hs.id);
     const prevFacs = existingFacsByHotspot.get(hs.id) ?? [];
     const prevShelterCount = prevFacs.filter((f) => f.sector === "evacuation_point").length;
-    const canReuseExisting =
+    const prevRailAirportCount = prevFacs.filter((f) => f.sector === "rail_airport").length;
+    const prevPlnCount = prevFacs.filter((f) => f.sector === "pln_substation").length;
+
+    const canReuseWithoutFetch =
       prevSummary &&
       !prevSummary.fetch_failed &&
       prevFacs.length > 0 &&
-      (retryMissingOnly || (refreshShelters && prevShelterCount >= 2));
+      ((retryMissingOnly && prevFacs.length >= 4) ||
+        (refreshShelters && prevShelterCount >= 2) ||
+        (enrichAll && prevFacs.length >= 10 && prevRailAirportCount >= 1 && prevPlnCount >= 1 && prevShelterCount >= 2));
 
-    if (canReuseExisting) {
+    if (canReuseWithoutFetch) {
       for (const fac of prevFacs) {
         seenGlobalOsmIds.add(fac.osm_id);
         allFacilities.push(fac);
@@ -441,30 +527,93 @@ async function main() {
       continue;
     }
 
-    const searchRadius = hs.hazardType === "quake" || hs.hazardType === "tsunami" ? QUAKE_RADIUS_KM : RADIUS_KM;
+    const supplementOnly = enrichAll && prevFacs.length >= 6;
+    const initialRadius =
+      hs.hazardType === "quake" || hs.hazardType === "tsunami" ? QUAKE_RADIUS_KM : RADIUS_KM;
+    const expandedRadius =
+      hs.hazardType === "quake" || hs.hazardType === "tsunami"
+        ? QUAKE_OFFSHORE_RADIUS_KM
+        : hs.hazardType === "landslide"
+          ? LANDSLIDE_EXPANDED_RADIUS_KM
+          : VOLCANO_EXPANDED_RADIUS_KM;
 
     try {
-      const elements = await queryOverpass(hs.lat, hs.lng, searchRadius);
-      const classified = elements.map((el) => classifyElement(el, hs, searchRadius)).filter(Boolean);
-      const picked = selectTopFacilitiesForHotspot(classified, seenGlobalOsmIds);
+      let elements = await queryOverpass(hs.lat, hs.lng, initialRadius, { supplementOnly });
+      let maxClassifyRadius = supplementOnly ? Math.max(initialRadius, 45) : Math.max(initialRadius, RAIL_AIRPORT_RADIUS_KM);
+      let classified = elements.map((el) => classifyElement(el, hs, maxClassifyRadius)).filter(Boolean);
 
-      for (const fac of picked) {
-        const safeSlug = fac.osmId.replace("/", "_");
-        allFacilities.push({
-          asset_id: `osm_${safeSlug}`,
-          osm_id: fac.osmId,
-          name: fac.name,
-          sector: fac.sector,
-          facility_type: fac.facilityType,
-          lat: fac.lat,
-          lng: fac.lng,
-          hotspot_id: hs.id,
-          hotspot_code: hs.code,
-          hotspot_name: hs.name,
-          hotspot_hazard_type: hs.hazardType,
-          hotspot_severity_level: hs.severityLevel,
-          distance_to_hotspot_km: fac.distanceKm,
-        });
+      // Adaptive expansion for offshore earthquakes, island volcanoes (e.g. Krakatau 45-55 km to Sunda Strait coast), or remote valleys
+      if (!supplementOnly && classified.length < 6) {
+        await delay(POLITE_DELAY_MS);
+        const wideRadius = hs.hazardType === "volcano" ? 55 : expandedRadius;
+        const wideElements = await queryOverpass(hs.lat, hs.lng, wideRadius, { supplementOnly: false });
+        maxClassifyRadius = wideRadius;
+        elements = wideElements;
+        classified = wideElements.map((el) => classifyElement(el, hs, maxClassifyRadius)).filter(Boolean);
+        // Ultra-wide fallback (175 km) for deep-sea Maluku / Tanimbar / Banda arc quakes
+        if (classified.length < 3 && (hs.hazardType === "quake" || hs.hazardType === "tsunami")) {
+          await delay(POLITE_DELAY_MS);
+          const ultraElements = await queryOverpass(hs.lat, hs.lng, 175, { supplementOnly: false });
+          elements = ultraElements;
+          classified = ultraElements.map((el) => classifyElement(el, hs, 175)).filter(Boolean);
+        }
+      }
+
+      // Preserve existing facilities in --enrich-all mode while filling missing sectors
+      let picked;
+      if (supplementOnly) {
+        const merged = [];
+        for (const oldFac of prevFacs) {
+          seenGlobalOsmIds.add(oldFac.osm_id);
+          merged.push(oldFac);
+        }
+        const counts = { health_facility: 0, pu_bridge: 0, pln_substation: 0, rail_airport: 0, evacuation_point: 0 };
+        for (const f of merged) counts[f.sector] = (counts[f.sector] ?? 0) + 1;
+        const quotas = { health_facility: 5, pu_bridge: 5, pln_substation: 3, rail_airport: 4, evacuation_point: 5 };
+        for (const item of classified.sort((a, b) => b.rankScore - a.rankScore)) {
+          if (merged.length >= MAX_FACILITIES_PER_HOTSPOT) break;
+          if (seenGlobalOsmIds.has(item.osmId)) continue;
+          if ((counts[item.sector] ?? 0) >= (quotas[item.sector] ?? 3)) continue;
+          counts[item.sector] = (counts[item.sector] ?? 0) + 1;
+          seenGlobalOsmIds.add(item.osmId);
+          merged.push({
+            asset_id: `osm_${item.osmId.replace("/", "_")}`,
+            osm_id: item.osmId,
+            name: item.name,
+            sector: item.sector,
+            facility_type: item.facilityType,
+            lat: item.lat,
+            lng: item.lng,
+            hotspot_id: hs.id,
+            hotspot_code: hs.code,
+            hotspot_name: hs.name,
+            hotspot_hazard_type: hs.hazardType,
+            hotspot_severity_level: hs.severityLevel,
+            distance_to_hotspot_km: item.distanceKm,
+          });
+        }
+        for (const f of merged) allFacilities.push(f);
+        picked = merged;
+      } else {
+        picked = selectTopFacilitiesForHotspot(classified, seenGlobalOsmIds);
+        for (const fac of picked) {
+          const safeSlug = fac.osmId.replace("/", "_");
+          allFacilities.push({
+            asset_id: `osm_${safeSlug}`,
+            osm_id: fac.osmId,
+            name: fac.name,
+            sector: fac.sector,
+            facility_type: fac.facilityType,
+            lat: fac.lat,
+            lng: fac.lng,
+            hotspot_id: hs.id,
+            hotspot_code: hs.code,
+            hotspot_name: hs.name,
+            hotspot_hazard_type: hs.hazardType,
+            hotspot_severity_level: hs.severityLevel,
+            distance_to_hotspot_km: fac.distanceKm,
+          });
+        }
       }
 
       hotspotSummaries.push({
@@ -480,21 +629,29 @@ async function main() {
         fetch_failed: false,
       });
 
-      console.log(`[${i + 1}/${hotspots.length}] ${hs.name} (${hs.hazardType}, L${hs.severityLevel}) -> ${picked.length} facilities (raw ${elements.length})`);
+      console.log(`[${i + 1}/${hotspots.length}] ${hs.name} (${hs.hazardType}, L${hs.severityLevel}) -> ${picked.length} facilities (raw ${elements.length}, ${supplementOnly ? "supplement" : "full"})`);
     } catch (err) {
       console.warn(`[${i + 1}/${hotspots.length}] WARN ${hs.name}: ${err instanceof Error ? err.message : err}`);
-      hotspotSummaries.push({
-        id: hs.id,
-        code: hs.code,
-        name: hs.name,
-        hazard_type: hs.hazardType,
-        severity_level: hs.severityLevel,
-        status_text: hs.statusText,
-        lat: hs.lat,
-        lng: hs.lng,
-        facility_count: 0,
-        fetch_failed: true,
-      });
+      if (prevFacs.length > 0) {
+        for (const fac of prevFacs) {
+          seenGlobalOsmIds.add(fac.osm_id);
+          allFacilities.push(fac);
+        }
+        hotspotSummaries.push({ ...prevSummary, facility_count: prevFacs.length, fetch_failed: false });
+      } else {
+        hotspotSummaries.push({
+          id: hs.id,
+          code: hs.code,
+          name: hs.name,
+          hazard_type: hs.hazardType,
+          severity_level: hs.severityLevel,
+          status_text: hs.statusText,
+          lat: hs.lat,
+          lng: hs.lng,
+          facility_count: 0,
+          fetch_failed: true,
+        });
+      }
     }
 
     await writeSnapshot(hotspotSummaries, allFacilities);
