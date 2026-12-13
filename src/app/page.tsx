@@ -506,6 +506,7 @@ export default function HomePage() {
   const [assets, setAssets] = useState<PriorityAssetItem[]>([]);
   const [nationalAssets, setNationalAssets] = useState<PriorityAssetItem[]>([]);
   const [nationalHotspots, setNationalHotspots] = useState<NationalHotspotSummary[]>([]);
+  const [selectedMapEvent, setSelectedMapEvent] = useState<NationalHotspotSummary | null>(null);
   const [shelters, setShelters] = useState<ShelterItem[]>([]);
   const [nationalShelters, setNationalShelters] = useState<ShelterItem[]>([]);
   const [selectedShelterId, setSelectedShelterId] = useState<string | null>(null);
@@ -906,6 +907,7 @@ export default function HomePage() {
 
   const handleSelectRegion = useCallback(
     (regionId: string | null) => {
+      setSelectedMapEvent(null);
       setActiveRegionId(regionId);
       setShowHotspotRecommendation(false);
       setSelectedShelterId(null);
@@ -1720,6 +1722,7 @@ export default function HomePage() {
     () => (activeHotspotId ? nationalHotspots.find((h) => h.id === activeHotspotId) ?? null : null),
     [activeHotspotId, nationalHotspots],
   );
+  const effectiveObservasiHotspot = selectedMapEvent ?? activeHotspotObj;
 
   // Konteks Open-Meteo & Peringatan Cuaca BMKG dinamis mengikuti koordinat & provinsi wilayah bencana aktif
   useEffect(() => {
@@ -2226,7 +2229,7 @@ export default function HomePage() {
           overview={overview}
           overviewMeta={overviewMeta}
           assets={assets}
-          activeHotspot={activeHotspotObj}
+          activeHotspot={effectiveObservasiHotspot}
           hotspotAssets={nationalAssets}
           onJumpToFullGraph={() => handleSelectRegion(SEMERU_REGION_ID)}
           activeTab={poskoTab}
@@ -4275,6 +4278,7 @@ export default function HomePage() {
             nationalHotspots={nationalHotspots}
             activeRegionId={activeRegionId}
             onSelectRegion={handleSelectRegion}
+            onSelectMapEvent={setSelectedMapEvent}
             semeruStatusText={officialSummary.statusText}
             selectedAssetId={selectedAssetId}
             hoveredAssetId={hoveredAssetId}

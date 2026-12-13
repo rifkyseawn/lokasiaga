@@ -1,4 +1,4 @@
-import { extractNationalHazards, volcanoLevelLabel } from "@/lib/national-hazards";
+import { extractNationalHazards, haversineKmPure, volcanoLevelLabel } from "@/lib/national-hazards";
 import { normalizeIndonesianRegionText } from "@/lib/format";
 
 function record(value: unknown): Record<string, unknown> | undefined {
@@ -109,17 +109,37 @@ export function extractPoskoEvidence(
     : "Semeru";
   const targetVolcanoDisplayName = isSelectedVolcano ? activeHotspot.name : "Gunung Semeru";
 
-  // Match active earthquake or landslide when user selects a non-volcano national hotspot
+  // Match active earthquake or landslide when user selects a non-volcano national hotspot (by ID prefix OR coordinate proximity)
   const matchedEq =
     activeHotspot && (activeHotspot.hazard_type === "quake" || activeHotspot.hazard_type === "tsunami")
-      ? nationalSnapshot?.earthquakes.find((eq) => eq.id.startsWith(activeHotspot.id.replace(/^quake_/, ""))) ??
+      ? nationalSnapshot?.earthquakes.find(
+          (eq) =>
+            eq.id === activeHotspot.id ||
+            eq.id.startsWith(activeHotspot.id.replace(/^(?:quake|tsunami)_/, "")),
+        ) ??
+        nationalSnapshot?.earthquakes.find(
+          (eq) =>
+            eq.lat !== null &&
+            eq.lng !== null &&
+            haversineKmPure(eq.lat, eq.lng, activeHotspot.lat, activeHotspot.lng) <= 25,
+        ) ??
         nationalSnapshot?.earthquakes[0] ??
         null
       : nationalSnapshot?.earthquakes[0] ?? null;
 
   const matchedGm =
     activeHotspot && activeHotspot.hazard_type === "landslide"
-      ? nationalSnapshot?.groundMovements.find((gm) => gm.id.startsWith(activeHotspot.id.replace(/^landslide_/, ""))) ??
+      ? nationalSnapshot?.groundMovements.find(
+          (gm) =>
+            gm.id === activeHotspot.id ||
+            gm.id.startsWith(activeHotspot.id.replace(/^landslide_/, "")),
+        ) ??
+        nationalSnapshot?.groundMovements.find(
+          (gm) =>
+            gm.lat !== null &&
+            gm.lng !== null &&
+            haversineKmPure(gm.lat, gm.lng, activeHotspot.lat, activeHotspot.lng) <= 15,
+        ) ??
         nationalSnapshot?.groundMovements[0] ??
         null
       : nationalSnapshot?.groundMovements[0] ?? null;
@@ -148,7 +168,7 @@ export function extractPoskoEvidence(
 
   const gmRegion = latestGm
     ? normalizeIndonesianRegionText(
-        [latestGm.district, latestGm.regency, latestGm.province].filter(Boolean).join(", "),
+        [latestGm.village, latestGm.district, latestGm.regency, latestGm.province].filter(Boolean).join(", "),
       ) || null
     : null;
 
@@ -172,12 +192,43 @@ export function extractPoskoEvidence(
     },
     focusSummary: focusNonVolcano && activeHotspot
       ? {
-          title: activeHotspot.name,
-          statusText: activeHotspot.status_text,
+          hazardType: activeHotspot.hazard_type,
+          title:
+            activeHotspot.hazard_type === "landslide"
+              ? latestGm?.title ?? activeHotspot.name
+              : latestEq?.title ?? activeHotspot.name,
+          subtitle:
+            activeHotspot.hazard_type === "landslide"
+              ? gmRegion ?? activeHotspot.name
+              : latestEq
+                ? normalizeIndonesianRegionText(latestEq.nearestCity ?? latestEq.location)
+                : activeHotspot.name,
+          releasedAt:
+            activeHotspot.hazard_type === "landslide"
+              ? latestGm?.datetime ?? gmFeed?.releasedAt ?? null
+              : latestEq?.datetime ?? eqFeed?.releasedAt ?? null,
+          statusText:
+            activeHotspot.hazard_type === "landslide"
+              ? "Gerakan Tanah / Longsor"
+              : latestEq?.tsunamiPotential || activeHotspot.hazard_type === "tsunami"
+                ? `Gempa M ${latestEq?.magnitude ?? "—"} · Berpotensi Tsunami`
+                : activeHotspot.status_text,
+          description:
+            activeHotspot.hazard_type === "landslide"
+              ? latestGm?.description ?? null
+              : latestEq?.description ?? null,
+          vulnerability:
+            activeHotspot.hazard_type === "landslide"
+              ? latestGm?.vulnerability ?? null
+              : null,
           recommendation:
-            activeHotspot.official_recommendation ??
             (activeHotspot.hazard_type === "landslide" ? latestGm?.recommendation : latestEq?.recommendation) ??
+            activeHotspot.official_recommendation ??
             null,
+          shareUrl:
+            activeHotspot.hazard_type === "landslide"
+              ? latestGm?.shareUrl ?? null
+              : latestEq?.shareUrl ?? null,
           detailLine:
             activeHotspot.hazard_type === "landslide"
               ? [gmRegion, latestGm?.vulnerability].filter(Boolean).join(" · ") || null

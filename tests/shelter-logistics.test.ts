@@ -38,6 +38,7 @@ import { getNationalHotspotDataset, scoreNationalHotspotFacilities } from "../sr
 import { extractNationalHazards } from "../src/lib/national-hazards";
 import varFixture from "../data/fixtures/var.json";
 import statusFixture from "../data/fixtures/status.json";
+import gmListFixture from "../data/fixtures/ground_movement_list.json";
 
 const GRAPH_NODE_IDS = new Set(Object.keys(semeruGraph.nodes));
 
@@ -552,5 +553,36 @@ describe("Kesetaraan Nasional (Sama Rata Semeru & Seluruh Bencana/Daerah Indones
     }
     const uniqueNames = new Set(bundle.hotspots.map((h) => h.name));
     expect(uniqueNames.size).toBe(bundle.hotspots.length);
+
+    // Tab Observasi harus langsung berpindah ke Gerakan Tanah Bungbulang (bukan tetap di Gunung Semeru)
+    const bungbulangHtml = renderToStaticMarkup(
+      createElement(PoskoEvidence, {
+        overview: {
+          status: { payload: statusFixture, released_at: "2026-12-13", fetched_at: "2026-12-14T02:55:00Z", is_stale: false },
+          var: { payload: varFixture, released_at: "2026-12-13", fetched_at: "2026-12-14T02:55:00Z", is_stale: false },
+          ground_movement_list: { payload: gmListFixture, released_at: "2026-10-21", fetched_at: "2026-12-14T02:55:00Z", is_stale: false },
+        },
+        overviewMeta: null,
+        activeHotspot: {
+          id: "landslide_734c0964",
+          code: null,
+          name: "Gerakan Tanah Bungbulang, Kab. Garut, Jawa Barat",
+          hazard_type: "landslide",
+          severity_level: 2,
+          status_text: "Gerakan Tanah · Kab. Garut, Jawa Barat",
+          lat: -7.444887,
+          lng: 107.620999,
+          facility_count: 17,
+          p1_count: 3,
+          p2_count: 14,
+          p3_count: 0,
+          official_recommendation: null,
+        },
+      }),
+    );
+    expect(bungbulangHtml).toContain("Bungbulang");
+    expect(bungbulangHtml).toContain("Gerakan Tanah / Longsor");
+    expect(bungbulangHtml).toContain("magma.esdm.go.id");
+    expect(bungbulangHtml).not.toContain("Gunung Semeru");
   });
 });

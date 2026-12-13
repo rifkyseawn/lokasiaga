@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { formatWibTimestamp } from "@/lib/format";
 import { extractPoskoEvidence, type EvidenceFeed, type EvidenceField } from "./posko-evidence";
@@ -294,6 +294,12 @@ export function PoskoEvidence({ overview, overviewMeta, activeHotspot }: Evidenc
   const [capDetailKey, setCapDetailKey] = useState<string | null>(null);
   const evidence = extractPoskoEvidence(overview, activeHotspot);
 
+  useEffect(() => {
+    setRecExpanded(false);
+    setCapDetailKey(null);
+    setCapDetail(null);
+  }, [activeHotspot?.id]);
+
   async function loadCapDetail(kind: "cap_vona" | "cap_vona_latest" | "cap_ven", id: string) {
     const key = `${kind}:${id}`;
     if (capDetailKey === key) {
@@ -421,17 +427,53 @@ export function PoskoEvidence({ overview, overviewMeta, activeHotspot }: Evidenc
       {evidence.focusIsNonVolcano && evidence.focusSummary ? (
         <section className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-200/80">
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-600" aria-hidden="true" />
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ${
+                evidence.focusSummary.hazardType === "tsunami"
+                  ? "bg-red-50 text-red-700 ring-red-200/80"
+                  : "bg-amber-50 text-amber-800 ring-amber-200/80"
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  evidence.focusSummary.hazardType === "tsunami" ? "bg-red-600" : "bg-amber-600"
+                }`}
+                aria-hidden="true"
+              />
               <span>{evidence.focusSummary.statusText}</span>
             </span>
-            <span className="text-[11px] font-medium text-slate-500">Fokus Wilayah Aktif</span>
+            <span className="text-[11px] font-medium text-slate-500">
+              {evidence.focusSummary.releasedAt ? (
+                <WibTime raw={evidence.focusSummary.releasedAt} />
+              ) : (
+                "Fokus Wilayah Aktif"
+              )}
+            </span>
           </div>
-          <h3 className="text-[13.5px] font-semibold text-slate-900">{evidence.focusSummary.title}</h3>
-          {evidence.focusSummary.detailLine && (
-            <p className="text-xs leading-relaxed text-slate-700 tabular-nums">
+          <div className="space-y-1">
+            <h3 className="text-[13.5px] font-semibold leading-snug text-slate-900">
+              {evidence.focusSummary.title}
+            </h3>
+            {evidence.focusSummary.subtitle && (
+              <p className="text-[11.5px] font-medium text-slate-500">{evidence.focusSummary.subtitle}</p>
+            )}
+          </div>
+          {evidence.focusSummary.hazardType !== "landslide" && evidence.focusSummary.detailLine && (
+            <p className="rounded-lg bg-slate-50 px-2.5 py-2 text-xs leading-relaxed text-slate-700 tabular-nums">
               {evidence.focusSummary.detailLine}
             </p>
+          )}
+          {evidence.focusSummary.description && (
+            <div className="space-y-1 border-t border-slate-100 pt-2">
+              <span className="text-[11px] font-semibold text-slate-500">Deskripsi Kejadian / Laporan PVMBG</span>
+              <p className={officialText}>{evidence.focusSummary.description}</p>
+            </div>
+          )}
+          {evidence.focusSummary.vulnerability && (
+            <div className="space-y-1 border-t border-slate-100 pt-2">
+              <span className="text-[11px] font-semibold text-slate-500">Kerentanan &amp; Kondisi Lapangan</span>
+              <p className={officialText}>{evidence.focusSummary.vulnerability}</p>
+            </div>
           )}
           {evidence.focusSummary.recommendation && (
             <div className="space-y-1 border-t border-slate-100 pt-2.5">
@@ -448,6 +490,18 @@ export function PoskoEvidence({ overview, overviewMeta, activeHotspot }: Evidenc
               <div className={`${officialText} ${recExpanded ? "" : "line-clamp-4"}`}>
                 {evidence.focusSummary.recommendation}
               </div>
+            </div>
+          )}
+          {evidence.focusSummary.shareUrl && (
+            <div className="border-t border-slate-100 pt-2">
+              <a
+                href={evidence.focusSummary.shareUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`inline-flex items-center text-[11px] font-medium text-slate-700 underline decoration-slate-300 underline-offset-2 hover:text-slate-950 ${focus}`}
+              >
+                Buka laporan lengkap di magma.esdm.go.id (tab baru)
+              </a>
             </div>
           )}
         </section>
@@ -593,7 +647,7 @@ export function PoskoEvidence({ overview, overviewMeta, activeHotspot }: Evidenc
 
           {(vonaMissingSemeru || venMissingSemeru) && (
             <p className="border-t border-slate-100 pt-2 text-[11px] text-slate-500">
-              Data Semeru belum tersedia. Rilis aktif terakhir pada feed{" "}
+              Data {evidence.focusLabel === "Gunung Semeru" ? "Semeru" : evidence.focusLabel} belum tersedia. Rilis aktif terakhir pada feed{" "}
               {[vonaMissingSemeru ? "VONA" : null, venMissingSemeru ? "VEN" : null].filter(Boolean).join(" / ")}{" "}
               berasal dari gunung api lain atau belum masuk ke cache.
             </p>
@@ -604,7 +658,11 @@ export function PoskoEvidence({ overview, overviewMeta, activeHotspot }: Evidenc
       {/* 2. Pantauan Visual & Sensor (1 Kartu Ringkas — CCTV & Helicorder, nol spam "Tidak tersedia") */}
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="border-b border-slate-100 px-3.5 py-2.5">
-          <h3 className="text-xs font-semibold text-slate-900">Pantauan Visual &amp; Sensor</h3>
+          <h3 className="text-xs font-semibold text-slate-900">
+            {evidence.focusIsNonVolcano
+              ? "Pantauan Visual & Sensor Gunung Api (Nasional)"
+              : "Pantauan Visual & Sensor"}
+          </h3>
         </div>
         <div className="divide-y divide-slate-100">
           {evidence.media.map(({ name, feed, items }) => {

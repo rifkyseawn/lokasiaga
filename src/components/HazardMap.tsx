@@ -50,6 +50,8 @@ export interface HazardMapProps {
   /** ID wilayah bencana aktif tunggal: null = Seluruh Indonesia, "volcano_SMR" = G. Semeru, atau ID hotspot MAGMA */
   activeRegionId?: string | null;
   onSelectRegion?: (regionId: string | null) => void;
+  /** Dipanggil saat pengguna mengklik titik bencana MAGMA di peta (termasuk gunung Level I / gempa / longsor di luar 48 hotspot pre-build) agar Tab Observasi selalu langsung mengikuti lokasi yang diklik */
+  onSelectMapEvent?: (event: NationalHotspotSummary) => void;
   /** Label status resmi G. Semeru untuk daftar Quick-Jump Wilayah Aktif */
   semeruStatusText?: string | null;
   selectedAssetId: string | null;
@@ -1226,6 +1228,7 @@ export function HazardMap({
   nationalHotspots = [],
   activeRegionId,
   onSelectRegion,
+  onSelectMapEvent,
   semeruStatusText = null,
   selectedAssetId,
   hoveredAssetId = null,
@@ -1271,6 +1274,8 @@ export function HazardMap({
   onSelectShelterRef.current = onSelectShelter;
   const onSelectRegionRef = useRef(onSelectRegion);
   onSelectRegionRef.current = onSelectRegion;
+  const onSelectMapEventRef = useRef(onSelectMapEvent);
+  onSelectMapEventRef.current = onSelectMapEvent;
   const onToggleLocalAvoidRef = useRef(onToggleLocalAvoidAsset);
   onToggleLocalAvoidRef.current = onToggleLocalAvoidAsset;
   const onOpenPhotoGalleryRef = useRef(onOpenPhotoGallery);
@@ -1850,6 +1855,23 @@ export function HazardMap({
       if (matchedHs) {
         prevRegionIdRef.current = matchedHs.id;
         setEffectiveRegionRef.current(matchedHs.id);
+      } else {
+        const levelNum = Number(p.level ?? 1);
+        onSelectMapEventRef.current?.({
+          id: `volcano_${code || "EVENT"}`,
+          code: code || null,
+          name: `Gunung ${String(p.name ?? code)}`,
+          hazard_type: "volcano",
+          severity_level: Number.isFinite(levelNum) ? levelNum : 1,
+          status_text: String(p.statusText ?? `Level ${levelNum}`),
+          lat: coords[1],
+          lng: coords[0],
+          facility_count: 0,
+          p1_count: 0,
+          p2_count: 0,
+          p3_count: 0,
+          official_recommendation: String(p.recommendation ?? "") || null,
+        });
       }
       map.easeTo({ center: coords, zoom: Math.max(map.getZoom(), 11.0), pitch: 0, bearing: 0, duration: 700 });
 
@@ -1893,15 +1915,34 @@ export function HazardMap({
       const p = feat.properties ?? {};
       const coords = feat.geometry.coordinates as [number, number];
       const matchedHs = matchHotspotForEvent("quake", coords[1], coords[0], undefined, String(p.id ?? ""));
-      if (matchedHs) {
-        prevRegionIdRef.current = matchedHs.id;
-        setEffectiveRegionRef.current(matchedHs.id);
-      }
-      map.easeTo({ center: coords, zoom: Math.max(map.getZoom(), 10.6), pitch: 0, bearing: 0, duration: 700 });
-
       const mag = Number(p.magnitude ?? 0);
       const depth = Number(p.depthKm ?? 0);
       const hasTsunami = p.tsunamiPotential === true || p.tsunamiPotential === "true";
+      if (matchedHs) {
+        prevRegionIdRef.current = matchedHs.id;
+        setEffectiveRegionRef.current(matchedHs.id);
+      } else {
+        onSelectMapEventRef.current?.({
+          id: String(p.id ?? `quake_${coords[1].toFixed(3)}_${coords[0].toFixed(3)}`),
+          code: null,
+          name: String(p.title ?? `Gempa M ${mag > 0 ? mag.toFixed(1) : "—"}`),
+          hazard_type: hasTsunami ? "tsunami" : "quake",
+          severity_level: hasTsunami || mag >= 6.5 ? 3 : 2,
+          status_text: hasTsunami
+            ? "Berpotensi Tsunami"
+            : depth > 0
+              ? `Kedalaman ${depth} km · Tidak berpotensi tsunami`
+              : "Tidak berpotensi tsunami",
+          lat: coords[1],
+          lng: coords[0],
+          facility_count: 0,
+          p1_count: 0,
+          p2_count: 0,
+          p3_count: 0,
+          official_recommendation: String(p.recommendation ?? "") || null,
+        });
+      }
+      map.easeTo({ center: coords, zoom: Math.max(map.getZoom(), 10.6), pitch: 0, bearing: 0, duration: 700 });
       const extras = [
         hasTsunami
           ? { text: "BERPOTENSI TSUNAMI", bg: "#E0F2FE", fg: "#0369A1" }
@@ -1940,9 +1981,26 @@ export function HazardMap({
       const p = feat.properties ?? {};
       const coords = feat.geometry.coordinates as [number, number];
       const matchedHs = matchHotspotForEvent("landslide", coords[1], coords[0], undefined, String(p.id ?? ""));
+      const area = [p.district, p.regency, p.province].map(String).filter(Boolean).join(", ");
       if (matchedHs) {
         prevRegionIdRef.current = matchedHs.id;
         setEffectiveRegionRef.current(matchedHs.id);
+      } else {
+        onSelectMapEventRef.current?.({
+          id: String(p.id ?? `landslide_${coords[1].toFixed(3)}_${coords[0].toFixed(3)}`),
+          code: null,
+          name: String(p.title ?? `Gerakan Tanah ${area || "Indonesia"}`),
+          hazard_type: "landslide",
+          severity_level: 2,
+          status_text: `Gerakan Tanah · ${area || "PVMBG"}`,
+          lat: coords[1],
+          lng: coords[0],
+          facility_count: 0,
+          p1_count: 0,
+          p2_count: 0,
+          p3_count: 0,
+          official_recommendation: String(p.recommendation || p.vulnerability || "") || null,
+        });
       }
       map.easeTo({ center: coords, zoom: Math.max(map.getZoom(), 11.0), pitch: 0, bearing: 0, duration: 700 });
 
@@ -1950,7 +2008,6 @@ export function HazardMap({
       if (matchedHs) {
         extras.push({ text: `${matchedHs.facility_count} fasilitas OSM (15 km)`, bg: "#EFF6FF", fg: "#1D4ED8" });
       }
-      const area = [p.district, p.regency, p.province].map(String).filter(Boolean).join(", ");
       const sub = [area || "Indonesia", p.datetime ? String(p.datetime) : null].filter(Boolean).join(" · ");
       activePopupRef.current?.remove();
       activePopupRef.current = new maplibregl.Popup({ offset: 12, closeButton: true, closeOnClick: true, maxWidth: "312px" })
