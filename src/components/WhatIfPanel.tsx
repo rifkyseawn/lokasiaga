@@ -81,6 +81,7 @@ interface WhatIfProps {
   assets?: PriorityAssetItem[];
   activeHotspot?: NationalHotspotSummary | null;
   hotspotAssets?: PriorityAssetItem[];
+  onJumpToFullGraph?: () => void;
 }
 
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-p3-fg";
@@ -323,7 +324,7 @@ export function WhatIfResults({
   );
 }
 
-export function WhatIfPanel({ assets, activeHotspot, hotspotAssets }: WhatIfProps) {
+export function WhatIfPanel({ assets, activeHotspot, hotspotAssets, onJumpToFullGraph }: WhatIfProps) {
   const selectId = useId();
   const topRef = useRef<HTMLDivElement>(null);
   const [scenario, setScenario] = useState<Scenario>("bridge_cut");
@@ -425,6 +426,31 @@ export function WhatIfPanel({ assets, activeHotspot, hotspotAssets }: WhatIfProp
         </span>
         {" · "}Tidak mengubah data operasional live.
       </p>
+
+      {/* Konteks model wilayah non-graf-penuh + 1 tombol pintasan ke Koridor Graf Penuh (G. Semeru) */}
+      {activeHotspot && (
+        <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50/75 px-3 py-2.5 text-xs text-slate-700">
+          <div className="flex items-start justify-between gap-2">
+            <p className="leading-snug">
+              <span className="font-semibold text-slate-900">{activeHotspot.name}</span> menggunakan model{" "}
+              <span className="font-medium text-slate-900">Radius Bahaya MAGMA</span> (simulasi rute lokal &amp;
+              logistik aktif di wilayah ini).
+            </p>
+            <span className="shrink-0 rounded-full bg-slate-200/80 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+              Radius MAGMA
+            </span>
+          </div>
+          {onJumpToFullGraph && (
+            <button
+              type="button"
+              onClick={onJumpToFullGraph}
+              className="inline-flex min-h-9 w-full items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-[11.5px] font-semibold text-slate-900 transition-colors hover:bg-slate-100"
+            >
+              Coba Simulasi di Koridor Graf Penuh (G. Semeru)
+            </button>
+          )}
+        </div>
+      )}
 
       {error && (
         <p

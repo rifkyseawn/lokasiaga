@@ -10,6 +10,7 @@ import {
   Layers,
   LocateFixed,
   Map as MapIcon,
+  MapPin,
   Navigation,
   Radar,
   Route,
@@ -22,7 +23,6 @@ import { resolveAssetFieldPhotos } from "./FieldPhotoGallery";
 import type {
   AppMode,
   AssetSector,
-  MapScope,
   NationalHazardFilter,
   NationalHazardsSnapshot,
   NationalHotspotSummary,
@@ -32,19 +32,23 @@ import type {
   UserGpsPosition,
 } from "./types";
 
+export const SEMERU_REGION_ID = "volcano_SMR";
+
 export interface HazardMapProps {
   assets: PriorityAssetItem[];
-  /** Titik Pengungsian & Titik Kumpul Aman (Koridor Semeru) */
+  /** Titik Pengungsian & Titik Kumpul Aman wilayah aktif */
   shelters?: ShelterItem[];
   selectedShelterId?: string | null;
   onSelectShelter?: (shelter: ShelterItem) => void;
-  /** Fasilitas vital nasional di sekitar titik bahaya MAGMA (mode analisis radius 15 km; tampil hanya saat zoom >= 9 / hotspot aktif) */
+  /** Fasilitas vital di sekitar titik bahaya MAGMA seluruh Indonesia (tampil saat zoom >= 9 / wilayah aktif) */
   nationalAssets?: PriorityAssetItem[];
-  /** Ringkasan hotspot MAGMA nasional yang memiliki data fasilitas vital OSM */
+  /** Ringkasan hotspot MAGMA seluruh Indonesia */
   nationalHotspots?: NationalHotspotSummary[];
-  /** ID hotspot MAGMA nasional yang sedang dipilih operator/peta */
-  activeHotspotId?: string | null;
-  onSelectHotspot?: (hotspotId: string | null) => void;
+  /** ID wilayah bencana aktif tunggal: null = Seluruh Indonesia, "volcano_SMR" = G. Semeru, atau ID hotspot MAGMA */
+  activeRegionId?: string | null;
+  onSelectRegion?: (regionId: string | null) => void;
+  /** Label status resmi G. Semeru untuk daftar Quick-Jump Wilayah Aktif */
+  semeruStatusText?: string | null;
   selectedAssetId: string | null;
   hoveredAssetId?: string | null;
   onSelectAsset: (asset: PriorityAssetItem) => void;
@@ -74,9 +78,6 @@ export interface HazardMapProps {
   isNavigatingExit?: boolean;
   /** Koordinat jejak rute yang sudah dilalui (ditampilkan hijau aman di belakang marker radar) */
   traveledCoordinates?: [number, number][] | null;
-  /** Cakupan peta: "corridor" (Koridor Semeru) atau "national" (Nasional Indonesia) */
-  mapScope?: MapScope;
-  onMapScopeChange?: (scope: MapScope) => void;
   /** Filter 4 bencana geologi di peta */
   hazardFilter?: NationalHazardFilter;
   /** Data 4 bencana geologi seluruh Indonesia dari cache /api/magma/overview */
@@ -686,12 +687,12 @@ function buildPopupNode(asset: PriorityAssetItem, actions: PopupActions): HTMLEl
   topRow.appendChild(score);
 
   const modeBadge = document.createElement("span");
-  modeBadge.textContent = isRadiusMode ? "Analisis Radius Bahaya MAGMA" : "Analisis Graf Jalan Penuh";
+  modeBadge.textContent = isRadiusMode ? "Radius Bahaya MAGMA" : "Graf Jalan Penuh";
   modeBadge.style.display = "inline-block";
   modeBadge.style.marginTop = "6px";
-  modeBadge.style.backgroundColor = isRadiusMode ? "#EFF6FF" : "#F0FDF4";
-  modeBadge.style.color = isRadiusMode ? "#1D4ED8" : "#15803D";
-  modeBadge.style.border = isRadiusMode ? "1px solid #BFDBFE" : "1px solid #BBF7D0";
+  modeBadge.style.backgroundColor = "#F1F5F9";
+  modeBadge.style.color = "#475569";
+  modeBadge.style.border = "1px solid #E2E8F0";
   modeBadge.style.fontSize = "10px";
   modeBadge.style.fontWeight = "600";
   modeBadge.style.padding = "1.5px 7px";
@@ -764,13 +765,14 @@ function buildPopupNode(asset: PriorityAssetItem, actions: PopupActions): HTMLEl
       avoidBtn.type = "button";
       avoidBtn.textContent = "Jalur Ini Terputus? Cari Rute Lain";
       avoidBtn.style.width = "100%";
-      avoidBtn.style.backgroundColor = "#FEF2F2";
-      avoidBtn.style.color = "#991B1B";
-      avoidBtn.style.border = "1px solid #FECACA";
+      avoidBtn.style.backgroundColor = "#FFFFFF";
+      avoidBtn.style.color = "#0F172A";
+      avoidBtn.style.border = "1px solid #E2E8F0";
+      avoidBtn.style.borderLeft = "3px solid #DC2626";
       avoidBtn.style.fontSize = "11.5px";
-      avoidBtn.style.fontWeight = "700";
+      avoidBtn.style.fontWeight = "600";
       avoidBtn.style.padding = "7px 10px";
-      avoidBtn.style.borderRadius = "10px";
+      avoidBtn.style.borderRadius = "8px";
       avoidBtn.style.cursor = "pointer";
       avoidBtn.style.textAlign = "center";
       avoidBtn.addEventListener("click", (ev) => {
@@ -1116,8 +1118,9 @@ export function HazardMap({
   onSelectShelter,
   nationalAssets = [],
   nationalHotspots = [],
-  activeHotspotId = null,
-  onSelectHotspot,
+  activeRegionId,
+  onSelectRegion,
+  semeruStatusText = null,
   selectedAssetId,
   hoveredAssetId = null,
   onSelectAsset,
@@ -1137,8 +1140,6 @@ export function HazardMap({
   onToggleNavigation3D,
   isNavigatingExit = false,
   traveledCoordinates = null,
-  mapScope,
-  onMapScopeChange,
   hazardFilter = "all",
   nationalHazards = null,
   focusTarget = null,
@@ -1159,8 +1160,8 @@ export function HazardMap({
   onSelectAssetRef.current = onSelectAsset;
   const onSelectShelterRef = useRef(onSelectShelter);
   onSelectShelterRef.current = onSelectShelter;
-  const onSelectHotspotRef = useRef(onSelectHotspot);
-  onSelectHotspotRef.current = onSelectHotspot;
+  const onSelectRegionRef = useRef(onSelectRegion);
+  onSelectRegionRef.current = onSelectRegion;
   const onToggleLocalAvoidRef = useRef(onToggleLocalAvoidAsset);
   onToggleLocalAvoidRef.current = onToggleLocalAvoidAsset;
   const onOpenPhotoGalleryRef = useRef(onOpenPhotoGallery);
@@ -1180,8 +1181,12 @@ export function HazardMap({
   const [layersMenuOpen, setLayersMenuOpen] = useState(false);
   const [legendOpen, setLegendOpen] = useState(false);
   const [internal3D, setInternal3D] = useState(false);
-  const initialNational = (mapScope ?? "corridor") === "national" && !activeHotspotId;
-  const [internalScope, setInternalScope] = useState<MapScope>(mapScope ?? "corridor");
+  const isRegionControlled = activeRegionId !== undefined;
+  const [internalRegionId, setInternalRegionId] = useState<string | null>(activeRegionId ?? null);
+  const effectiveRegionId: string | null = isRegionControlled ? activeRegionId : internalRegionId;
+  const activeHotspotId: string | null =
+    effectiveRegionId && effectiveRegionId !== SEMERU_REGION_ID ? effectiveRegionId : null;
+  const initialNational = effectiveRegionId === null;
   const [isNationalZoom, setIsNationalZoom] = useState(initialNational);
   const isNationalZoomRef = useRef(initialNational);
   const [isFacilityZoom, setIsFacilityZoom] = useState(false);
@@ -1192,15 +1197,23 @@ export function HazardMap({
   const followPausedRef = useRef(false);
   followPausedRef.current = followPaused;
 
-  const isScopeControlled = mapScope !== undefined;
-  const effectiveScope: MapScope = isScopeControlled ? mapScope : internalScope;
-  const setEffectiveScope = useCallback(
-    (next: MapScope) => {
-      if (!isScopeControlled) setInternalScope(next);
-      onMapScopeChange?.(next);
+  const setEffectiveRegion = useCallback(
+    (next: string | null) => {
+      if (!isRegionControlled) setInternalRegionId(next);
+      onSelectRegionRef.current?.(next);
     },
-    [isScopeControlled, onMapScopeChange],
+    [isRegionControlled],
   );
+  const setEffectiveRegionRef = useRef(setEffectiveRegion);
+  setEffectiveRegionRef.current = setEffectiveRegion;
+  const prevRegionIdRef = useRef<string | null>(effectiveRegionId);
+
+  const groupedHotspots = useMemo(() => {
+    const volcanoes = nationalHotspots.filter((h) => h.hazard_type === "volcano");
+    const quakes = nationalHotspots.filter((h) => h.hazard_type === "quake" || h.hazard_type === "tsunami");
+    const landslides = nationalHotspots.filter((h) => h.hazard_type === "landslide");
+    return { volcanoes, quakes, landslides };
+  }, [nationalHotspots]);
 
   const is3DControlled = navigation3D !== undefined;
   const effective3D = mode === "public" && (is3DControlled ? navigation3D : internal3D);
@@ -1705,16 +1718,16 @@ export function HazardMap({
       const coords = feat.geometry.coordinates as [number, number];
 
       if (code === "SMR") {
-        onSelectHotspotRef.current?.(null);
-        prevScopeRef.current = "corridor";
-        setEffectiveScope("corridor");
+        prevRegionIdRef.current = SEMERU_REGION_ID;
+        setEffectiveRegionRef.current(SEMERU_REGION_ID);
         map.fitBounds(CORRIDOR_BOUNDS, { padding: 48, maxZoom: 10.2, pitch: 0, bearing: 0, duration: 650 });
         return;
       }
 
       const matchedHs = matchHotspotForEvent("volcano", coords[1], coords[0], code);
       if (matchedHs) {
-        onSelectHotspotRef.current?.(matchedHs.id);
+        prevRegionIdRef.current = matchedHs.id;
+        setEffectiveRegionRef.current(matchedHs.id);
       }
       map.easeTo({ center: coords, zoom: Math.max(map.getZoom(), 11.0), pitch: 0, bearing: 0, duration: 700 });
 
@@ -1759,7 +1772,8 @@ export function HazardMap({
       const coords = feat.geometry.coordinates as [number, number];
       const matchedHs = matchHotspotForEvent("quake", coords[1], coords[0], undefined, String(p.id ?? ""));
       if (matchedHs) {
-        onSelectHotspotRef.current?.(matchedHs.id);
+        prevRegionIdRef.current = matchedHs.id;
+        setEffectiveRegionRef.current(matchedHs.id);
       }
       map.easeTo({ center: coords, zoom: Math.max(map.getZoom(), 10.6), pitch: 0, bearing: 0, duration: 700 });
 
@@ -1805,7 +1819,8 @@ export function HazardMap({
       const coords = feat.geometry.coordinates as [number, number];
       const matchedHs = matchHotspotForEvent("landslide", coords[1], coords[0], undefined, String(p.id ?? ""));
       if (matchedHs) {
-        onSelectHotspotRef.current?.(matchedHs.id);
+        prevRegionIdRef.current = matchedHs.id;
+        setEffectiveRegionRef.current(matchedHs.id);
       }
       map.easeTo({ center: coords, zoom: Math.max(map.getZoom(), 11.0), pitch: 0, bearing: 0, duration: 700 });
 
@@ -2114,29 +2129,47 @@ export function HazardMap({
     for (const m of markersRef.current.values()) {
       m.getElement().style.display = hidden ? "none" : "";
     }
-    const hideShelters = isNationalZoom && !activeHotspotId;
+    const hideShelters = isNationalZoom && !effectiveRegionId;
     for (const sm of shelterMarkersRef.current.values()) {
       sm.getElement().style.display = hideShelters ? "none" : "";
     }
-  }, [isNationalZoom, activeHotspotId, assets, shelters, mapReady]);
+  }, [isNationalZoom, effectiveRegionId, assets, shelters, mapReady]);
 
-  // 7d. Sync national/corridor camera scope when toggled programmatically from Posko/Warga
-  const prevScopeRef = useRef<MapScope>(effectiveScope);
+  // 7d. Unified single-system camera sync whenever activeRegionId changes (Seluruh Indonesia | G. Semeru | Hotspot MAGMA)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
-    if (prevScopeRef.current === effectiveScope) return;
-    prevScopeRef.current = effectiveScope;
-    if (effective3D) setNavigation3D(false);
-    setFollowPaused(false);
-    if (effectiveScope === "national") {
-      if (!activeHotspotId) {
-        map.fitBounds(INDONESIA_BOUNDS, { padding: 36, maxZoom: 5.2, pitch: 0, bearing: 0, duration: 750 });
-      }
-    } else {
-      map.fitBounds(CORRIDOR_BOUNDS, { padding: 48, maxZoom: 10.2, pitch: 0, bearing: 0, duration: 650 });
+    if (prevRegionIdRef.current === effectiveRegionId) return;
+
+    if (effectiveRegionId === null) {
+      prevRegionIdRef.current = null;
+      if (effective3D) setNavigation3D(false);
+      setFollowPaused(false);
+      map.fitBounds(INDONESIA_BOUNDS, { padding: 36, maxZoom: 5.2, pitch: 0, bearing: 0, duration: 700 });
+      return;
     }
-  }, [effectiveScope, activeHotspotId, effective3D, setNavigation3D, mapReady]);
+
+    if (effectiveRegionId === SEMERU_REGION_ID) {
+      prevRegionIdRef.current = SEMERU_REGION_ID;
+      if (effective3D) setNavigation3D(false);
+      setFollowPaused(false);
+      map.fitBounds(CORRIDOR_BOUNDS, { padding: 48, maxZoom: 10.2, pitch: 0, bearing: 0, duration: 650 });
+      return;
+    }
+
+    if (activeHotspot) {
+      prevRegionIdRef.current = activeHotspot.id;
+      if (effective3D) setNavigation3D(false);
+      setFollowPaused(false);
+      map.easeTo({
+        center: [activeHotspot.lng, activeHotspot.lat],
+        zoom: Math.max(map.getZoom(), 11.0),
+        pitch: 0,
+        bearing: 0,
+        duration: 750,
+      });
+    }
+  }, [effectiveRegionId, activeHotspot, effective3D, setNavigation3D, mapReady]);
 
   // 7e. Pan smoothly to any Indonesian focusTarget (e.g. citizen national check for Merapi/Lewotobi/Cianjur/Palu)
   useEffect(() => {
@@ -2326,29 +2359,14 @@ export function HazardMap({
     }
   }, [assets, selectedAssetId, hoveredAssetId, mapReady]);
 
-  // 10b. Sync Active National Hotspot 15 km Radius Ring & smooth flyTo when chosen from Panel Posko
-  const prevHotspotIdRef = useRef<string | null>(null);
+  // 10b. Sync Active National Hotspot 15 km Radius Ring GeoJSON
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
     (map.getSource("active-hotspot-radius") as maplibregl.GeoJSONSource | undefined)?.setData(
       activeHotspotRadiusGeoJson,
     );
-    if (activeHotspot && prevHotspotIdRef.current !== activeHotspot.id) {
-      prevHotspotIdRef.current = activeHotspot.id;
-      if (effective3D) setNavigation3D(false);
-      setFollowPaused(false);
-      map.easeTo({
-        center: [activeHotspot.lng, activeHotspot.lat],
-        zoom: Math.max(map.getZoom(), 11.0),
-        pitch: 0,
-        bearing: 0,
-        duration: 750,
-      });
-    } else if (!activeHotspot) {
-      prevHotspotIdRef.current = null;
-    }
-  }, [activeHotspot, activeHotspotRadiusGeoJson, effective3D, setNavigation3D, mapReady]);
+  }, [activeHotspotRadiusGeoJson, mapReady]);
 
   // 10c. Render National MAGMA Hotspot Vital Facilities strictly when zoom >= 9.0 (NEVER flood national zoom < 9)
   useEffect(() => {
@@ -2571,12 +2589,12 @@ export function HazardMap({
       })
         .setLngLat([shelter.lng, shelter.lat])
         .addTo(map);
-      if (isNationalZoomRef.current && !activeHotspotId) {
+      if (isNationalZoomRef.current && !effectiveRegionId) {
         marker.getElement().style.display = "none";
       }
       shelterMarkersRef.current.set(shelter.id, marker);
     }
-  }, [shelters, selectedShelterId, showShelters, activeHotspotId, mapReady]);
+  }, [shelters, selectedShelterId, showShelters, effectiveRegionId, mapReady]);
 
   // 11b. Popup & framing for selected Shelter
   useEffect(() => {
@@ -2612,36 +2630,50 @@ export function HazardMap({
     }
   }, [suppressPopups]);
 
-  const handleFocusNational = () => {
+  const handleRegionDropdownChange = (nextValue: string) => {
+    const nextRegionId = nextValue === "" ? null : nextValue;
     if (effective3D) setNavigation3D(false);
     setFollowPaused(false);
-    onSelectHotspotRef.current?.(null);
-    prevScopeRef.current = "national";
-    setEffectiveScope("national");
-    mapRef.current?.fitBounds(INDONESIA_BOUNDS, {
-      padding: 36,
-      maxZoom: 5.2,
-      pitch: 0,
-      bearing: 0,
-      duration: 750,
-    });
-  };
+    activePopupRef.current?.remove();
+    activePopupRef.current = null;
+    prevRegionIdRef.current = nextRegionId;
+    setEffectiveRegion(nextRegionId);
 
-  const handleResetCamera = () => {
-    if (effective3D) {
-      setNavigation3D(false);
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (nextRegionId === null) {
+      map.fitBounds(INDONESIA_BOUNDS, {
+        padding: 36,
+        maxZoom: 5.2,
+        pitch: 0,
+        bearing: 0,
+        duration: 700,
+      });
+      return;
     }
-    setFollowPaused(false);
-    onSelectHotspotRef.current?.(null);
-    prevScopeRef.current = "corridor";
-    setEffectiveScope("corridor");
-    mapRef.current?.fitBounds(CORRIDOR_BOUNDS, {
-      padding: 48,
-      maxZoom: 10.2,
-      pitch: 0,
-      bearing: 0,
-      duration: 550,
-    });
+
+    if (nextRegionId === SEMERU_REGION_ID) {
+      map.fitBounds(CORRIDOR_BOUNDS, {
+        padding: 48,
+        maxZoom: 10.2,
+        pitch: 0,
+        bearing: 0,
+        duration: 650,
+      });
+      return;
+    }
+
+    const matched = nationalHotspots.find((h) => h.id === nextRegionId);
+    if (matched) {
+      map.easeTo({
+        center: [matched.lng, matched.lat],
+        zoom: Math.max(map.getZoom(), 11.0),
+        pitch: 0,
+        bearing: 0,
+        duration: 750,
+      });
+    }
   };
 
   const handleRecenterOnUser = () => {
@@ -2656,47 +2688,67 @@ export function HazardMap({
     });
   };
 
+  const shortSemeruStatus = semeruStatusText
+    ? semeruStatusText.replace(/^Level\s+/i, "Lv.")
+    : "Lv. III Siaga";
+
   return (
     <div className="relative isolate z-0 h-full w-full overflow-hidden bg-slate-200">
-      <div ref={containerRef} className="h-full w-full" aria-label="Peta Operasional LokaSiaga Nasional Indonesia dan Koridor Semeru" />
+      <div ref={containerRef} className="h-full w-full" aria-label="Peta Operasional LokaSiaga 4 Bencana Geologi Indonesia" />
 
-      {/* Floating Single-Row Pill Toolbar (Google Maps / Felt craft — 1 baris ringkas, layer sekunder di popover) */}
+      {/* Floating Single-Row Pill Toolbar: 1 Quick-Jump Wilayah Aktif Indonesia + Layer (+ 3D di Mode Warga) */}
       <div className="no-print pointer-events-none absolute top-3 left-3 z-20 max-w-[calc(100%-56px)]">
         <div className="pointer-events-auto inline-flex items-center gap-1 rounded-full bg-white/96 p-1 shadow-[0_4px_16px_rgba(15,23,42,0.12)] ring-1 ring-slate-900/8 backdrop-blur-xs">
-          {/* Switch Utama: Nasional | Semeru */}
-          <div
-            role="group"
-            aria-label="Cakupan wilayah peta"
-            className="inline-flex items-center rounded-full bg-slate-100/90 p-0.5"
-          >
-            <button
-              type="button"
-              onClick={handleFocusNational}
-              aria-pressed={effectiveScope === "national" || isNationalZoom}
-              title="Zoom penuh seluruh Indonesia (4 bencana geologi PVMBG)"
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] font-semibold transition-all ${
-                effectiveScope === "national" || isNationalZoom
-                  ? "bg-slate-900 text-white shadow-2xs"
-                  : "text-slate-600 hover:text-slate-950"
-              }`}
+          {/* Quick-Jump Wilayah Bencana Aktif Indonesia (satu sistem nasional terpadu) */}
+          <div className="relative inline-flex max-w-[175px] items-center rounded-full bg-slate-100/90 pl-2.5 pr-1.5 transition-colors focus-within:bg-slate-100 focus-within:ring-1 focus-within:ring-slate-900/20 sm:max-w-[248px]">
+            {effectiveRegionId ? (
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-900" strokeWidth={2} aria-hidden="true" />
+            ) : (
+              <Globe2 className="h-3.5 w-3.5 shrink-0 text-slate-900" strokeWidth={1.9} aria-hidden="true" />
+            )}
+            <select
+              aria-label="Pilih wilayah bencana aktif Indonesia"
+              value={effectiveRegionId ?? ""}
+              onChange={(e) => handleRegionDropdownChange(e.target.value)}
+              className="h-7 w-full cursor-pointer appearance-none truncate bg-transparent pl-1.5 pr-5 text-[11.5px] font-semibold text-slate-900 focus:outline-none"
             >
-              <Globe2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
-              <span>Nasional</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleResetCamera}
-              aria-pressed={effectiveScope === "corridor" && !isNationalZoom}
-              title="Zoom ke Koridor Detail Semeru-Lumajang-Malang (40 aset & graf evakuasi)"
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] font-semibold transition-all ${
-                effectiveScope === "corridor" && !isNationalZoom
-                  ? "bg-slate-900 text-white shadow-2xs"
-                  : "text-slate-600 hover:text-slate-950"
-              }`}
-            >
-              <LocateFixed className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
-              <span>Semeru</span>
-            </button>
+              <option value="">
+                Seluruh Indonesia ({nationalHotspots.length + 1} wilayah)
+              </option>
+              <optgroup label={`Gunung Api Aktif (${groupedHotspots.volcanoes.length + 1})`}>
+                <option value={SEMERU_REGION_ID}>
+                  G. Semeru · {shortSemeruStatus} (Graf Penuh)
+                </option>
+                {groupedHotspots.volcanoes.map((hs) => (
+                  <option key={hs.id} value={hs.id}>
+                    {hs.name} · {hs.status_text}
+                  </option>
+                ))}
+              </optgroup>
+              {groupedHotspots.quakes.length > 0 && (
+                <optgroup label={`Gempa Bumi & Tsunami (${groupedHotspots.quakes.length})`}>
+                  {groupedHotspots.quakes.map((hs) => (
+                    <option key={hs.id} value={hs.id}>
+                      {hs.name} · {hs.status_text}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {groupedHotspots.landslides.length > 0 && (
+                <optgroup label={`Gerakan Tanah / Longsor (${groupedHotspots.landslides.length})`}>
+                  {groupedHotspots.landslides.map((hs) => (
+                    <option key={hs.id} value={hs.id}>
+                      {hs.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+            <ChevronDown
+              className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-slate-500"
+              strokeWidth={2}
+              aria-hidden="true"
+            />
           </div>
 
           {/* Toggle 3D khusus Mode Warga */}
@@ -2788,12 +2840,12 @@ export function HazardMap({
                 aria-pressed={showShelters}
                 className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-[11.5px] font-medium transition-colors ${
                   showShelters
-                    ? "bg-emerald-50 text-emerald-950 ring-1 ring-emerald-200"
+                    ? "bg-slate-900 text-white"
                     : "bg-slate-50 text-slate-700 hover:bg-slate-100"
                 }`}
               >
                 <span className="inline-flex items-center gap-2">
-                  <Tent className="h-3.5 w-3.5 text-emerald-700" strokeWidth={1.9} aria-hidden="true" />
+                  <Tent className={`h-3.5 w-3.5 ${showShelters ? "text-emerald-400" : "text-slate-500"}`} strokeWidth={1.9} aria-hidden="true" />
                   <span>Pengungsian Aman</span>
                 </span>
                 <span className="text-[10px] font-semibold">{showShelters ? "Aktif" : "Mati"}</span>
@@ -2805,12 +2857,12 @@ export function HazardMap({
                 aria-pressed={showZones}
                 className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-[11.5px] font-medium transition-colors ${
                   showZones
-                    ? "bg-amber-50 text-amber-950 ring-1 ring-amber-200"
+                    ? "bg-slate-900 text-white"
                     : "bg-slate-50 text-slate-700 hover:bg-slate-100"
                 }`}
               >
                 <span className="inline-flex items-center gap-2">
-                  <Radar className="h-3.5 w-3.5" strokeWidth={1.9} aria-hidden="true" />
+                  <Radar className={`h-3.5 w-3.5 ${showZones ? "text-amber-400" : "text-slate-500"}`} strokeWidth={1.9} aria-hidden="true" />
                   <span>Zona KRB / Geofence</span>
                 </span>
                 <span className="text-[10px] font-semibold">{showZones ? "Aktif" : "Mati"}</span>

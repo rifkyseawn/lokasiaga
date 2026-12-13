@@ -23,6 +23,8 @@ export interface PoskoPanelProps extends EvidenceProps {
   onTabChange?: (next: PoskoTabKey) => void;
   assets?: PriorityAssetItem[];
   hotspotAssets?: PriorityAssetItem[];
+  /** Pintasan satu klik ke wilayah graf jalan penuh (G. Semeru) dari tab What-If saat berada di wilayah Radius Bahaya MAGMA */
+  onJumpToFullGraph?: () => void;
 }
 
 export type PoskoTabKey = "priority" | "shelters" | "evidence" | "what-if";
@@ -617,6 +619,7 @@ export function PoskoPanel({
   assets,
   activeHotspot,
   hotspotAssets,
+  onJumpToFullGraph,
 }: PoskoPanelProps) {
   const [internalActive, setInternalActive] = useState<PoskoTabKey>("priority");
   const effectiveTabs = shelters ? fullTabs : baseTabs;
@@ -675,6 +678,7 @@ export function PoskoPanel({
                 assets={assets}
                 activeHotspot={activeHotspot}
                 hotspotAssets={hotspotAssets}
+                onJumpToFullGraph={onJumpToFullGraph}
               />
             )}
           </div>

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -20,6 +22,8 @@ import {
 import { getBaseSemeruShelters, getNationalShelterCandidates } from "../src/lib/shelter-store";
 import { PoskoEvidence, PoskoPanel } from "../src/components/PoskoPanel";
 import { ShelterLogisticsPanel } from "../src/components/ShelterLogisticsPanel";
+import { TopCommandBar } from "../src/components/TopCommandBar";
+import { WhatIfPanel } from "../src/components/WhatIfPanel";
 import type { ShelterItem } from "../src/components/types";
 import {
   analyzeNationalFacilityRouteAndImpact,
@@ -409,5 +413,53 @@ describe("Kesetaraan Nasional (Sama Rata Semeru & Seluruh Bencana/Daerah Indones
     );
     expect(merapiHtml).toContain("Gunung Merapi");
     expect(merapiHtml).not.toContain("Gunung Semeru");
+  });
+
+  it("menyatukan satu sistem nasional tanpa toggle [Nasional | Semeru], menyediakan Quick-Jump wilayah aktif, dan pintasan What-If graf penuh", () => {
+    const topBarHtml = renderToStaticMarkup(
+      createElement(TopCommandBar, {
+        mode: "posko",
+        onModeChange: () => {},
+        isSimulation: false,
+        isStale: false,
+        isOnline: true,
+        onPrintBrief: () => {},
+        onOpenAuth: () => {},
+      }),
+    );
+    expect(topBarHtml).toContain("LokaSiaga");
+    expect(topBarHtml).toContain("Nasional · 4 Bencana Geologi");
+    expect(topBarHtml).not.toContain("Koridor Semeru");
+
+    const whatIfMerapiHtml = renderToStaticMarkup(
+      createElement(WhatIfPanel, {
+        activeHotspot: {
+          id: "volcano_MER",
+          code: "MER",
+          name: "Gunung Merapi",
+          hazard_type: "volcano",
+          severity_level: 3,
+          status_text: "Level III (Siaga)",
+          lat: -7.54,
+          lng: 110.446,
+          facility_count: 14,
+          p1_count: 4,
+          p2_count: 8,
+          p3_count: 2,
+          official_recommendation: null,
+        },
+        hotspotAssets: [],
+        onJumpToFullGraph: () => {},
+      }),
+    );
+    expect(whatIfMerapiHtml).toContain("MODE SIMULASI / LATIHAN POSKO - BUKAN DATA LIVE PVMBG");
+    expect(whatIfMerapiHtml).toContain("Radius Bahaya MAGMA");
+    expect(whatIfMerapiHtml).toContain("Coba Simulasi di Koridor Graf Penuh (G. Semeru)");
+
+    const hazardMapSrc = readFileSync(path.join(process.cwd(), "src/components/HazardMap.tsx"), "utf8");
+    expect(hazardMapSrc).toContain("Pilih wilayah bencana aktif Indonesia");
+    expect(hazardMapSrc).toContain("relative isolate z-0");
+    expect(hazardMapSrc).not.toContain("handleFocusNational");
+    expect(hazardMapSrc).not.toContain("Cakupan wilayah peta");
   });
 });

@@ -581,8 +581,8 @@ export function ShelterLogisticsPanel({
   const regionTitle = isNationalContext
     ? visibleList.length > 0 && visibleList.every((s) => s.hotspot_name === visibleList[0].hotspot_name)
       ? `Pengungsian ${visibleList[0].hotspot_name} (${visibleList.length} titik aman)`
-      : `Pengungsian Nasional (${visibleList.length} titik aman)`
-    : `Pengungsian Koridor Semeru (${visibleList.length} titik aman)`;
+      : `Pengungsian Indonesia (${visibleList.length} titik aman)`
+    : `Pengungsian G. Semeru (${visibleList.length} titik aman)`;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white">
