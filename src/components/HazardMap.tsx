@@ -631,17 +631,21 @@ interface PopupActions {
 function buildPopupNode(asset: PriorityAssetItem, actions: PopupActions): HTMLElement {
   const isRadiusMode = asset.analysis_mode === "hazard_radius";
   const root = document.createElement("div");
-  root.style.minWidth = "244px";
-  root.style.maxWidth = "296px";
+  root.style.width = "100%";
+  root.style.minWidth = "224px";
+  root.style.maxWidth = "276px";
+  root.style.maxHeight = "min(330px, 48vh)";
+  root.style.overflowY = "auto";
+  root.style.boxSizing = "border-box";
 
-  // Header bebas overlap: paddingRight 36px menjaga skor 70/100 selalu rapi di kiri tombol tutup X
+  // Header bebas overlap: maxWidth popup 312px + paddingRight 32px menjaga skor selalu rapi di kiri tombol tutup X
   const topRow = document.createElement("div");
   topRow.style.display = "flex";
   topRow.style.alignItems = "center";
   topRow.style.justifyContent = "space-between";
   topRow.style.gap = "8px";
   topRow.style.minHeight = "24px";
-  topRow.style.paddingRight = "36px";
+  topRow.style.paddingRight = "32px";
 
   const badge = document.createElement("span");
   const isClosed = asset.inspection_status === "ditutup";
@@ -961,8 +965,10 @@ function buildShelterPopupNode(
   onInspect?: (s: ShelterItem) => void,
 ): HTMLElement {
   const root = document.createElement("div");
-  root.style.minWidth = "240px";
-  root.style.maxWidth = "292px";
+  root.style.width = "100%";
+  root.style.minWidth = "224px";
+  root.style.maxWidth = "276px";
+  root.style.boxSizing = "border-box";
 
   const topRow = document.createElement("div");
   topRow.style.display = "flex";
@@ -970,7 +976,7 @@ function buildShelterPopupNode(
   topRow.style.justifyContent = "space-between";
   topRow.style.gap = "8px";
   topRow.style.minHeight = "24px";
-  topRow.style.paddingRight = "36px";
+  topRow.style.paddingRight = "32px";
 
   const statusBadge = document.createElement("span");
   statusBadge.textContent =
@@ -1023,9 +1029,9 @@ function buildShelterPopupNode(
       chip.style.fontWeight = "600";
       chip.style.padding = "2px 7px";
       chip.style.borderRadius = "9999px";
-      chip.style.backgroundColor = "#FFFBEB";
-      chip.style.color = "#92400E";
-      chip.style.border = "1px solid #FDE68A";
+      chip.style.backgroundColor = "#F1F5F9";
+      chip.style.color = "#334155";
+      chip.style.border = "1px solid #E2E8F0";
       needsRow.appendChild(chip);
     }
     root.appendChild(needsRow);
@@ -1037,7 +1043,7 @@ function buildShelterPopupNode(
     btn.textContent = "Detail Pengungsian & Logistik";
     btn.style.marginTop = "8px";
     btn.style.width = "100%";
-    btn.style.backgroundColor = "#15803D";
+    btn.style.backgroundColor = "#0F172A";
     btn.style.color = "#FFFFFF";
     btn.style.border = "none";
     btn.style.fontSize = "11px";
@@ -1749,7 +1755,7 @@ export function HazardMap({
         .filter(Boolean)
         .join(" · ");
       activePopupRef.current?.remove();
-      activePopupRef.current = new maplibregl.Popup({ offset: 12, closeButton: true, closeOnClick: true })
+      activePopupRef.current = new maplibregl.Popup({ offset: 12, closeButton: true, closeOnClick: true, maxWidth: "312px" })
         .setLngLat(coords)
         .setDOMContent(
           buildNationalEventPopupNode(
@@ -1796,7 +1802,7 @@ export function HazardMap({
         .filter(Boolean)
         .join(" · ");
       activePopupRef.current?.remove();
-      activePopupRef.current = new maplibregl.Popup({ offset: 12, closeButton: true, closeOnClick: true })
+      activePopupRef.current = new maplibregl.Popup({ offset: 12, closeButton: true, closeOnClick: true, maxWidth: "312px" })
         .setLngLat(coords)
         .setDOMContent(
           buildNationalEventPopupNode(
@@ -1831,7 +1837,7 @@ export function HazardMap({
       const area = [p.district, p.regency, p.province].map(String).filter(Boolean).join(", ");
       const sub = [area || "Indonesia", p.datetime ? String(p.datetime) : null].filter(Boolean).join(" · ");
       activePopupRef.current?.remove();
-      activePopupRef.current = new maplibregl.Popup({ offset: 12, closeButton: true, closeOnClick: true })
+      activePopupRef.current = new maplibregl.Popup({ offset: 12, closeButton: true, closeOnClick: true, maxWidth: "312px" })
         .setLngLat(coords)
         .setDOMContent(
           buildNationalEventPopupNode(
@@ -2482,7 +2488,7 @@ export function HazardMap({
         ? asset.sector === "pu_bridge"
         : corridorRoutableAssetIds.has(asset.asset_id));
 
-    const popup = new maplibregl.Popup({ offset: 16, closeButton: true, closeOnClick: false })
+    const popup = new maplibregl.Popup({ offset: 16, closeButton: true, closeOnClick: false, maxWidth: "312px" })
       .setLngLat([asset.lng, asset.lat])
       .setDOMContent(
         buildPopupNode(asset, {
@@ -2604,7 +2610,7 @@ export function HazardMap({
     if (!shelter) return;
 
     activePopupRef.current?.remove();
-    activePopupRef.current = new maplibregl.Popup({ offset: 16, closeButton: true, closeOnClick: false })
+    activePopupRef.current = new maplibregl.Popup({ offset: 16, closeButton: true, closeOnClick: false, maxWidth: "312px" })
       .setLngLat([shelter.lng, shelter.lat])
       .setDOMContent(
         buildShelterPopupNode(shelter, (target) => onSelectShelterRef.current?.(target)),

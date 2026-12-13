@@ -83,6 +83,11 @@
 }
 
 /* MapLibre popup & controls — tampilan floating card bersih ala Airbnb / Felt */
+/* z-index 60 terkunci di dalam container peta (relative isolate z-0) agar popup selalu di atas pin marker, namun tidak pernah menembus drawer z-30 / modal z-50 */
+.maplibregl-popup {
+  z-index: 60 !important;
+}
+
 .maplibregl-popup-content {
   border-radius: 14px !important;
   border: 1px solid rgba(15, 23, 42, 0.08) !important;

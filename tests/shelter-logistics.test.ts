@@ -459,7 +459,27 @@ describe("Kesetaraan Nasional (Sama Rata Semeru & Seluruh Bencana/Daerah Indones
     const hazardMapSrc = readFileSync(path.join(process.cwd(), "src/components/HazardMap.tsx"), "utf8");
     expect(hazardMapSrc).toContain("Pilih wilayah bencana aktif Indonesia");
     expect(hazardMapSrc).toContain("relative isolate z-0");
+    expect(hazardMapSrc).toContain('maxWidth: "312px"');
     expect(hazardMapSrc).not.toContain("handleFocusNational");
     expect(hazardMapSrc).not.toContain("Cakupan wilayah peta");
+
+    const globalsCss = readFileSync(path.join(process.cwd(), "src/app/globals.css"), "utf8");
+    expect(globalsCss).toContain(".maplibregl-popup {");
+    expect(globalsCss).toContain("z-index: 60 !important;");
+
+    // Pastikan rute nasional di daerah daratan (mis. G. Marapi / G. Talang / G. Merapi) memakai geometri jalan asli OSM pre-snapped (bukan garis melengkung acak)
+    const roadGeoms = JSON.parse(
+      readFileSync(path.join(process.cwd(), "data/national-road-geometries.json"), "utf8"),
+    ) as { edges: Record<string, { d: number; c: [number, number][] }> };
+    expect(Object.keys(roadGeoms.edges).length).toBeGreaterThan(250);
+
+    const nationalShelters = getNationalShelterCandidates();
+    const kerinciEvac = findHotspotEvacuationRoutes("volcano_KER", nationalShelters, []);
+    expect(kerinciEvac?.shelterRoute?.reachable).toBe(true);
+    expect(kerinciEvac?.shelterRoute?.geojson?.geometry.coordinates.length).toBeGreaterThan(15);
+
+    const marapiEvac = findHotspotEvacuationRoutes("volcano_MAR", nationalShelters, []);
+    expect(marapiEvac?.shelterRoute?.reachable).toBe(true);
+    expect(marapiEvac?.shelterRoute?.geojson?.geometry.coordinates.length).toBeGreaterThanOrEqual(4);
   });
 });

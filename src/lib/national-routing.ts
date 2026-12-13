@@ -8,6 +8,7 @@
  */
 
 import rawHotspotDataset from "../../data/national-hotspot-facilities.json";
+import rawNationalRoadGeometries from "../../data/national-road-geometries.json";
 import type {
   BridgeImpactPayload,
   MinLogisticsEstimate,
@@ -52,8 +53,37 @@ interface LocalEdge {
   crossesDangerCore: boolean;
 }
 
+export interface SnappedRoadEdge {
+  /** Real OSRM driving distance in km */
+  d: number;
+  /** Real OpenStreetMap road polyline coordinates [[lng, lat], ...] ordered from lexicographically smaller node ID to larger */
+  c: [number, number][];
+}
+
+interface NationalRoadGeometriesFile {
+  generated_at: string | null;
+  source: string;
+  edges: Record<string, SnappedRoadEdge>;
+}
+
 const ROAD_SINUOSITY = 1.28;
 const DEG_PER_KM = 1 / 111.32;
+
+export function canonicalRoadEdgeKey(aId: string, bId: string): { key: string; reversed: boolean } {
+  if (aId <= bId) return { key: `${aId}|${bId}`, reversed: false };
+  return { key: `${bId}|${aId}`, reversed: true };
+}
+
+let prebuildEdgeRecorder: Map<string, PrebuildEdgeDescriptor> | null = null;
+let prebuildRoadOverride: Record<string, SnappedRoadEdge> | null = null;
+
+function getRoadGeometriesMap(): Record<string, SnappedRoadEdge> {
+  if (prebuildRoadOverride) return prebuildRoadOverride;
+  return ((rawNationalRoadGeometries as unknown as NationalRoadGeometriesFile)?.edges ?? {}) as Record<
+    string,
+    SnappedRoadEdge
+  >;
+}
 
 function dataset(): NationalHotspotDataset {
   return rawHotspotDataset as NationalHotspotDataset;
@@ -221,52 +251,16 @@ function segmentCrossesCircle(
 }
 
 /**
- * Generates smooth curved polyline points between two coordinates so routes visually bend cleanly around terrain/hazard core.
+ * Clean fallback straight polyline used ONLY when a remote island/offshore point has no pre-snapped OSM road.
  */
-function interpolateArc(
+function straightFallbackSegment(
   from: { lat: number; lng: number },
   to: { lat: number; lng: number },
-  avoidCenter?: { lat: number; lng: number },
 ): [number, number][] {
-  const dist = haversineKmPure(from.lat, from.lng, to.lat, to.lng);
-  if (dist < 0.4) {
-    return [
-      [from.lng, from.lat],
-      [to.lng, to.lat],
-    ];
-  }
-  const midLat = (from.lat + to.lat) / 2;
-  const midLng = (from.lng + to.lng) / 2;
-  const dLat = to.lat - from.lat;
-  const dLng = to.lng - from.lng;
-  const norm = Math.hypot(dLat, dLng) || 1;
-  // Perpendicular vector
-  let pLat = -dLng / norm;
-  let pLng = dLat / norm;
-
-  // Bend AWAY from hazard center if provided
-  if (avoidCenter) {
-    const awayLat = midLat - avoidCenter.lat;
-    const awayLng = midLng - avoidCenter.lng;
-    if (pLat * awayLat + pLng * awayLng < 0) {
-      pLat = -pLat;
-      pLng = -pLng;
-    }
-  }
-  const bend = Math.min(0.012, norm * 0.14);
-  const ctrlLat = midLat + pLat * bend;
-  const ctrlLng = midLng + pLng * bend;
-
-  const pts: [number, number][] = [];
-  const steps = 6;
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    const omt = 1 - t;
-    const lat = omt * omt * from.lat + 2 * omt * t * ctrlLat + t * t * to.lat;
-    const lng = omt * omt * from.lng + 2 * omt * t * ctrlLng + t * t * to.lng;
-    pts.push([Number(lng.toFixed(6)), Number(lat.toFixed(6))]);
-  }
-  return pts;
+  return [
+    [Number(from.lng.toFixed(6)), Number(from.lat.toFixed(6))],
+    [Number(to.lng.toFixed(6)), Number(to.lat.toFixed(6))],
+  ];
 }
 
 /**
@@ -464,10 +458,16 @@ function buildHotspotLocalGraph(
   const allNodes = [...nodes.values()];
   for (const n of allNodes) adjacency.set(n.id, []);
 
+  const roadGeoms = getRoadGeometriesMap();
+
   const addUndirectedEdge = (a: LocalNode, b: LocalNode, weightMultiplier = 1) => {
     if (a.id === b.id) return;
-    const rawKm = Math.max(0.25, haversineKmPure(a.lat, a.lng, b.lat, b.lng) * ROAD_SINUOSITY * weightMultiplier);
-    const weightKm = Number(rawKm.toFixed(2));
+    const { key } = canonicalRoadEdgeKey(a.id, b.id);
+    const snapped = roadGeoms[key];
+    const baseKm = snapped
+      ? Math.max(0.2, snapped.d)
+      : Math.max(0.25, haversineKmPure(a.lat, a.lng, b.lat, b.lng) * ROAD_SINUOSITY);
+    const weightKm = Number((baseKm * weightMultiplier).toFixed(2));
     const crossesDangerCore = segmentCrossesCircle(a.lat, a.lng, b.lat, b.lng, hotspot.lat, hotspot.lng, coreRadiusKm);
     const bridgeAssetId = a.sector === "pu_bridge" ? a.assetId : b.sector === "pu_bridge" ? b.assetId : undefined;
 
@@ -606,8 +606,11 @@ function runLocalDijkstra(
     cursor = prev.get(cursor) ?? null;
   }
 
-  // Compute true geometric road distance (without danger-core routing penalty) & smooth coordinates
+  // Compute real OSM driving distance & stitch pre-snapped OpenStreetMap road polylines (0 live API calls at runtime)
+  const roadGeoms = getRoadGeometriesMap();
   let totalKm = 0;
+  let totalHops = 0;
+  let snappedHops = 0;
   const coordinates: [number, number][] = [];
   const pathNames: string[] = [];
 
@@ -615,20 +618,51 @@ function runLocalDijkstra(
     const node = graph.nodes.get(pathIds[i])!;
     pathNames.push(node.name);
     if (i > 0) {
+      totalHops++;
       const prevNode = graph.nodes.get(pathIds[i - 1])!;
-      totalKm += haversineKmPure(prevNode.lat, prevNode.lng, node.lat, node.lng) * ROAD_SINUOSITY;
-      const segPts = interpolateArc(prevNode, node, { lat: hotspot.lat, lng: hotspot.lng });
+      const { key, reversed } = canonicalRoadEdgeKey(prevNode.id, node.id);
+      if (prebuildEdgeRecorder && !prebuildEdgeRecorder.has(key)) {
+        const a = reversed ? node : prevNode;
+        const b = reversed ? prevNode : node;
+        prebuildEdgeRecorder.set(key, {
+          key,
+          hotspotId: hotspot.id,
+          fromId: a.id,
+          toId: b.id,
+          fromLat: a.lat,
+          fromLng: a.lng,
+          toLat: b.lat,
+          toLng: b.lng,
+        });
+      }
+      const snapped = roadGeoms[key];
+      let segPts: [number, number][];
+      if (snapped && Array.isArray(snapped.c) && snapped.c.length >= 2) {
+        snappedHops++;
+        totalKm += snapped.d;
+        segPts = reversed ? [...snapped.c].reverse() : snapped.c;
+      } else {
+        totalKm += haversineKmPure(prevNode.lat, prevNode.lng, node.lat, node.lng) * ROAD_SINUOSITY;
+        segPts = straightFallbackSegment(prevNode, node);
+      }
       for (const pt of segPts) {
         const last = coordinates[coordinates.length - 1];
         if (!last || last[0] !== pt[0] || last[1] !== pt[1]) coordinates.push(pt);
       }
-    } else {
-      coordinates.push([node.lng, node.lat]);
     }
+  }
+
+  if (coordinates.length === 0 && pathIds.length > 0) {
+    const only = graph.nodes.get(pathIds[0])!;
+    coordinates.push([only.lng, only.lat]);
   }
 
   const distanceKm = Number(Math.max(0.4, totalKm).toFixed(1));
   const targetName = graph.nodes.get(bestTarget)?.name ?? null;
+  const finalNotice =
+    totalHops > 0 && snappedHops === 0
+      ? `${notice} (Jalur estimasi langsung — wilayah pulau/pesisir tanpa rute jalan OSM terhubung.)`
+      : notice;
 
   return {
     reachable: true,
@@ -653,7 +687,7 @@ function runLocalDijkstra(
     target_name: targetName,
     path_names: pathNames,
     avoided_asset_ids: avoidedList,
-    notice,
+    notice: finalNotice,
   };
 }
 
@@ -970,4 +1004,62 @@ export function findNearestNationalHotspot(
     }
   }
   return best;
+}
+
+export interface PrebuildEdgeDescriptor {
+  key: string;
+  hotspotId: string;
+  fromId: string;
+  toId: string;
+  fromLat: number;
+  fromLng: number;
+  toLat: number;
+  toLng: number;
+}
+
+/**
+ * Collects the exact set of undirected edges actually traversed across ALL queryable national routes
+ * (shelter evacuations + FULL-shelter fallbacks, hospital routes, shelter supply routes,
+ * facility evacuation routes, bridge detour routes, and citizen avoid-bridge routes).
+ * Accepts an optional roadOverride map so the prebuild script can run a 2nd convergence pass after OSRM weights arrive!
+ */
+export function collectTraversedNationalEdgesForPrebuild(
+  allShelters: ShelterItem[],
+  roadOverride?: Record<string, SnappedRoadEdge>,
+): PrebuildEdgeDescriptor[] {
+  const recorder = new Map<string, PrebuildEdgeDescriptor>();
+  prebuildEdgeRecorder = recorder;
+  prebuildRoadOverride = roadOverride ?? null;
+  try {
+    for (const hs of dataset().hotspots) {
+      const hsh = allShelters.filter((s) => s.hotspot_id === hs.id);
+      const evac = findHotspotEvacuationRoutes(hs.id, hsh, []);
+      if (evac?.targetShelter) {
+        const withFull1 = hsh.map((s) =>
+          s.id === evac.targetShelter!.id ? { ...s, status: "FULL" as const } : s,
+        );
+        const evac2 = findHotspotEvacuationRoutes(hs.id, withFull1, []);
+        if (evac2?.targetShelter) {
+          const withFull2 = withFull1.map((s) =>
+            s.id === evac2.targetShelter!.id ? { ...s, status: "FULL" as const } : s,
+          );
+          findHotspotEvacuationRoutes(hs.id, withFull2, []);
+        }
+      }
+      for (const s of hsh) {
+        findHotspotSupplyRoute(s, hsh);
+      }
+      const facs = getNationalHotspotFacilities(hs.id);
+      for (const f of facs) {
+        analyzeNationalFacilityRouteAndImpact(f.asset_id, hsh);
+        if (f.sector === "pu_bridge") {
+          findHotspotEvacuationRoutes(hs.id, hsh, [f.asset_id]);
+        }
+      }
+    }
+    return [...recorder.values()];
+  } finally {
+    prebuildEdgeRecorder = null;
+    prebuildRoadOverride = null;
+  }
 }
