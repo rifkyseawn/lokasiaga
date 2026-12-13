@@ -87,19 +87,23 @@ export function ShelterLogisticsPanel({
   );
 
   // Local editor state synced via key on selectedShelter
+  const [editCapacity, setEditCapacity] = useState<string>("");
   const [editEvacuees, setEditEvacuees] = useState<string>("");
   const [editVulnerable, setEditVulnerable] = useState<string>("");
   const [editStatus, setEditStatus] = useState<ShelterStatus>("OPEN");
   const [editUrgentNeeds, setEditUrgentNeeds] = useState<string[]>([]);
+  const [customNeedInput, setCustomNeedInput] = useState<string>("");
   const [editNote, setEditNote] = useState<string>("");
   const [editingShelterKey, setEditingShelterKey] = useState<string | null>(null);
 
   if (selectedShelter && editingShelterKey !== selectedShelter.id) {
     setEditingShelterKey(selectedShelter.id);
+    setEditCapacity(String(selectedShelter.capacity));
     setEditEvacuees(String(selectedShelter.current_evacuees));
     setEditVulnerable(String(selectedShelter.vulnerable_count));
     setEditStatus(selectedShelter.status);
     setEditUrgentNeeds([...selectedShelter.urgent_needs]);
+    setCustomNeedInput("");
     setEditNote(selectedShelter.officer_note ?? "");
     setSaveFeedback(null);
   } else if (!selectedShelter && editingShelterKey !== null) {
@@ -118,12 +122,13 @@ export function ShelterLogisticsPanel({
     return { totalEvacuees, totalCapacity, totalVulnerable, openCount, nearFullCount, fullCount, allUrgent };
   }, [visibleList]);
 
+  // 100% berbasis data aktual petugas — NOL estimasi spekulatif 30% atau angka kapasitas bawaan
   const combinedPlan = useMemo(
     () =>
       computeDisasterLogistics({
         hazardType,
-        actualEvacuees: corridorTotals.totalEvacuees > 0 ? corridorTotals.totalEvacuees : null,
-        affectedPopulation: 25_000,
+        actualEvacuees: corridorTotals.totalEvacuees > 0 ? corridorTotals.totalEvacuees : 0,
+        affectedPopulation: 0,
         durationDays,
         vonaActive,
         vulnerableCount: corridorTotals.totalVulnerable,
@@ -136,8 +141,8 @@ export function ShelterLogisticsPanel({
     if (!selectedShelter) return null;
     return computeDisasterLogistics({
       hazardType,
-      actualEvacuees: selectedShelter.current_evacuees > 0 ? selectedShelter.current_evacuees : null,
-      affectedPopulation: Math.round(selectedShelter.capacity * 1.5),
+      actualEvacuees: selectedShelter.current_evacuees > 0 ? selectedShelter.current_evacuees : 0,
+      affectedPopulation: 0,
       durationDays,
       vonaActive,
       vulnerableCount: selectedShelter.vulnerable_count,
@@ -149,6 +154,13 @@ export function ShelterLogisticsPanel({
     setEditUrgentNeeds((prev) =>
       prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item],
     );
+  };
+
+  const addCustomUrgentNeed = () => {
+    const trimmed = customNeedInput.trim().slice(0, 60);
+    if (!trimmed) return;
+    setEditUrgentNeeds((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed].slice(0, 20)));
+    setCustomNeedInput("");
   };
 
   async function handleSaveShelter(event: FormEvent<HTMLFormElement>) {
@@ -165,6 +177,7 @@ export function ShelterLogisticsPanel({
           "X-CSRF-Token": officer.csrfToken,
         },
         body: JSON.stringify({
+          capacity: Math.max(0, Math.floor(Number(editCapacity) || 0)),
           current_evacuees: Math.max(0, Math.floor(Number(editEvacuees) || 0)),
           vulnerable_count: Math.max(0, Math.floor(Number(editVulnerable) || 0)),
           status: editStatus,
@@ -276,7 +289,7 @@ export function ShelterLogisticsPanel({
           <section className="space-y-3">
             <div className="flex flex-wrap items-center gap-1.5">
               <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
-              <Badge variant={selectedPlan.evacueeBasis === "actual_posko" ? "info" : "warning"}>
+              <Badge variant={selectedPlan.evacueeBasis === "actual_posko" ? "info" : "neutral"}>
                 {selectedPlan.evacueeBasisLabel}
               </Badge>
             </div>
@@ -291,14 +304,27 @@ export function ShelterLogisticsPanel({
               <div className="flex items-baseline justify-between gap-2 text-xs">
                 <span className="font-semibold text-slate-700">Keterisian pengungsi</span>
                 <span className="mono-num font-bold text-slate-950">
-                  {fmt.format(selectedShelter.current_evacuees)} / {fmt.format(selectedShelter.capacity)} jiwa ({pct}%)
+                  {selectedShelter.capacity > 0
+                    ? `${fmt.format(selectedShelter.current_evacuees)} / ${fmt.format(selectedShelter.capacity)} jiwa (${pct}%)`
+                    : selectedShelter.current_evacuees > 0
+                      ? `${fmt.format(selectedShelter.current_evacuees)} jiwa`
+                      : "Belum didata petugas"}
                 </span>
               </div>
-              <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-200/80">
-                <div className={`h-full rounded-full ${statusMeta.barClass}`} style={{ width: `${pct}%` }} />
-              </div>
+              {selectedShelter.capacity > 0 && (
+                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-200/80">
+                  <div className={`h-full rounded-full ${statusMeta.barClass}`} style={{ width: `${pct}%` }} />
+                </div>
+              )}
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 tabular-nums">
-                <span>Kelompok rentan: <strong className="text-slate-900">{fmt.format(selectedShelter.vulnerable_count)} jiwa</strong></span>
+                <span>
+                  Kelompok rentan:{" "}
+                  <strong className="text-slate-900">
+                    {selectedShelter.vulnerable_count > 0 || selectedShelter.updated_at
+                      ? `${fmt.format(selectedShelter.vulnerable_count)} jiwa`
+                      : "Belum didata"}
+                  </strong>
+                </span>
                 {selectedShelter.updated_at && (
                   <span>Diperbarui {formatWibTimestamp(selectedShelter.updated_at)}</span>
                 )}
@@ -396,99 +422,122 @@ export function ShelterLogisticsPanel({
             )}
           </section>
 
-          {/* 2. ESTIMASI STANDAR SPHERE / BNPB (PENGUNGSI × HARI × BENCANA) */}
+          {/* 2. KEBUTUHAN LOGISTIK STANDAR SPHERE / BNPB (100% BERDASARKAN DATA AKTUAL PETUGAS — NOL SPEKULASI) */}
           <section className="space-y-3 rounded-xl border border-slate-200/90 bg-white p-3.5 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-[13px] font-semibold text-slate-950">
-                  Estimasi Standar Sphere / BNPB
+                  Kebutuhan Logistik (Standar Sphere / BNPB)
                 </h3>
                 <p className="text-[11px] text-slate-500 tabular-nums">
-                  {fmt.format(selectedPlan.evacueeCount)} pengungsi × {selectedPlan.durationDays} hari · {selectedPlan.hazardLabel}
+                  {selectedPlan.evacueeCount > 0
+                    ? `${fmt.format(selectedPlan.evacueeCount)} pengungsi aktual × ${selectedPlan.durationDays} hari · ${selectedPlan.hazardLabel}`
+                    : `Menunggu input jumlah pengungsi aktual dari petugas logistik`}
                 </p>
               </div>
-              <Badge variant={selectedPlan.evacueeBasis === "actual_posko" ? "info" : "warning"} className="text-[10px]">
+              <Badge variant={selectedPlan.evacueeBasis === "actual_posko" ? "info" : "neutral"} className="text-[10px]">
                 {selectedPlan.evacueeBasisLabel}
               </Badge>
             </div>
 
-            <div className="space-y-1.5">
-              <p className="text-[10.5px] font-semibold uppercase tracking-wide text-slate-400">
-                Kebutuhan Dasar (Semua Bencana)
-              </p>
-              {selectedPlan.coreItems.map((item) => (
-                <div key={item.key} className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 ring-1 ring-slate-200/70">
-                  <div className="min-w-0">
-                    <p className="font-semibold text-slate-900">{item.label}</p>
-                    <p className="text-[10.5px] text-slate-500 tabular-nums">{item.formula}</p>
-                  </div>
-                  <span className="mono-num shrink-0 text-right font-bold text-slate-950">
-                    {fmt.format(item.quantity)} <span className="text-[10.5px] font-medium text-slate-500">{item.unit}</span>
-                  </span>
-                </div>
-              ))}
-            </div>
-
-            <div className="space-y-1.5">
-              <p className="text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">
-                Paket Spesifik {selectedPlan.hazardLabel}
-              </p>
-              <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
-                {selectedPlan.hazardSpecificItems.map((item) => (
-                  <div key={item.key} className="flex items-center justify-between gap-3 px-3 py-2">
-                    <div className="min-w-0">
-                      <p className="font-semibold text-slate-900">{item.label}</p>
-                      <p className="text-[10.5px] text-slate-500 tabular-nums">{item.formula}</p>
+            {selectedPlan.evacueeCount > 0 ? (
+              <>
+                <div className="space-y-1.5">
+                  <p className="text-[10.5px] font-semibold uppercase tracking-wide text-slate-400">
+                    Kebutuhan Dasar (Semua Bencana)
+                  </p>
+                  {selectedPlan.coreItems.map((item) => (
+                    <div key={item.key} className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 ring-1 ring-slate-200/70">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-900">{item.label}</p>
+                        <p className="text-[10.5px] text-slate-500 tabular-nums">{item.formula}</p>
+                      </div>
+                      <span className="mono-num shrink-0 text-right font-bold text-slate-950">
+                        {fmt.format(item.quantity)} <span className="text-[10.5px] font-medium text-slate-500">{item.unit}</span>
+                      </span>
                     </div>
-                    <span className="shrink-0 text-right font-semibold text-slate-900 tabular-nums">
-                      {fmt.format(item.quantity)} <span className="text-[10.5px] font-normal text-slate-500">{item.unit}</span>
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
+                  ))}
+                </div>
 
-            {selectedPlan.advisoryNote && (
-              <p className="rounded-lg bg-slate-50 px-3 py-2 text-[11px] font-medium text-slate-700 ring-1 ring-slate-200/80">
-                {selectedPlan.advisoryNote}
-              </p>
+                <div className="space-y-1.5">
+                  <p className="text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">
+                    Paket Spesifik {selectedPlan.hazardLabel}
+                  </p>
+                  <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
+                    {selectedPlan.hazardSpecificItems.map((item) => (
+                      <div key={item.key} className="flex items-center justify-between gap-3 px-3 py-2">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-900">{item.label}</p>
+                          <p className="text-[10.5px] text-slate-500 tabular-nums">{item.formula}</p>
+                        </div>
+                        <span className="shrink-0 text-right font-semibold text-slate-900 tabular-nums">
+                          {fmt.format(item.quantity)} <span className="text-[10.5px] font-normal text-slate-500">{item.unit}</span>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {selectedPlan.advisoryNote && (
+                  <p className="rounded-lg bg-slate-50 px-3 py-2 text-[11px] font-medium text-slate-700 ring-1 ring-slate-200/80">
+                    {selectedPlan.advisoryNote}
+                  </p>
+                )}
+              </>
+            ) : (
+              <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/70 px-3 py-3 text-[11.5px] leading-relaxed text-slate-600">
+                Belum ada data pengungsi aktual dari petugas logistik di titik ini. Perhitungan kebutuhan air bersih,
+                pangan, tenda, dan paket spesifik bencana otomatis aktif begitu petugas menginput angka riil lapangan di
+                form bawah (nol estimasi spekulatif).
+              </div>
             )}
             <p className="text-[10.5px] leading-relaxed text-slate-500">{selectedPlan.disclaimer}</p>
           </section>
 
-          {/* 3. FORM PEMBARUAN DATA POSKO (HANYA PETUGAS LOGIN — BERLAKU SAMA RATA DI SELURUH INDONESIA — PASAL 7.1) */}
+          {/* 3. FORM PEMBARUAN DATA POSKO (HANYA PETUGAS LOGIN — KONTROL PENUH KAPASITAS, PENGUNGSI & LOGISTIK — PASAL 7.1) */}
           <section className="rounded-xl border border-slate-200 bg-slate-50/75 p-3.5 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 font-semibold text-slate-950">
                   <ShieldCheck className="h-4 w-4 text-emerald-700" strokeWidth={2} aria-hidden="true" />
-                  <span>Pembaruan Data Posko (Petugas)</span>
+                  <span>Pembaruan Data Posko (Petugas Logistik)</span>
                 </span>
                 {officer && <Badge variant="safe">Petugas: {officer.username}</Badge>}
               </div>
 
               {officer ? (
                 <form onSubmit={(e) => void handleSaveShelter(e)} className="mt-3 space-y-3">
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-3 gap-2">
                     <label className="block">
-                      <span className="text-[11px] font-semibold text-slate-700">Pengungsi aktual (jiwa)</span>
+                      <span className="text-[10.5px] font-semibold text-slate-700">Kapasitas (jiwa)</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={200000}
+                        value={editCapacity}
+                        onChange={(e) => setEditCapacity(e.target.value)}
+                        className="mono-num mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-950 focus:border-slate-900 focus:outline-none"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-[10.5px] font-semibold text-slate-700">Pengungsi aktual</span>
                       <input
                         type="number"
                         min={0}
                         max={100000}
                         value={editEvacuees}
                         onChange={(e) => setEditEvacuees(e.target.value)}
-                        className="mono-num mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-950 focus:border-slate-900 focus:outline-none"
+                        className="mono-num mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-950 focus:border-slate-900 focus:outline-none"
                       />
                     </label>
                     <label className="block">
-                      <span className="text-[11px] font-semibold text-slate-700">Kelompok rentan (jiwa)</span>
+                      <span className="text-[10.5px] font-semibold text-slate-700">Kelompok rentan</span>
                       <input
                         type="number"
                         min={0}
                         max={50000}
                         value={editVulnerable}
                         onChange={(e) => setEditVulnerable(e.target.value)}
-                        className="mono-num mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-950 focus:border-slate-900 focus:outline-none"
+                        className="mono-num mt-1 min-h-10 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-950 focus:border-slate-900 focus:outline-none"
                       />
                     </label>
                   </div>
@@ -523,6 +572,51 @@ export function ShelterLogisticsPanel({
                         </CheckboxField>
                       ))}
                     </div>
+
+                    {/* Input kebutuhan logistik kustom agar petugas dapat mengatur seluruh kebutuhan riil */}
+                    <div className="mt-2 flex gap-1.5">
+                      <input
+                        type="text"
+                        maxLength={60}
+                        value={customNeedInput}
+                        onChange={(e) => setCustomNeedInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            addCustomUrgentNeed();
+                          }
+                        }}
+                        placeholder="Tambah kebutuhan lain (mis. Susu bayi, Genset)..."
+                        aria-label="Tambah permintaan logistik kustom"
+                        className="min-h-9 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={addCustomUrgentNeed}
+                        className="min-h-9 shrink-0 rounded-lg border border-slate-300 bg-white px-3 text-[11px] font-semibold text-slate-900 hover:bg-slate-100"
+                      >
+                        + Tambah
+                      </button>
+                    </div>
+
+                    {editUrgentNeeds.filter((n) => !(URGENT_NEED_PRESETS as readonly string[]).includes(n)).length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {editUrgentNeeds
+                          .filter((n) => !(URGENT_NEED_PRESETS as readonly string[]).includes(n))
+                          .map((custom) => (
+                            <button
+                              key={custom}
+                              type="button"
+                              onClick={() => toggleUrgentNeed(custom)}
+                              title="Klik untuk menghapus"
+                              className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-2.5 py-0.5 text-[11px] font-medium text-white hover:bg-slate-700"
+                            >
+                              <span>{custom}</span>
+                              <span aria-hidden="true">×</span>
+                            </button>
+                          ))}
+                      </div>
+                    )}
                   </div>
 
                   <label className="block">
@@ -597,7 +691,7 @@ export function ShelterLogisticsPanel({
                 <Tent className="h-4 w-4 text-emerald-700" strokeWidth={2} aria-hidden="true" />
                 <span>{regionTitle}</span>
               </span>
-              <Badge variant="info" className="text-[10px]">
+              <Badge variant={combinedPlan.evacueeBasis === "actual_posko" ? "info" : "neutral"} className="text-[10px]">
                 {combinedPlan.evacueeBasisLabel}
               </Badge>
             </div>
@@ -606,16 +700,18 @@ export function ShelterLogisticsPanel({
               <div className="rounded-lg bg-white px-2.5 py-2 ring-1 ring-slate-200/80">
                 <span className="block text-[10px] font-medium text-slate-500">Pengungsi terdata</span>
                 <span className="mono-num mt-0.5 block text-sm font-bold text-slate-950">
-                  {fmt.format(corridorTotals.totalEvacuees)}
+                  {corridorTotals.totalEvacuees > 0 ? fmt.format(corridorTotals.totalEvacuees) : "—"}
                 </span>
                 <span className="mono-num text-[10px] text-slate-500">
-                  / {fmt.format(corridorTotals.totalCapacity)} cap
+                  {corridorTotals.totalCapacity > 0
+                    ? `/ ${fmt.format(corridorTotals.totalCapacity)} cap`
+                    : "belum didata"}
                 </span>
               </div>
               <div className="rounded-lg bg-white px-2.5 py-2 ring-1 ring-slate-200/80">
                 <span className="block text-[10px] font-medium text-slate-500">Kelompok rentan</span>
                 <span className="mono-num mt-0.5 block text-sm font-bold text-slate-950">
-                  {fmt.format(corridorTotals.totalVulnerable)}
+                  {corridorTotals.totalVulnerable > 0 ? fmt.format(corridorTotals.totalVulnerable) : "—"}
                 </span>
                 <span className="text-[10px] text-slate-500">balita/lansia</span>
               </div>
@@ -630,19 +726,25 @@ export function ShelterLogisticsPanel({
               </div>
             </div>
 
-            {/* Estimasi Gabungan Koridor × Durasi × Bencana */}
-            <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-200/70 pt-2.5">
-              {combinedPlan.coreItems.map((item) => (
-                <div key={item.key} className="rounded-lg bg-white px-2.5 py-1.5 ring-1 ring-slate-200/75">
-                  <span className="block truncate text-[10px] font-medium text-slate-500">
-                    {item.key === "clean_water" ? "Air bersih" : item.key === "food_rations" ? "Paket pangan" : "Tenda keluarga"}
-                  </span>
-                  <span className="mono-num block text-xs font-bold text-slate-950">
-                    {fmt.format(item.quantity)} {item.unit === "liter" ? "L" : item.unit}
-                  </span>
-                </div>
-              ))}
-            </div>
+            {/* Kebutuhan Logistik Gabungan (Hanya Tampil Jika Petugas Sudah Menginput Pengungsi Aktual — Nol Spekulasi) */}
+            {combinedPlan.evacueeCount > 0 ? (
+              <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-200/70 pt-2.5">
+                {combinedPlan.coreItems.map((item) => (
+                  <div key={item.key} className="rounded-lg bg-white px-2.5 py-1.5 ring-1 ring-slate-200/75">
+                    <span className="block truncate text-[10px] font-medium text-slate-500">
+                      {item.key === "clean_water" ? "Air bersih" : item.key === "food_rations" ? "Paket pangan" : "Tenda keluarga"}
+                    </span>
+                    <span className="mono-num block text-xs font-bold text-slate-950">
+                      {fmt.format(item.quantity)} {item.unit === "liter" ? "L" : item.unit}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-2.5 border-t border-slate-200/70 pt-2 text-[11px] leading-snug text-slate-600">
+                Belum ada data pengungsi aktual dari petugas logistik di wilayah ini. Pilih salah satu posko di bawah untuk mengatur kapasitas, jumlah pengungsi, dan kebutuhan lapangan.
+              </p>
+            )}
             <p className="mt-2 text-[10.5px] text-slate-500">
               {combinedPlan.disclaimer}
             </p>
@@ -684,17 +786,25 @@ export function ShelterLogisticsPanel({
                   </div>
 
                   <div className="mt-2.5 flex items-center justify-between gap-2 text-[11.5px] tabular-nums">
-                    <span className="inline-flex items-center gap-1 font-semibold text-slate-800">
+                    <span className="inline-flex items-center gap-1 font-medium text-slate-700">
                       <Users className="h-3.5 w-3.5 text-emerald-700" strokeWidth={2} aria-hidden="true" />
                       <span>
-                        {fmt.format(shelter.current_evacuees)} / {fmt.format(shelter.capacity)} jiwa
+                        {shelter.capacity > 0
+                          ? `${fmt.format(shelter.current_evacuees)} / ${fmt.format(shelter.capacity)} jiwa`
+                          : shelter.current_evacuees > 0
+                            ? `${fmt.format(shelter.current_evacuees)} pengungsi terdata`
+                            : "Belum didata petugas"}
                       </span>
                     </span>
-                    <span className="text-[11px] font-semibold text-slate-500">{pct}%</span>
+                    {shelter.capacity > 0 && (
+                      <span className="text-[11px] font-semibold text-slate-500">{pct}%</span>
+                    )}
                   </div>
-                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
-                    <div className={`h-full rounded-full ${meta.barClass}`} style={{ width: `${pct}%` }} />
-                  </div>
+                  {shelter.capacity > 0 && (
+                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                      <div className={`h-full rounded-full ${meta.barClass}`} style={{ width: `${pct}%` }} />
+                    </div>
+                  )}
 
                   {shelter.urgent_needs.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-1">

@@ -7,7 +7,7 @@
 
 export type LogisticsHazardType = "volcano" | "earthquake" | "tsunami" | "landslide";
 export type LogisticsDurationDays = 1 | 3 | 7 | 14;
-export type EvacueeBasis = "actual_posko" | "estimated_30pct";
+export type EvacueeBasis = "actual_posko" | "awaiting_officer" | "estimated_30pct";
 
 export const LOGISTICS_DURATION_OPTIONS: ReadonlyArray<{ days: LogisticsDurationDays; label: string; shortLabel: string }> = [
   { days: 1, label: "1 Hari (Darurat)", shortLabel: "1 Hari" },
@@ -94,10 +94,21 @@ export function computeDisasterLogistics(input: LogisticsCalculationInput): Logi
       : 3;
 
   const hasActual = typeof input.actualEvacuees === "number" && Number.isFinite(input.actualEvacuees) && input.actualEvacuees > 0;
-  const evacueeBasis: EvacueeBasis = hasActual ? "actual_posko" : "estimated_30pct";
+  const hasExplicitPop =
+    !hasActual &&
+    typeof input.affectedPopulation === "number" &&
+    Number.isFinite(input.affectedPopulation) &&
+    input.affectedPopulation > 0;
+  const evacueeBasis: EvacueeBasis = hasActual
+    ? "actual_posko"
+    : hasExplicitPop
+      ? "estimated_30pct"
+      : "awaiting_officer";
   const evacueeCount = hasActual
     ? Math.floor(input.actualEvacuees as number)
-    : Math.ceil(Math.max(0, input.affectedPopulation ?? 0) * 0.3);
+    : hasExplicitPop
+      ? Math.ceil((input.affectedPopulation as number) * 0.3)
+      : 0;
   const vulnerableCount = Math.max(0, Math.floor(input.vulnerableCount ?? 0));
   const urgentNeeds = Array.from(new Set((input.urgentNeeds ?? []).map((item) => item.trim()).filter(Boolean)));
 
@@ -261,7 +272,12 @@ export function computeDisasterLogistics(input: LogisticsCalculationInput): Logi
     hazardLabel: HAZARD_LABELS[input.hazardType],
     durationDays,
     evacueeBasis,
-    evacueeBasisLabel: hasActual ? "Basis Data Aktual Posko" : "Estimasi Awal (30% Populasi)",
+    evacueeBasisLabel:
+      evacueeBasis === "actual_posko"
+        ? "Data Aktual Petugas"
+        : evacueeBasis === "estimated_30pct"
+          ? "Estimasi Simulasi (30% Populasi)"
+          : "Menunggu Data Petugas",
     evacueeCount,
     vulnerableCount,
     urgentNeeds,

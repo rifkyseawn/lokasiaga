@@ -47,17 +47,21 @@ describe("Dataset Titik Pengungsian Aman (Koridor Semeru & Nasional)", () => {
       const check = checkLocalHazardZone(shelter.lat, shelter.lng);
       expect(check.inHazardZone, `${shelter.name} tidak boleh berada di dalam zona bahaya`).toBe(false);
       expect(GRAPH_NODE_IDS.has(shelter.graph_node_id), `${shelter.graph_node_id} harus ada di semeru_graph.json`).toBe(true);
-      expect(shelter.capacity).toBeGreaterThan(0);
-      expect(shelter.current_evacuees).toBeLessThanOrEqual(shelter.capacity);
+      expect(shelter.capacity).toBe(0);
+      expect(shelter.current_evacuees).toBe(0);
+      expect(shelter.urgent_needs).toEqual([]);
     }
   });
 
-  it("menyediakan kandidat titik kumpul aman nasional dari dataset fasilitas OSM", () => {
+  it("menyediakan kandidat titik kumpul aman nasional dari dataset fasilitas OSM tanpa angka spekulasi", () => {
     const national = getNationalShelterCandidates();
     expect(national.length).toBeGreaterThan(0);
     for (const item of national) {
       expect(item.scope).toBe("national");
       expect(item.hotspot_id).toBeTruthy();
+      expect(item.capacity).toBe(0);
+      expect(item.current_evacuees).toBe(0);
+      expect(item.urgent_needs).toEqual([]);
     }
   });
 });
@@ -72,11 +76,24 @@ describe("Mesin Logistik Deterministik Multi-Bencana × Multi-Hari (0% LLM, Sphe
       vonaActive: true,
     });
     expect(actual.evacueeBasis).toBe("actual_posko");
-    expect(actual.evacueeBasisLabel).toContain("Aktual Posko");
+    expect(actual.evacueeBasisLabel).toContain("Data Aktual Petugas");
     expect(actual.evacueeCount).toBe(1200);
     expect(actual.coreItems.find((i) => i.key === "clean_water")?.quantity).toBe(1200 * 15 * 3);
     expect(actual.coreItems.find((i) => i.key === "food_rations")?.quantity).toBe(1200 * 3 * 3);
     expect(actual.coreItems.find((i) => i.key === "shelter_space")?.quantity).toBe(240);
+
+    // Nol spekulasi: bila petugas belum menginput pengungsi & tidak ada input populasi eksplisit -> menunggu data petugas (0)
+    const awaiting = computeDisasterLogistics({
+      hazardType: "volcano",
+      actualEvacuees: 0,
+      affectedPopulation: 0,
+      durationDays: 3,
+      vonaActive: false,
+    });
+    expect(awaiting.evacueeBasis).toBe("awaiting_officer");
+    expect(awaiting.evacueeBasisLabel).toContain("Menunggu Data Petugas");
+    expect(awaiting.evacueeCount).toBe(0);
+    expect(awaiting.coreItems.find((i) => i.key === "clean_water")?.quantity).toBe(0);
 
     const estimated = computeDisasterLogistics({
       hazardType: "volcano",
@@ -229,14 +246,16 @@ describe("UI Pengungsian, Kepatuhan Pasal 7.1 (Read-Only Publik), & PoskoPanel",
     );
 
     expect(publicHtml).toContain("Permintaan Lapangan");
-    expect(publicHtml).toContain("Estimasi Standar Sphere");
+    expect(publicHtml).toContain("Kebutuhan Logistik (Standar Sphere / BNPB)");
+    expect(publicHtml).toContain("Menunggu Data Petugas");
+    expect(publicHtml).not.toContain("Estimasi Awal (30% Populasi)");
     expect(publicHtml).toContain("Login Petugas");
     expect(publicHtml).not.toContain("Simpan Data Pengungsian");
     expect(publicHtml).not.toContain('type="file"');
 
     const officerHtml = renderToStaticMarkup(
       createElement(ShelterLogisticsPanel, {
-        shelters,
+        shelters: [{ ...target, capacity: 800, current_evacuees: 300, urgent_needs: ["Susu bayi"] }],
         selectedShelterId: target.id,
         onSelectShelter: () => {},
         onShowSupplyRoute: () => {},
@@ -250,6 +269,10 @@ describe("UI Pengungsian, Kepatuhan Pasal 7.1 (Read-Only Publik), & PoskoPanel",
       }),
     );
 
+    expect(officerHtml).toContain("Data Aktual Petugas");
+    expect(officerHtml).toContain("Kapasitas (jiwa)");
+    expect(officerHtml).toContain("Susu bayi");
+    expect(officerHtml).toContain("13.500");
     expect(officerHtml).toContain("Simpan Data Pengungsian");
     expect(officerHtml).not.toContain('type="file"');
   });

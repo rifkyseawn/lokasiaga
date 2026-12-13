@@ -30,6 +30,7 @@ export interface ShelterRecord {
 }
 
 export interface ShelterUpdatePayload {
+  capacity?: number;
   current_evacuees: number;
   vulnerable_count: number;
   status: ShelterStatus;
@@ -57,6 +58,7 @@ interface RawSemeruShelter {
 }
 
 interface PersistedShelterOverride {
+  capacity: number;
   current_evacuees: number;
   vulnerable_count: number;
   status: ShelterStatus;
@@ -85,6 +87,7 @@ async function ensureShelterStatesTable(): Promise<boolean> {
     await db.execute(sql`
       CREATE TABLE IF NOT EXISTS shelter_states (
         shelter_id TEXT PRIMARY KEY,
+        capacity INTEGER NOT NULL DEFAULT 0,
         current_evacuees INTEGER NOT NULL DEFAULT 0,
         vulnerable_count INTEGER NOT NULL DEFAULT 0,
         status TEXT NOT NULL DEFAULT 'OPEN',
@@ -93,6 +96,9 @@ async function ensureShelterStatesTable(): Promise<boolean> {
         updated_by TEXT,
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
+    `);
+    await db.execute(sql`
+      ALTER TABLE shelter_states ADD COLUMN IF NOT EXISTS capacity INTEGER NOT NULL DEFAULT 0
     `);
     tableEnsured = true;
     return true;
@@ -125,7 +131,7 @@ async function readDbOverrides(): Promise<Map<string, PersistedShelterOverride>>
   if (!ready) return merged;
   try {
     const result = await db.execute(sql`
-      SELECT shelter_id, current_evacuees, vulnerable_count, status, urgent_needs, officer_note, updated_by, updated_at
+      SELECT shelter_id, capacity, current_evacuees, vulnerable_count, status, urgent_needs, officer_note, updated_by, updated_at
       FROM shelter_states
     `);
     const rows = Array.isArray(result) ? result : (result as { rows?: unknown[] }).rows ?? [];
@@ -134,6 +140,7 @@ async function readDbOverrides(): Promise<Map<string, PersistedShelterOverride>>
       const id = typeof row.shelter_id === "string" ? row.shelter_id : null;
       if (!id) continue;
       merged.set(id, {
+        capacity: Number(row.capacity ?? 0),
         current_evacuees: Number(row.current_evacuees ?? 0),
         vulnerable_count: Number(row.vulnerable_count ?? 0),
         status: parseStatus(row.status),
@@ -206,6 +213,7 @@ export async function listNationalShelters(): Promise<ShelterRecord[]> {
     if (!ov) return { ...base };
     return {
       ...base,
+      capacity: ov.capacity,
       current_evacuees: ov.current_evacuees,
       vulnerable_count: ov.vulnerable_count,
       status: ov.status,
@@ -224,6 +232,7 @@ export async function listSemeruShelters(): Promise<ShelterRecord[]> {
     if (!ov) return { ...base };
     return {
       ...base,
+      capacity: ov.capacity,
       current_evacuees: ov.current_evacuees,
       vulnerable_count: ov.vulnerable_count,
       status: ov.status,
@@ -245,7 +254,13 @@ export async function updateShelterState(
   if (!base) return null;
 
   const updatedAt = new Date().toISOString();
+  const previous = memoryOverrides.get(shelterId);
+  const nextCapacity =
+    typeof payload.capacity === "number" && Number.isFinite(payload.capacity)
+      ? Math.max(0, Math.floor(payload.capacity))
+      : previous?.capacity ?? base.capacity;
   const override: PersistedShelterOverride = {
+    capacity: nextCapacity,
     current_evacuees: Math.max(0, Math.floor(payload.current_evacuees)),
     vulnerable_count: Math.max(0, Math.floor(payload.vulnerable_count)),
     status: payload.status,
@@ -261,9 +276,10 @@ export async function updateShelterState(
   if (ready) {
     try {
       await db.execute(sql`
-        INSERT INTO shelter_states (shelter_id, current_evacuees, vulnerable_count, status, urgent_needs, officer_note, updated_by, updated_at)
+        INSERT INTO shelter_states (shelter_id, capacity, current_evacuees, vulnerable_count, status, urgent_needs, officer_note, updated_by, updated_at)
         VALUES (
           ${shelterId},
+          ${override.capacity},
           ${override.current_evacuees},
           ${override.vulnerable_count},
           ${override.status},
@@ -273,6 +289,7 @@ export async function updateShelterState(
           NOW()
         )
         ON CONFLICT (shelter_id) DO UPDATE SET
+          capacity = EXCLUDED.capacity,
           current_evacuees = EXCLUDED.current_evacuees,
           vulnerable_count = EXCLUDED.vulnerable_count,
           status = EXCLUDED.status,
