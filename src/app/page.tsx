@@ -95,7 +95,7 @@ function assetMatchesHazardFilter(asset: PriorityAssetItem, filter: NationalHaza
   }
 }
 
-type SheetSnap = "peek" | "half" | "full";
+type SheetSnap = "collapsed" | "half" | "full";
 
 interface VillageOption {
   id: string;
@@ -1244,33 +1244,35 @@ export default function HomePage() {
       sheetDidDrag.current = false;
       return;
     }
-    setSheetSnap((prev) => (prev === "peek" ? "half" : prev === "half" ? "full" : "peek"));
+    setSheetSnap((prev) => (prev === "collapsed" ? "half" : prev === "half" ? "full" : "collapsed"));
   };
 
-  const handleSheetPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+  const handleSheetPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     sheetDragStartY.current = e.clientY;
     sheetDidDrag.current = false;
     e.currentTarget.setPointerCapture(e.pointerId);
   };
 
-  const handleSheetPointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+  const handleSheetPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (sheetDragStartY.current === null) return;
     const dy = e.clientY - sheetDragStartY.current;
     sheetDragStartY.current = null;
-    if (Math.abs(dy) >= 28) {
+    if (Math.abs(dy) >= 24) {
       sheetDidDrag.current = true;
       if (dy < 0) {
-        // Tarik ke atas -> perbesar panel
-        setSheetSnap((prev) => (prev === "peek" ? "half" : "full"));
+        // Tarik ke atas -> buka penuh bila jauh, atau naik 1 tingkat
+        if (dy <= -110) setSheetSnap("full");
+        else setSheetSnap((prev) => (prev === "collapsed" ? "half" : "full"));
       } else {
-        // Tarik ke bawah -> perkecil panel
-        setSheetSnap((prev) => (prev === "full" ? "half" : "peek"));
+        // Tarik ke bawah -> turun sampai bawah bila jauh, atau turun 1 tingkat
+        if (dy >= 110) setSheetSnap("collapsed");
+        else setSheetSnap((prev) => (prev === "full" ? "half" : "collapsed"));
       }
     }
   };
 
   const sheetHeightClass =
-    sheetSnap === "peek" ? "h-[34%]" : sheetSnap === "half" ? "h-[56%]" : "h-[84%]";
+    sheetSnap === "collapsed" ? "h-auto" : sheetSnap === "half" ? "h-[54%]" : "h-[88%]";
 
   const togglePriorityFilter = (tier: PriorityTier) => {
     setPriorityFilter((prev) => (prev === tier ? "all" : tier));
@@ -2699,40 +2701,90 @@ export default function HomePage() {
           aria-label="Panel Operasional LokaSiaga"
           className={`absolute inset-x-0 bottom-0 z-20 flex min-h-0 flex-col overflow-hidden rounded-t-2xl border-t border-slate-200 bg-white shadow-[0_-10px_30px_rgba(15,23,42,0.14)] transition-[height] duration-200 lg:static lg:inset-auto lg:z-auto lg:h-full lg:w-[38%] lg:rounded-none lg:border-t-0 lg:border-l lg:border-slate-200/80 lg:shadow-none ${sheetHeightClass}`}
         >
-          <button
-            type="button"
-            onClick={cycleSheetSnap}
+          {/* Mobile/Tablet Bottom-Sheet Handle: bisa ditarik naik/turun sampai bawah penuh (90% peta terbuka) */}
+          <div
             onPointerDown={handleSheetPointerDown}
             onPointerUp={handleSheetPointerUp}
-            className="flex shrink-0 cursor-ns-resize touch-none select-none flex-col items-center rounded-t-2xl border-b border-slate-200/80 bg-white px-5 py-2.5 text-left lg:hidden"
+            className="flex shrink-0 cursor-ns-resize touch-none select-none flex-col items-center rounded-t-2xl border-b border-slate-200/80 bg-white px-4 py-2 lg:hidden"
           >
-            <span className="mb-2 h-1 w-10 rounded-full bg-slate-300" aria-hidden="true" />
+            <button
+              type="button"
+              onClick={cycleSheetSnap}
+              aria-label="Ubah tinggi panel"
+              className="mb-1.5 flex w-full justify-center py-0.5"
+            >
+              <span className="h-1 w-10 rounded-full bg-slate-300" aria-hidden="true" />
+            </button>
             <div className="flex w-full items-center justify-between gap-2 text-xs">
-              <span className="flex items-center gap-1.5 font-semibold text-slate-900">
-                <Compass className="h-3.5 w-3.5 text-slate-500" strokeWidth={2} aria-hidden="true" />
+              <button
+                type="button"
+                onClick={cycleSheetSnap}
+                className="flex min-w-0 items-center gap-1.5 text-left font-semibold text-slate-900"
+              >
+                <Compass className="h-3.5 w-3.5 shrink-0 text-slate-500" strokeWidth={2} aria-hidden="true" />
                 {mode === "posko" ? (
-                  <>
+                  <span className="truncate">
                     Panel Posko ·{" "}
                     <span className="mono-num text-p1-fg">{counts.p1} P1</span> /{" "}
                     <span className="mono-num text-p2-fg">{counts.p2} P2</span>
-                  </>
+                  </span>
                 ) : (
-                  <>Cek Rute &amp; Zona Warga</>
+                  <span className="truncate">Cek Rute &amp; Zona Warga</span>
                 )}
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
-                <span>
-                  {sheetSnap === "peek" ? "Perbesar" : sheetSnap === "half" ? "Penuh" : "Ringkas"}
-                </span>
-                {sheetSnap === "full" ? (
-                  <ChevronDown className="h-3.5 w-3.5" />
-                ) : (
-                  <ChevronUp className="h-3.5 w-3.5" />
+              </button>
+
+              <div className="flex shrink-0 items-center gap-1">
+                {sheetSnap !== "collapsed" && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSheetSnap("collapsed");
+                    }}
+                    aria-label="Turunkan panel ke bawah"
+                    className="inline-flex items-center gap-0.5 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-200"
+                  >
+                    <span>Turun</span>
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  </button>
                 )}
-              </span>
+                {sheetSnap !== "full" && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSheetSnap(sheetSnap === "collapsed" ? "half" : "full");
+                    }}
+                    aria-label={sheetSnap === "collapsed" ? "Buka panel" : "Perbesar panel penuh"}
+                    className="inline-flex items-center gap-0.5 rounded-full bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800"
+                  >
+                    <span>{sheetSnap === "collapsed" ? "Buka" : "Penuh"}</span>
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
-          </button>
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{panelBody}</div>
+          </div>
+
+          {/* Saat collapsed di HP/tablet: sembunyikan isi panel, tampilkan footer atribusi Pasal 8 ringkas agar ~90% layar terbuka untuk peta */}
+          <div
+            className={`min-h-0 flex-1 flex-col overflow-hidden ${
+              sheetSnap === "collapsed" ? "hidden lg:flex" : "flex"
+            }`}
+          >
+            {panelBody}
+          </div>
+          {sheetSnap === "collapsed" && (
+            <div className="lg:hidden">
+              <ComplianceFooter
+                releasedAt={surfaceMeta.released_at ?? officialSummary.releasedAt}
+                fetchedAt={surfaceMeta.fetched_at}
+                weatherFetchedAt={weather?.fetchedAt ?? null}
+                bmkgFetchedAt={bmkgNowcast?.fetched_at ?? null}
+                compact
+              />
+            </div>
+          )}
         </aside>
       </main>
       <div ref={printRoot} className="print-only">{brief && <PrintableBrief brief={brief} />}</div>

@@ -50,13 +50,13 @@ export function TopCommandBar({
     <header className="no-print h-[52px] shrink-0 border-b border-white/10 bg-topbar text-slate-50">
       <div className="flex h-full items-center justify-between gap-1.5 px-2 sm:gap-3 sm:px-5">
         {/* Kiri: Brand LokaSiaga bersih + konteks koridor + status koneksi (NOL logo instansi) */}
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-          <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/10 text-white ring-1 ring-white/15">
               <Compass className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
             </span>
-            <div className="flex items-baseline gap-2 truncate">
-              <span className="text-xs font-semibold tracking-[-0.02em] text-white sm:text-[15px]">
+            <div className="flex items-baseline gap-2">
+              <span className="whitespace-nowrap text-[13px] font-semibold tracking-[-0.02em] text-white sm:text-[15px]">
                 LokaSiaga
               </span>
               <span className="hidden text-xs font-normal text-slate-400 lg:inline">
@@ -66,11 +66,10 @@ export function TopCommandBar({
           </div>
 
           <span
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ring-1 ${statusPill.pillClass}`}
+            className={`hidden shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ring-1 sm:inline-flex ${statusPill.pillClass}`}
           >
             <span className={`h-1.5 w-1.5 rounded-full ${statusPill.dotClass}`} aria-hidden="true" />
-              <span className="mono-num hidden sm:inline">{statusPill.label}</span>
-              <span className="sr-only sm:hidden">{statusPill.label}</span>
+            <span className="mono-num">{statusPill.label}</span>
           </span>
         </div>
 
@@ -83,7 +82,7 @@ export function TopCommandBar({
             type="button"
             onClick={() => onModeChange("posko")}
             aria-pressed={mode === "posko"}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-medium transition-all ${
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-all sm:gap-1.5 sm:px-3.5 sm:text-xs ${
               mode === "posko"
                 ? "bg-white text-slate-950 shadow-sm"
                 : "text-slate-300 hover:text-white"
@@ -96,7 +95,7 @@ export function TopCommandBar({
             type="button"
             onClick={() => onModeChange("public")}
             aria-pressed={mode === "public"}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-medium transition-all ${
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-all sm:gap-1.5 sm:px-3.5 sm:text-xs ${
               mode === "public"
                 ? "bg-white text-slate-950 shadow-sm"
                 : "text-slate-300 hover:text-white"

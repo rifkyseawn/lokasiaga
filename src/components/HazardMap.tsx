@@ -697,6 +697,7 @@ export function HazardMap({
   const [wmsUnavailable, setWmsUnavailable] = useState(false);
   const [showZones, setShowZones] = useState(true);
   const [showCorridors, setShowCorridors] = useState(false);
+  const [layersMenuOpen, setLayersMenuOpen] = useState(false);
   const [legendOpen, setLegendOpen] = useState(false);
   const [internal3D, setInternal3D] = useState(false);
   const [internalScope, setInternalScope] = useState<MapScope>("corridor");
@@ -1789,10 +1790,10 @@ export function HazardMap({
     <div className="relative h-full w-full overflow-hidden bg-slate-200">
       <div ref={containerRef} className="h-full w-full" aria-label="Peta Operasional LokaSiaga Nasional Indonesia dan Koridor Semeru" />
 
-      {/* Floating Pill Toolbar Kartografi (ala Airbnb / Felt) */}
-      <div className="no-print pointer-events-none absolute top-3.5 left-3.5 z-10 max-w-[calc(100%-68px)]">
-        <div className="pointer-events-auto inline-flex flex-wrap items-center gap-0.5 rounded-full bg-white/95 p-1 shadow-[0_4px_16px_rgba(15,23,42,0.12)] ring-1 ring-slate-900/8 backdrop-blur-xs">
-          {/* Switch Cepat Cakupan Peta: Nasional Indonesia | Koridor Semeru */}
+      {/* Floating Single-Row Pill Toolbar (Google Maps / Felt craft — 1 baris ringkas, layer sekunder di popover) */}
+      <div className="no-print pointer-events-none absolute top-3 left-3 z-20 max-w-[calc(100%-56px)]">
+        <div className="pointer-events-auto inline-flex items-center gap-1 rounded-full bg-white/96 p-1 shadow-[0_4px_16px_rgba(15,23,42,0.12)] ring-1 ring-slate-900/8 backdrop-blur-xs">
+          {/* Switch Utama: Nasional | Semeru */}
           <div
             role="group"
             aria-label="Cakupan wilayah peta"
@@ -1809,7 +1810,7 @@ export function HazardMap({
                   : "text-slate-600 hover:text-slate-950"
               }`}
             >
-              <Globe2 className="h-3.5 w-3.5" strokeWidth={1.9} aria-hidden="true" />
+              <Globe2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
               <span>Nasional</span>
             </button>
             <button
@@ -1823,79 +1824,144 @@ export function HazardMap({
                   : "text-slate-600 hover:text-slate-950"
               }`}
             >
-              <LocateFixed className="h-3.5 w-3.5" strokeWidth={1.9} aria-hidden="true" />
-              <span>Koridor Semeru</span>
+              <LocateFixed className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+              <span>Semeru</span>
             </button>
           </div>
 
+          {/* Toggle 3D khusus Mode Warga */}
           {mode === "public" && (
             <button
               type="button"
               onClick={() => setNavigation3D(!effective3D)}
               aria-pressed={effective3D}
               title="Beralih antara perspektif 3D stabil (45°) dan tampilan 2D datar"
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-semibold transition-all ${
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[11.5px] font-semibold transition-all ${
                 effective3D
                   ? "bg-slate-900 text-white shadow-xs"
                   : "text-slate-700 hover:bg-slate-100 hover:text-slate-950"
               }`}
             >
-              <Navigation className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
-              <span>{effective3D ? "3D Aktif" : "Navigasi 3D"}</span>
+              <Navigation className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+              <span>{effective3D ? "3D" : "3D"}</span>
             </button>
           )}
 
+          {/* Desktop cepat: WMS PVMBG langsung terlihat 1 klik (di HP masuk popover Layer agar nol numpuk) */}
           <button
             type="button"
             onClick={() => setShowWms((prev) => !prev)}
             aria-pressed={showWms}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-medium transition-all ${
+            className={`hidden items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11.5px] font-medium transition-all md:inline-flex ${
               showWms
                 ? "bg-slate-900 text-white shadow-xs"
                 : "text-slate-700 hover:bg-slate-100 hover:text-slate-950"
             }`}
           >
-            <Layers className="h-3.5 w-3.5" strokeWidth={1.9} aria-hidden="true" />
+            <Layers className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
             <span>WMS PVMBG</span>
           </button>
 
+          {/* Tombol Popover Layer (WMS, Zona KRB, Graf Jalan, Peta Dasar) */}
           <button
             type="button"
-            onClick={() => setShowZones((prev) => !prev)}
-            aria-pressed={showZones}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-medium transition-all ${
-              showZones
-                ? "bg-amber-50 text-p2-fg ring-1 ring-amber-200"
+            onClick={() => setLayersMenuOpen((v) => !v)}
+            aria-expanded={layersMenuOpen}
+            aria-label="Pengaturan layer peta"
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11.5px] font-semibold transition-all ${
+              layersMenuOpen
+                ? "bg-slate-900 text-white shadow-xs"
                 : "text-slate-700 hover:bg-slate-100 hover:text-slate-950"
             }`}
           >
-            <Radar className="h-3.5 w-3.5" strokeWidth={1.9} aria-hidden="true" />
-            <span>Zona KRB</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowCorridors((prev) => !prev)}
-            aria-pressed={showCorridors}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-medium transition-all ${
-              showCorridors
-                ? "bg-slate-100 text-slate-950 ring-1 ring-slate-300/80"
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-950"
-            }`}
-          >
-            <Route className="h-3.5 w-3.5" strokeWidth={1.9} aria-hidden="true" />
-            <span>Graf Jalan</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setBasemapMode((prev) => (prev === "osm_crisp" ? "osm_muted" : "osm_crisp"))}
-            className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11.5px] font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-950"
-          >
-            <MapIcon className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden="true" />
-            <span className="hidden sm:inline">{basemapMode === "osm_crisp" ? "OSM Tajam" : "OSM Redup"}</span>
+            <Layers className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+            <span>Layer</span>
+            {(showWms || showCorridors) && !layersMenuOpen && (
+              <span className="h-1.5 w-1.5 rounded-full bg-p3-fg" aria-hidden="true" />
+            )}
           </button>
         </div>
+
+        {/* Popover Layer Peta Ringkas */}
+        {layersMenuOpen && (
+          <div className="pointer-events-auto mt-2 w-60 rounded-2xl bg-white/98 p-3 text-xs shadow-[0_10px_28px_rgba(15,23,42,0.16)] ring-1 ring-slate-900/10 backdrop-blur-xs">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-[11px] font-semibold text-slate-500">Layer &amp; Tampilan Peta</span>
+              <button
+                type="button"
+                onClick={() => setLayersMenuOpen(false)}
+                aria-label="Tutup menu layer"
+                className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-900"
+              >
+                <X className="h-3.5 w-3.5" strokeWidth={2} />
+              </button>
+            </div>
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                onClick={() => setShowWms((prev) => !prev)}
+                aria-pressed={showWms}
+                className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-[11.5px] font-medium transition-colors ${
+                  showWms ? "bg-slate-900 text-white" : "bg-slate-50 text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Layers className="h-3.5 w-3.5" strokeWidth={1.9} aria-hidden="true" />
+                  <span>WMS Resmi PVMBG</span>
+                </span>
+                <span className="text-[10px] font-semibold">{showWms ? "Aktif" : "Mati"}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowZones((prev) => !prev)}
+                aria-pressed={showZones}
+                className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-[11.5px] font-medium transition-colors ${
+                  showZones
+                    ? "bg-amber-50 text-amber-950 ring-1 ring-amber-200"
+                    : "bg-slate-50 text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Radar className="h-3.5 w-3.5" strokeWidth={1.9} aria-hidden="true" />
+                  <span>Zona KRB / Geofence</span>
+                </span>
+                <span className="text-[10px] font-semibold">{showZones ? "Aktif" : "Mati"}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowCorridors((prev) => !prev)}
+                aria-pressed={showCorridors}
+                className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-[11.5px] font-medium transition-colors ${
+                  showCorridors
+                    ? "bg-slate-200/80 text-slate-950"
+                    : "bg-slate-50 text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Route className="h-3.5 w-3.5" strokeWidth={1.9} aria-hidden="true" />
+                  <span>Graf Jalan Koridor</span>
+                </span>
+                <span className="text-[10px] font-semibold">{showCorridors ? "Aktif" : "Mati"}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setBasemapMode((prev) => (prev === "osm_crisp" ? "osm_muted" : "osm_crisp"))}
+                className="flex w-full items-center justify-between rounded-xl bg-slate-50 px-2.5 py-2 text-left text-[11.5px] font-medium text-slate-700 transition-colors hover:bg-slate-100"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <MapIcon className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden="true" />
+                  <span>Peta Dasar</span>
+                </span>
+                <span className="text-[10px] font-semibold text-slate-500">
+                  {basemapMode === "osm_crisp" ? "OSM Tajam" : "OSM Redup"}
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* HUD Status Navigasi 3D Ringkas + Tombol Pusatkan / Kembali ke 2D */}
