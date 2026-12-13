@@ -219,3 +219,34 @@
     line-height: 1.35 !important;
   }
 }
+
+/* Keep the brief off the interactive screen. */
+@media screen {
+  .print-only { display: none !important; }
+}
+
+@media print {
+  html, body, .app-shell {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    display: block !important;
+    background: white !important;
+  }
+
+  .brief { font: 9.5pt/1.23 var(--font-ibm-plex-sans), sans-serif; }
+  .brief header { border-bottom: 1pt solid #334155; padding-bottom: 2mm; }
+  .brief h1 { font-size: 18pt; font-weight: 700; }
+  .brief h2 { font-size: 10pt; font-weight: 700; margin-bottom: 0.7mm; }
+  .brief section { margin-top: 2mm; }
+  .brief .brief-verbatim { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .brief-warning { background: #fff3cd; margin-top: 1mm; padding: 1mm 2mm; print-color-adjust: exact; }
+  .brief ul { list-style: disc; padding-inline-start: 4mm; }
+  .brief table { width: 100%; margin-top: 1mm; border-collapse: collapse; text-align: left; }
+  .brief th, .brief td { padding: 0.55mm 1mm; border-bottom: 0.5pt solid #cbd5e1; }
+  .brief tr, .brief figure, .brief footer { break-inside: avoid; }
+  .brief-columns { display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 3mm; }
+  .brief figure { margin-top: 2mm; font-size: 8pt; }
+  .brief figure img { width: 29mm; height: 18mm; object-fit: contain; }
+  .brief footer { margin-top: 2mm; padding: 1.5mm 0; font-size: 8pt; line-height: 1.25; }
+}

@@ -290,7 +290,7 @@ describe("public GPS", () => {
     expect(gps.geolocation.watchPosition).not.toHaveBeenCalled();
     expect(markup).toMatch(/Aktifkan GPS[\s\S]*Detail rute desa/);
     expect(markup).toMatch(/<button[^>]*disabled[^>]*>Simpan Rute Offline<\/button>/);
-    expect(markup).toContain("Penyimpanan offline belum tersedia.");
+    expect(markup).toContain("Muat rute desa saat online sebelum menyimpannya.");
     expect(markup).toContain("Sinyal diterima, belum terverifikasi.");
   });
 });

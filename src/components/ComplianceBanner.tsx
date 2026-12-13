@@ -7,6 +7,7 @@ export interface ComplianceBannerProps {
   isStale: boolean;
   isOnline: boolean;
   fetchedAt: string | null;
+  hasOfflineData?: boolean;
   simulationDetail?: string | null;
   onExitSimulation?: () => void;
 }
@@ -33,6 +34,7 @@ export function ComplianceBanner({
   isStale,
   isOnline,
   fetchedAt,
+  hasOfflineData = false,
   simulationDetail,
   onExitSimulation,
 }: ComplianceBannerProps) {
@@ -44,7 +46,7 @@ export function ComplianceBanner({
   const formattedTime = formatWibTime(fetchedAt);
 
   return (
-    <div className="shrink-0 divide-y divide-amber-300/60 border-b border-amber-300/80 bg-warn-bg text-warn-fg">
+    <div className="no-print shrink-0 divide-y divide-amber-300/60 border-b border-amber-300/80 bg-warn-bg text-warn-fg">
       {isSimulation && (
         <div
           role="alert"
@@ -84,8 +86,9 @@ export function ComplianceBanner({
             <span>
               {!isOnline ? (
                 <>
-                  Data terakhir dari cache offline Dexie (Diambil{" "}
-                  <span className="mono-num font-semibold">{formattedTime}</span>) · Bukan data real-time
+                  {hasOfflineData ? <>Data terakhir dari cache offline (Diambil{" "}
+                    <span className="mono-num font-semibold">{formattedTime}</span>) · Bukan data real-time</>
+                    : "Tidak tersambung. Muat data saat online agar tersedia di perangkat ini."}
                 </>
               ) : (
                 <>

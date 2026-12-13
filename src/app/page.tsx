@@ -37,6 +37,8 @@ import { HazardMap } from "@/components/HazardMap";
 import { TopCommandBar } from "@/components/TopCommandBar";
 import { OfficerAuthModal, OfficerRequestError, resetOfficerDemo, type OfficerSession } from "@/components/OfficerAuthModal";
 import { PoskoPanel } from "@/components/PoskoPanel";
+import { PrintableBrief, type BriefResponse } from "@/components/PrintableBrief";
+import { fetchSnapshot, prepareOfflineShell, readSnapshot, saveSnapshot } from "@/lib/offline-db";
 import { PublicVillageView } from "@/components/PublicVillageView";
 import { createLatestRequest, selectUsableRoute, submitRoadSignal } from "@/components/public-workflow";
 import type {
@@ -134,8 +136,8 @@ function haversineKmLocal(lat1: number, lng1: number, lat2: number, lng2: number
   return 2 * r * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-function isPointInLocalHazardZones(lat: number, lng: number): boolean {
-  return LOCAL_HAZARD_ZONES.some(
+function pointInHazardZones(lat: number, lng: number, zones: typeof LOCAL_HAZARD_ZONES): boolean {
+  return zones.some(
     (z) => haversineKmLocal(lat, lng, z.centerLat, z.centerLng) <= z.radiusKm,
   );
 }
@@ -392,6 +394,10 @@ export default function HomePage() {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState(true);
+  const [hasOfflineDashboard, setHasOfflineDashboard] = useState(false);
+  const [brief, setBrief] = useState<BriefResponse | null>(null);
+  const [printPending, setPrintPending] = useState(false);
+  const [printError, setPrintError] = useState<string | null>(null);
   const [overview, setOverview] = useState<Record<string, unknown> | null>(null);
   const [overviewMeta, setOverviewMeta] = useState<ApiMeta | null>(null);
   const [officer, setOfficer] = useState<OfficerSession | null>(null);
@@ -411,6 +417,9 @@ export default function HomePage() {
   const [zoneMeta, setZoneMeta] = useState<ApiMeta | null>(null);
   const [selectedVillage, setSelectedVillage] = useState<string>("Pronojiwo");
   const [villageRouteData, setVillageRouteData] = useState<VillageRouteData | null>(null);
+  const [offlineRouteStatus, setOfflineRouteStatus] = useState<string | null>(null);
+  const [savingRoute, setSavingRoute] = useState(false);
+  const [routeFromCache, setRouteFromCache] = useState(false);
   const [zoneCheckData, setZoneCheckData] = useState<ZoneCheckData | null>(null);
   const [simulationActive, setSimulationActive] = useState(false);
   const [simulationLabel, setSimulationLabel] = useState<string | null>(null);
@@ -430,6 +439,9 @@ export default function HomePage() {
     arrived: boolean;
   } | null>(null);
 
+  const hazardZones = useRef(LOCAL_HAZARD_ZONES);
+  const printRoot = useRef<HTMLDivElement>(null);
+  const isPointInLocalHazardZones = useCallback((lat: number, lng: number) => pointInHazardZones(lat, lng, hazardZones.current), []);
   const rafRef = useRef<number | null>(null);
   const detailScrollRef = useRef<HTMLDivElement | null>(null);
   const routeRequest = useRef(createLatestRequest());
@@ -469,25 +481,18 @@ export default function HomePage() {
     setIsLoading(true);
     setLoadError(null);
     try {
-      const [overviewRes, priorityRes, bmkgRes] = await Promise.all([
-        fetch("/api/magma/overview", { cache: "no-store", signal }),
-        fetch("/api/assets/priority", { cache: "no-store", signal }),
-        fetch("/api/weather/bmkg-nowcast", { cache: "no-store", signal }).catch(() => null),
+      const [overviewResult, priorityResult, bmkgRes] = await Promise.all([
+        fetchSnapshot<{ meta?: ApiMeta; data?: Record<string, unknown> }>(
+          "magma_overview", "/api/magma/overview", signal, (value) => Boolean(value?.data && !value.data.error)),
+        fetchSnapshot<{ meta?: ApiMeta; data?: { assets?: PriorityAssetItem[]; weather?: WeatherContextData | null } }>(
+          "assets_priority", "/api/assets/priority", signal, (value) => Array.isArray(value?.data?.assets)),
+        navigator.onLine ? fetch("/api/weather/bmkg-nowcast", { cache: "no-store", signal }).catch(() => null) : null,
       ]);
-
-      const overviewJson = (await overviewRes.json().catch(() => null)) as {
-        meta?: ApiMeta;
-        data?: Record<string, unknown>;
-      } | null;
-      const priorityJson = (await priorityRes.json().catch(() => null)) as {
-        meta?: ApiMeta;
-        data?: { assets?: PriorityAssetItem[]; weather?: WeatherContextData | null; error?: string };
-      } | null;
-      const bmkgJson = bmkgRes && bmkgRes.ok
-        ? ((await bmkgRes.json().catch(() => null)) as BmkgNowcastData | null)
-        : null;
-
+      const overviewJson = overviewResult?.payload;
+      const priorityJson = priorityResult?.payload;
+      const bmkgJson = bmkgRes?.ok ? await bmkgRes.json().catch(() => null) as BmkgNowcastData | null : null;
       if (signal.aborted) return;
+      setHasOfflineDashboard(Boolean(overviewResult?.cached || priorityResult?.cached));
       if (bmkgJson) {
         setBmkgNowcast(bmkgJson);
       }
@@ -502,7 +507,7 @@ export default function HomePage() {
         setOfficialSummary(parseOfficialSummary(null));
       }
 
-      if (priorityRes.ok && priorityJson?.data?.assets) {
+      if (priorityJson?.data?.assets) {
         setAssets(priorityJson.data.assets);
         setWeather(priorityJson.data.weather ?? null);
         if (priorityJson.meta) {
@@ -510,8 +515,7 @@ export default function HomePage() {
         }
       } else {
         setLoadError(
-          priorityJson?.data?.error ??
-            "Data prioritas aset belum dapat dimuat dari server lokal/PostgreSQL.",
+          "Data prioritas belum tersedia. Buka Posko saat online untuk menyimpan data.",
         );
         if (overviewJson?.meta) {
           setMeta(overviewJson.meta);
@@ -531,7 +535,11 @@ export default function HomePage() {
 
   useEffect(() => {
     setIsOnline(typeof navigator !== "undefined" ? navigator.onLine : true);
-    const onOnline = () => setIsOnline(true);
+    const onOnline = () => {
+      setIsOnline(true);
+      void fetchDashboardData();
+      void prepareOfflineShell().catch(() => {});
+    };
     const onOffline = () => setIsOnline(false);
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
@@ -539,6 +547,23 @@ export default function HomePage() {
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
     };
+  }, [fetchDashboardData]);
+
+  useEffect(() => {
+    try {
+      const mode = sessionStorage.getItem("lokasiaga-mode");
+      const village = sessionStorage.getItem("lokasiaga-village");
+      if (mode === "public") setMode("public");
+      if (village) setSelectedVillage(village);
+    } catch { /* Defaults remain usable when browser storage is disabled. */ }
+    if (navigator.onLine) {
+      void saveSnapshot("hazard_zones", LOCAL_HAZARD_ZONES).catch(() => {});
+      void prepareOfflineShell().catch(() => {});
+    } else {
+      void readSnapshot<typeof LOCAL_HAZARD_ZONES>("hazard_zones").then((zones) => {
+        if (zones) hazardZones.current = zones;
+      });
+    }
   }, []);
 
   useEffect(() => {
@@ -609,6 +634,8 @@ export default function HomePage() {
       setZoneCheckData(null);
       setZoneMeta(null);
       if (!avoidAssetId) setVillageRouteData(null);
+      setRouteFromCache(false);
+      setOfflineRouteStatus(null);
       setActiveRoute(null);
       setUserPosition(null);
       setHighlightedPoint(null);
@@ -620,16 +647,18 @@ export default function HomePage() {
       try {
         const params = new URLSearchParams({ village_name: villageName });
         if (avoidAssetId) params.set("avoid_asset_id", avoidAssetId);
-        const res = await fetch(`/api/public/village-route?${params.toString()}`, {
-          cache: "no-store",
-          signal,
-        });
-        if (!res.ok) throw new Error("Rute desa gagal dimuat.");
-        const json = (await res.json()) as { data?: VillageRouteData; meta?: ApiMeta };
+        const result = await fetchSnapshot<{ data?: VillageRouteData; meta?: ApiMeta }>(
+          "village_route:" + villageName, "/api/public/village-route?" + params, signal,
+          (value) => value?.data?.village.name === villageName && (!avoidAssetId || value.data.avoided_on_request === avoidAssetId),
+        );
         if (signal.aborted) return;
+        if (!result) throw new Error("Rute desa belum tersedia.");
+        const json = result.payload;
         if (json.data) {
           setVillageRouteData(json.data);
           setZoneMeta(json.meta ?? null);
+          setRouteFromCache(result.cached);
+          setOfflineRouteStatus(result.cached ? "Rute tersimpan dipulihkan untuk " + villageName + "." : null);
           const chosenRoute = selectUsableRoute(json.data.alternate_evacuation_route, json.data.primary_route);
           if (!chosenRoute) {
             setRouteFeedback("Tidak ada rute keluar yang dapat digambar oleh model untuk pilihan ini.");
@@ -668,12 +697,12 @@ export default function HomePage() {
           }
         }
       } catch {
-        if (!signal.aborted) setRouteFeedback(`Rute ${villageName} gagal dimuat. Pilih ulang desa atau coba lagi.`);
+        if (!signal.aborted) setRouteFeedback("Rute " + villageName + " belum tersedia. Buka desa ini saat online untuk menyimpan rute.");
       } finally {
         if (!signal.aborted) setRouteLoading(false);
       }
     },
-    [stopExitSimulation],
+    [stopExitSimulation, isPointInLocalHazardZones],
   );
 
   useEffect(() => {
@@ -697,7 +726,7 @@ export default function HomePage() {
       setSimulationLabel(null);
       setActiveRoute(null);
     }
-  }, [mode, selectedVillage, loadVillageRoute, stopExitSimulation]);
+  }, [mode, selectedVillage, isOnline, loadVillageRoute, stopExitSimulation]);
 
   const handleSimulateZoneEntry = async () => {
     const { signal } = routeRequest.current.begin();
@@ -892,6 +921,7 @@ export default function HomePage() {
     setRoadReportPending(false);
     setRoadReportStatus(null);
     setMode(next);
+    try { sessionStorage.setItem("lokasiaga-mode", next); } catch { /* Optional browser preference. */ }
   };
 
   const handleVillageChange = (next: string) => {
@@ -901,10 +931,24 @@ export default function HomePage() {
     setRoadReportStatus(null);
     setVillageRouteData(null);
     setSelectedVillage(next);
+    try { sessionStorage.setItem("lokasiaga-village", next); } catch { /* Optional browser preference. */ }
+  };
+
+  const saveOfflineRoute = async () => {
+    if (!villageRouteData || villageRouteData.village.name !== selectedVillage) return;
+    setSavingRoute(true);
+    try {
+      await saveSnapshot("village_route:" + selectedVillage, { data: villageRouteData, meta: zoneMeta ?? undefined });
+      setOfflineRouteStatus("Rute " + selectedVillage + " tersimpan di perangkat ini.");
+    } catch {
+      setOfflineRouteStatus("Rute gagal disimpan. Periksa penyimpanan browser.");
+    } finally {
+      setSavingRoute(false);
+    }
   };
 
   const handleRoadReport = async () => {
-    if (!villageRouteData || villageRouteData.village.name !== selectedVillage || roadReportPending || routeLoading) return;
+    if (!isOnline || !villageRouteData || villageRouteData.village.name !== selectedVillage || roadReportPending || routeLoading) return;
     const { name, primaryCorridorAssetId } = villageRouteData.village;
     if (!rerouteBaselines.current.has(name) || !villageRouteData.avoided_on_request) {
       rerouteBaselines.current.set(name, selectUsableRoute(villageRouteData.alternate_evacuation_route, villageRouteData.primary_route));
@@ -1014,7 +1058,39 @@ export default function HomePage() {
     return found ? VILLAGE_ADM4_MAP[found.id] ?? null : null;
   }, [villageRouteData, selectedVillage]);
 
-  const surfaceMeta = mode === "public" && zoneMeta ? zoneMeta : meta;
+  const requestBrief = async () => {
+    if (printPending) return;
+    setPrintPending(true);
+    setPrintError(null);
+    try {
+      const response = await fetch("/api/brief", { cache: "no-store" });
+      const payload = await response.json() as BriefResponse;
+      if (!response.ok || !payload.data?.min_logistics || !payload.meta) throw new Error();
+      setBrief(payload);
+    } catch {
+      setPrintError("Brief belum bisa dimuat. Periksa koneksi atau coba lagi.");
+      setPrintPending(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!brief) return;
+    let cancelled = false;
+    const image = printRoot.current?.querySelector("img");
+    void (async () => {
+      if (image) {
+        try { await image.decode(); } catch { image.hidden = true; }
+      }
+      if (!cancelled) {
+        try { window.print(); } finally { setPrintPending(false); }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [brief]);
+
+  const currentMeta = mode === "public" && zoneMeta ? zoneMeta : meta;
+  const surfaceMeta = !isOnline || hasOfflineDashboard || (mode === "public" && routeFromCache)
+    ? { ...currentMeta, is_stale: true } : currentMeta;
   const isSimulation = surfaceMeta.is_simulation || simulationActive;
 
   const openOfficer = (asset: PriorityAssetItem | null = null) => {
@@ -1759,7 +1835,10 @@ export default function HomePage() {
       ) : (
         /* Mode Publik Tanpa Login: Cek Rute & Zona Warga (Watch Duty × Apple Maps Craft) */
         <div className="ops-scroll min-h-0 flex-1 overflow-y-auto bg-slate-50/50 p-5">
-          <PublicVillageView onStart={handleGpsStart} onStop={handleGpsStop} onPosition={handleGpsPosition} onUnavailable={clearGpsResult} suspended={simulationActive || routeLoading}>
+          <PublicVillageView onStart={handleGpsStart} onStop={handleGpsStop} onPosition={handleGpsPosition} onUnavailable={clearGpsResult} suspended={simulationActive || routeLoading || !isOnline}
+            offlineRouteStatus={offlineRouteStatus}
+            onSaveOfflineRoute={!savingRoute && !routeLoading && villageRouteData?.village.name === selectedVillage &&
+              selectUsableRoute(villageRouteData.alternate_evacuation_route, villageRouteData.primary_route) ? () => void saveOfflineRoute() : undefined}>
           <div className="space-y-4">
             {routeFeedback && <p role="status" className="rounded-lg border border-slate-200 bg-white p-3 text-sm text-slate-700">{routeFeedback}</p>}
             {/* Kartu 1: Pantau Zona Rawan Lokal */}
@@ -1782,7 +1861,7 @@ export default function HomePage() {
                 <button
                   type="button"
                   onClick={() => void handleSimulateZoneEntry()}
-                  disabled={routeLoading}
+                  disabled={routeLoading || !isOnline}
                   className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-950 ring-1 ring-amber-300/90 transition-colors hover:bg-amber-100 disabled:opacity-50"
                 >
                   <ShieldAlert className="h-3.5 w-3.5 text-amber-700" strokeWidth={2} aria-hidden="true" />
@@ -2133,7 +2212,7 @@ export default function HomePage() {
                     <button
                       type="button"
                        onClick={() => void handleRoadReport()}
-                       disabled={routeLoading || roadReportPending || Boolean(villageRouteData.avoided_on_request && reportedRoads.current.has(villageRouteData.village.primaryCorridorAssetId))}
+                       disabled={!isOnline || routeLoading || roadReportPending || Boolean(villageRouteData.avoided_on_request && reportedRoads.current.has(villageRouteData.village.primaryCorridorAssetId))}
                        className="min-h-11 w-full rounded-xl border border-red-200 bg-red-50/80 px-3.5 py-2.5 text-xs font-semibold text-red-800 transition-colors hover:bg-red-100/80 disabled:opacity-60"
                     >
                        Jalur Ini Terputus? Cari Rute Lain
@@ -2165,14 +2244,14 @@ export default function HomePage() {
   );
 
   return (
-    <div className="flex h-dvh w-full flex-col overflow-hidden bg-panel text-ink-primary">
+    <div className="app-shell flex h-dvh w-full flex-col overflow-hidden bg-panel text-ink-primary">
       <TopCommandBar
         mode={mode}
         onModeChange={handleModeChange}
         isSimulation={isSimulation}
         isStale={surfaceMeta.is_stale}
         isOnline={isOnline}
-        onPrintBrief={() => window.print()}
+        onPrintBrief={() => void requestBrief()}
         officerUsername={officer?.username}
         onOpenAuth={() => openOfficer()}
         onResetDemo={officer ? () => void handleResetDemo() : undefined}
@@ -2184,9 +2263,12 @@ export default function HomePage() {
         isStale={surfaceMeta.is_stale}
         isOnline={isOnline}
         fetchedAt={surfaceMeta.fetched_at}
+        hasOfflineData={mode === "public" ? routeFromCache || hasOfflineDashboard : hasOfflineDashboard}
         simulationDetail={simulationLabel}
         onExitSimulation={simulationActive ? handleExitSimulation : undefined}
       />
+
+      {(printPending || printError) && <p role="status" className="no-print px-4 py-2 text-sm">{printError ?? "Memuat brief cetak…"}</p>}
 
       <OfficerAuthModal open={authOpen} session={officer} asset={editingAsset}
         onClose={() => setAuthOpen(false)} onSessionChange={setOfficer}
@@ -2265,7 +2347,7 @@ export default function HomePage() {
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{panelBody}</div>
         </aside>
       </main>
-      {/* Layout cetak A4 1 halaman (<PrintableBrief /> berbasis /api/brief) dikerjakan penuh oleh Orang 2 pada Sprint 6 */}
+      <div ref={printRoot} className="print-only">{brief && <PrintableBrief brief={brief} />}</div>
     </div>
   );
 }

@@ -26,6 +26,7 @@ const jetbrainsMono = localFont({
 });
 
 export const metadata: Metadata = {
+  manifest: "/manifest.json",
   title: "LokaSiaga — Prioritas Inspeksi Fasilitas Vital & Rute Aman",
   description:
     "Sistem triase operasional fasilitas vital lintas sektor dan pengecekan rute aman 4 bencana geologi di Koridor Semeru–Lumajang–Malang berbasis MAGMA Indonesia (PVMBG).",

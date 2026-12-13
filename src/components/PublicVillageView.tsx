@@ -12,9 +12,11 @@ export interface PublicVillageViewProps {
   onStop?: () => void;
   suspended?: boolean;
   roadReportStatus?: string | null;
+  offlineRouteStatus?: string | null;
+  onSaveOfflineRoute?: () => void;
 }
 
-function usePublicGps({ onPosition, onUnavailable, onStart, onStop, suspended }: Omit<PublicVillageViewProps, "children" | "roadReportStatus">) {
+function usePublicGps({ onPosition, onUnavailable, onStart, onStop, suspended }: Omit<PublicVillageViewProps, "children" | "roadReportStatus" | "offlineRouteStatus" | "onSaveOfflineRoute">) {
   const watch = useRef<{ dispose?: () => void } | null>(null);
   const callbacks = useRef({ onPosition, onUnavailable, onStart, onStop });
   const [active, setActive] = useState(false);
@@ -80,7 +82,7 @@ function usePublicGps({ onPosition, onUnavailable, onStart, onStop, suspended }:
   return { active, feedback, start, stop };
 }
 
-export function PublicVillageView({ children, roadReportStatus, ...gps }: PublicVillageViewProps) {
+export function PublicVillageView({ children, roadReportStatus, offlineRouteStatus, onSaveOfflineRoute, ...gps }: PublicVillageViewProps) {
   const { active, feedback, start, stop } = usePublicGps(gps);
 
   return (
@@ -103,10 +105,11 @@ export function PublicVillageView({ children, roadReportStatus, ...gps }: Public
         {roadReportStatus}
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <button type="button" disabled className="min-h-11 rounded-lg bg-slate-100 px-3 text-sm font-semibold text-slate-600">
+        <button type="button" disabled={!onSaveOfflineRoute} onClick={onSaveOfflineRoute}
+          className="min-h-11 rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white disabled:bg-slate-100 disabled:text-slate-600">
           Simpan Rute Offline
         </button>
-        <p className="text-sm text-slate-600">Penyimpanan offline belum tersedia.</p>
+        <p role="status" className="text-sm text-slate-600">{offlineRouteStatus ?? (!onSaveOfflineRoute ? "Muat rute desa saat online sebelum menyimpannya." : null)}</p>
       </div>
     </>
   );
