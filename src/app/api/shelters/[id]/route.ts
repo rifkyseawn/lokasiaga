@@ -9,10 +9,11 @@ import { listNationalShelters, updateShelterState } from "@/lib/shelter-store";
 export const runtime = "nodejs";
 
 const updateSchema = z.strictObject({
+  capacity: z.number().int().min(0).max(200_000).optional(),
   current_evacuees: z.number().int().min(0).max(100_000),
   vulnerable_count: z.number().int().min(0).max(50_000).default(0),
   status: z.enum(["OPEN", "NEAR_FULL", "FULL"]),
-  urgent_needs: z.array(z.string().trim().min(1).max(60)).max(12),
+  urgent_needs: z.array(z.string().trim().min(1).max(60)).max(20),
   officer_note: z.string().trim().max(300).nullable().optional(),
 });
 
@@ -24,6 +25,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     const body = await json(request, updateSchema);
 
     const updated = await updateShelterState(id, {
+      capacity: body.capacity,
       current_evacuees: body.current_evacuees,
       vulnerable_count: body.vulnerable_count,
       status: body.status,

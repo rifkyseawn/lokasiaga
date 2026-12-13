@@ -2309,15 +2309,21 @@ export default function HomePage() {
                   <div className="mt-3 grid grid-cols-2 gap-3">
                     <div className="rounded-xl bg-slate-50 px-3.5 py-2.5 ring-1 ring-slate-200/70">
                       <span className="block text-[11px] font-medium text-slate-500">
-                        {selectedAsset.dependent_pop > 0 ? "Warga terkait" : "Daya tampung posko"}
+                        {selectedAsset.dependent_pop > 0 ? "Warga terkait" : "Pengungsi terdata"}
                       </span>
-                      <span className="mono-num mt-0.5 block text-lg font-bold tracking-tight text-slate-950">
-                        {(selectedAsset.dependent_pop > 0
-                          ? selectedAsset.dependent_pop
-                          : selectedAssetLinkedShelters.reduce((sum, s) => sum + s.capacity, 0)
-                        ).toLocaleString("id-ID")}
-                        <span className="ml-1 font-sans text-xs font-normal text-slate-500">jiwa</span>
-                      </span>
+                      {selectedAsset.dependent_pop > 0 || selectedAssetAffectedEvacuees > 0 ? (
+                        <span className="mono-num mt-0.5 block text-lg font-bold tracking-tight text-slate-950">
+                          {(selectedAsset.dependent_pop > 0
+                            ? selectedAsset.dependent_pop
+                            : selectedAssetAffectedEvacuees
+                          ).toLocaleString("id-ID")}
+                          <span className="ml-1 font-sans text-xs font-normal text-slate-500">jiwa</span>
+                        </span>
+                      ) : (
+                        <span className="mt-1 block text-xs font-semibold text-slate-600">
+                          Menunggu data petugas
+                        </span>
+                      )}
                     </div>
                     <div className="rounded-xl bg-slate-50 px-3.5 py-2.5 ring-1 ring-slate-200/70">
                       <span className="block text-[11px] font-medium text-slate-500">Tambahan pengalihan</span>
@@ -2381,12 +2387,8 @@ export default function HomePage() {
                             ) : (
                               <>
                                 {" "}—{" "}
-                                <span className="font-semibold text-slate-900 tabular-nums">
-                                  kapasitas total{" "}
-                                  {selectedAssetLinkedShelters
-                                    .reduce((sum, s) => sum + s.capacity, 0)
-                                    .toLocaleString("id-ID")}{" "}
-                                  jiwa
+                                <span className="font-medium text-slate-600">
+                                  belum ada pendataan pengungsi dari petugas logistik
                                 </span>
                                 .
                               </>
@@ -2421,9 +2423,13 @@ export default function HomePage() {
                             <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-hidden="true" />
                             <span className="max-w-[160px] truncate">{shelter.name}</span>
                             <span className="text-[10.5px] text-slate-500 tabular-nums">
-                              {shelter.current_evacuees > 0
+                              {shelter.current_evacuees > 0 && shelter.capacity > 0
                                 ? `${shelter.current_evacuees.toLocaleString("id-ID")}/${shelter.capacity.toLocaleString("id-ID")}`
-                                : `Kap. ${shelter.capacity.toLocaleString("id-ID")}`}
+                                : shelter.current_evacuees > 0
+                                  ? `${shelter.current_evacuees.toLocaleString("id-ID")} jiwa`
+                                  : shelter.capacity > 0
+                                    ? `Kap. ${shelter.capacity.toLocaleString("id-ID")}`
+                                    : "Belum didata"}
                             </span>
                           </button>
                         ))}
@@ -3400,11 +3406,24 @@ export default function HomePage() {
                                         : "Buka"}
                                   </Badge>
                                   <span>
-                                    Terisi{" "}
-                                    <strong className="text-slate-900">
-                                      {villageRouteData.target_shelter.current_evacuees.toLocaleString("id-ID")}
-                                    </strong>{" "}
-                                    / {villageRouteData.target_shelter.capacity.toLocaleString("id-ID")} jiwa
+                                    {villageRouteData.target_shelter.capacity > 0 ? (
+                                      <>
+                                        Terisi{" "}
+                                        <strong className="text-slate-900">
+                                          {villageRouteData.target_shelter.current_evacuees.toLocaleString("id-ID")}
+                                        </strong>{" "}
+                                        / {villageRouteData.target_shelter.capacity.toLocaleString("id-ID")} jiwa
+                                      </>
+                                    ) : villageRouteData.target_shelter.current_evacuees > 0 ? (
+                                      <>
+                                        Terdata{" "}
+                                        <strong className="text-slate-900">
+                                          {villageRouteData.target_shelter.current_evacuees.toLocaleString("id-ID")} jiwa
+                                        </strong>
+                                      </>
+                                    ) : (
+                                      <span>Menunggu pendataan petugas posko</span>
+                                    )}
                                   </span>
                                   <span className="text-slate-400">· info posko (baca-saja)</span>
                                 </div>

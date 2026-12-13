@@ -1031,9 +1031,13 @@ function buildShelterPopupNode(
   const occ = document.createElement("span");
   occ.className = "mono-num";
   occ.textContent =
-    shelter.current_evacuees > 0
+    shelter.current_evacuees > 0 && shelter.capacity > 0
       ? `${shelter.current_evacuees.toLocaleString("id-ID")} / ${shelter.capacity.toLocaleString("id-ID")}`
-      : `Kap. ${shelter.capacity.toLocaleString("id-ID")}`;
+      : shelter.current_evacuees > 0
+        ? `${shelter.current_evacuees.toLocaleString("id-ID")} jiwa`
+        : shelter.capacity > 0
+          ? `Kap. ${shelter.capacity.toLocaleString("id-ID")}`
+          : "Belum didata";
   occ.style.fontSize = "11px";
   occ.style.fontWeight = "700";
   occ.style.color = "#0F172A";
@@ -2680,9 +2684,13 @@ export function HazardMap({
       const label = document.createElement("span");
       label.className = "mono-num";
       label.textContent =
-        shelter.current_evacuees > 0
+        shelter.current_evacuees > 0 && shelter.capacity > 0
           ? `${shelter.current_evacuees.toLocaleString("id-ID")}/${shelter.capacity.toLocaleString("id-ID")}`
-          : `Kap. ${shelter.capacity.toLocaleString("id-ID")}`;
+          : shelter.current_evacuees > 0
+            ? `${shelter.current_evacuees.toLocaleString("id-ID")} jiwa`
+            : shelter.capacity > 0
+              ? `Kap. ${shelter.capacity.toLocaleString("id-ID")}`
+              : "Posko Aman";
       btn.appendChild(label);
 
       btn.addEventListener("click", (ev) => {

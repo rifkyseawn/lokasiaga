@@ -278,39 +278,28 @@ export function buildSafeSheltersForHotspot(hotspot: RawHotspotRecord): Array<{
   vulnerable_count: number;
   status: ShelterStatus;
   urgent_needs: string[];
-  officer_note: string;
+  officer_note: string | null;
 }> {
   const facilities = getNationalHotspotFacilities(hotspot.id);
   const zones = getHotspotHazardZones(hotspot);
   const coreRadiusKm = zones[0]?.radiusKm ?? 4;
 
-  const defaultNeeds =
-    hotspot.hazard_type === "volcano"
-      ? ["Air Bersih", "Masker Abu"]
-      : hotspot.hazard_type === "tsunami"
-        ? ["Air Bersih", "Selimut / Terpal", "Obat / P3K"]
-        : hotspot.hazard_type === "quake"
-          ? ["Air Bersih", "Selimut / Terpal", "Obat / P3K"]
-          : ["Selimut / Terpal", "Air Bersih"];
-
+  // Nol angka kapasitas/pengungsi/kebutuhan spekulatif: seluruh pendataan logistik diisi riil oleh petugas posko login
   const osmShelters = facilities
     .filter((f) => f.sector === "evacuation_point")
-    .map((f, idx) => {
-      const cap = f.facility_type === "assembly_point" ? 1500 : 1000;
-      return {
-        id: `shelter_${f.asset_id}`,
-        name: f.name,
-        district: hotspot.name,
-        lat: f.lat,
-        lng: f.lng,
-        capacity: cap,
-        current_evacuees: 0,
-        vulnerable_count: 0,
-        status: "OPEN" as ShelterStatus,
-        urgent_needs: idx === 0 ? defaultNeeds : [defaultNeeds[0]],
-        officer_note: `Titik kumpul aman (${f.distance_to_hotspot_km.toFixed(1)} km dari ${hotspot.name}) · Sumber fasilitas: OpenStreetMap (ODbL 1.0).`,
-      };
-    });
+    .map((f) => ({
+      id: `shelter_${f.asset_id}`,
+      name: f.name,
+      district: hotspot.name,
+      lat: f.lat,
+      lng: f.lng,
+      capacity: 0,
+      current_evacuees: 0,
+      vulnerable_count: 0,
+      status: "OPEN" as ShelterStatus,
+      urgent_needs: [] as string[],
+      officer_note: null as string | null,
+    }));
 
   if (osmShelters.length >= 2) return osmShelters;
 
@@ -332,13 +321,11 @@ export function buildSafeSheltersForHotspot(hotspot: RawHotspotRecord): Array<{
       suffix: "utara",
       label: `Posko & Titik Kumpul Aman Utama (${hotspot.name})`,
       bearing: 35,
-      capacity: 1800,
     },
     {
       suffix: "selatan",
       label: `Lapangan / Posko Penyangga (${hotspot.name})`,
       bearing: 215,
-      capacity: 1400,
     },
   ];
 
@@ -348,19 +335,18 @@ export function buildSafeSheltersForHotspot(hotspot: RawHotspotRecord): Array<{
     const pt = anchor
       ? offsetCoord(anchor.lat, anchor.lng, spec.bearing, 0.8)
       : offsetCoord(hotspot.lat, hotspot.lng, spec.bearing, safeDistanceKm);
-    const dist = haversineKmPure(pt.lat, pt.lng, hotspot.lat, hotspot.lng);
     existing.push({
       id: `shelter_${hotspot.id}_${spec.suffix}`,
       name: spec.label,
       district: hotspot.name,
       lat: pt.lat,
       lng: pt.lng,
-      capacity: spec.capacity,
+      capacity: 0,
       current_evacuees: 0,
       vulnerable_count: 0,
       status: "OPEN",
-      urgent_needs: i === 0 ? defaultNeeds : [defaultNeeds[0]],
-      officer_note: `Posko penyangga aman di luar radius bahaya inti (${dist.toFixed(1)} km dari ${hotspot.name}); petugas posko dapat memperbarui data pengungsi aktual.`,
+      urgent_needs: [],
+      officer_note: null,
     });
   }
 
