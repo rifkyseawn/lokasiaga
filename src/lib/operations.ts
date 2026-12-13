@@ -5,6 +5,7 @@ import { assets, assetHazardProfiles, inspectionLogs, roadSignals } from "@/db/s
 import { ApiError, routeNotice, sector, status } from "./api-input";
 import { analyzeBridgeCut, findSafeRoute, getGraphData, getSectorTargetNodes, type RouteResult } from "./graph-engine";
 import { magmaOverview } from "./magma-client";
+import { extractNationalHazards } from "./national-hazards";
 import { computeMinLogistics, extractHazardContextFromMagma, isVonaActive, scoreAllAssets, type LiveHazardContext } from "./scoring-engine";
 import { evidencePhotoUrl } from "./upload-security";
 import { readWeather } from "./weather-client";
@@ -33,11 +34,17 @@ export async function cachedOfficial() {
   const oldest = core.reduce<typeof varRow>((previous, entry) => !previous || entry.fetchedAt < previous.fetchedAt ? entry : previous, undefined);
   const reportDate = record(report?.laporan_terakhir)?.tanggal;
   const releasedAt = typeof reportDate === "string" ? reportDate : (typeof semeruDate === "string" ? semeruDate : undefined);
+  const rawByFeed = Object.fromEntries(rows.map((entry) => [
+    entry.hazardType,
+    { payload: entry.raw, released_at: entry.releasedAt || null, fetched_at: entry.fetchedAt.toISOString() },
+  ]));
+  const nationalHazards = extractNationalHazards(rawByFeed);
   return {
     meta: { fetchedAt: oldest?.fetchedAt, releasedAt, simulation },
     status: semeruStatus?.status ?? record(report?.gunung_api)?.status ?? null,
     recommendation, report: report ?? null, deltas,
     rektek: row("rektek")?.raw ?? null,
+    nationalHazards,
     feeds: {
       varRaw: report ? [report] : undefined, statusRaw: statusRow?.raw, venRaw: row("ven")?.raw,
       vonaRaw: row("vona")?.raw, earthquakeRaw: row("earthquake_tsunami")?.raw, groundMovementRaw: row("ground_movement")?.raw,

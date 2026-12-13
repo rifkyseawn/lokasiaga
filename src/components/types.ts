@@ -1,4 +1,19 @@
+import type {
+  NationalHazardFilter,
+  NationalHazardSummaryCard,
+  NationalHazardsSnapshot,
+  NationalLocationProfile,
+} from "@/lib/national-hazards";
+
+export type {
+  NationalHazardFilter,
+  NationalHazardSummaryCard,
+  NationalHazardsSnapshot,
+  NationalLocationProfile,
+};
+
 export type AppMode = "posko" | "public";
+export type MapScope = "corridor" | "national";
 
 export interface UserGpsPosition {
   lat: number;
@@ -161,6 +176,7 @@ export interface ZoneCheckData {
   zone_method: string;
   official_warning: string | null;
   escape_route: RoutePayload | null;
+  national_profile?: NationalLocationProfile | null;
   notice: string;
   simulation_banner: string | null;
 }

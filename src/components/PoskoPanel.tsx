@@ -91,7 +91,11 @@ function MediaFigure({ src, title }: { src: string; title: string }) {
 
 export function PoskoEvidence({ overview, overviewMeta }: EvidenceProps) {
   const evidence = extractPoskoEvidence(overview);
-  const hasFeeds = evidence.official.some(({ feed }) => feed) || evidence.media.some(({ feed }) => feed) || evidence.rektek.feed;
+  const hasFeeds =
+    evidence.official.some(({ feed }) => feed) ||
+    evidence.national.some(({ feed }) => feed) ||
+    evidence.media.some(({ feed }) => feed) ||
+    evidence.rektek.feed;
 
   return (
     <div className="space-y-3 p-3 sm:space-y-4 sm:p-5">
@@ -133,6 +137,23 @@ export function PoskoEvidence({ overview, overviewMeta }: EvidenceProps) {
               ))}
             </dl>
           ) : <p className={secondary}>Data Semeru belum tersedia.</p>}
+        </section>
+      ))}
+
+      {evidence.national.map(({ name, feed, fields, release }) => (
+        <section key={name} className={`${card} space-y-3`}>
+          <h3 className="font-semibold">{name}</h3>
+          <FeedTimestamps feed={feed} release={release} />
+          {fields.some(({ value }) => value !== null) ? (
+            <dl className="space-y-3">
+              {fields.map(({ label, value }) => value !== null && (
+                <div key={label}>
+                  <dt className="text-xs font-semibold text-ink-secondary">{label}</dt>
+                  <dd className={official}>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : <p className={secondary}>Data nasional belum tersedia.</p>}
         </section>
       ))}
 

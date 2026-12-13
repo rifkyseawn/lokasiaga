@@ -1,3 +1,5 @@
+import { extractNationalHazards } from "@/lib/national-hazards";
+
 function record(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     ? value as Record<string, unknown> : undefined;
@@ -61,6 +63,11 @@ export function extractPoskoEvidence(overview: Record<string, unknown> | null) {
   const visual = readFeed(overview, "visual");
   const helicorder = readFeed(overview, "helicorder");
   const rektek = readFeed(overview, "rektek");
+  const eqFeed = readFeed(overview, "earthquake_tsunami");
+  const gmFeed = readFeed(overview, "ground_movement");
+  const nationalSnapshot = eqFeed || gmFeed ? extractNationalHazards(overview) : null;
+  const latestEq = nationalSnapshot?.earthquakes[0] ?? null;
+  const latestGm = nationalSnapshot?.groundMovements[0] ?? null;
 
   const statusGroup = records(record(status?.payload)?.latest).find((group) =>
     records(group.daftar_gunungapi).some((volcano) => volcano.name === "Semeru"));
@@ -94,6 +101,39 @@ export function extractPoskoEvidence(overview: Record<string, unknown> | null) {
         { label: "Instrumental", value: text(record(semeruVen?.deskripsi)?.instrumental) },
         { label: "Rekomendasi", value: text(semeruVen?.rekomendasi) },
       ] },
+    ],
+    national: [
+      ...(eqFeed ? [{
+        name: "Gempa Bumi & Potensi Tsunami (Nasional)",
+        feed: eqFeed,
+        release: latestEq?.datetime ?? eqFeed.releasedAt,
+        fields: [
+          { label: "Kajian terakhir", value: latestEq?.title ?? null },
+          {
+            label: "Parameter & Potensi Tsunami",
+            value: latestEq
+              ? `M ${latestEq.magnitude ?? "—"} · Kedalaman ${latestEq.depthKm ?? "—"} km · ${latestEq.location} · ${latestEq.tsunamiPotential ? "BERPOTENSI TSUNAMI" : "Tidak berpotensi tsunami"}`
+              : null,
+          },
+          { label: "Rekomendasi PVMBG", value: latestEq?.recommendation ?? null },
+        ],
+      }] : []),
+      ...(gmFeed ? [{
+        name: "Gerakan Tanah / Longsor (Nasional)",
+        feed: gmFeed,
+        release: latestGm?.datetime ?? gmFeed.releasedAt,
+        fields: [
+          { label: "Tanggapan terakhir", value: latestGm?.title ?? null },
+          {
+            label: "Wilayah",
+            value: latestGm
+              ? [latestGm.district, latestGm.regency, latestGm.province].filter(Boolean).join(", ") || null
+              : null,
+          },
+          { label: "Kerentanan", value: latestGm?.vulnerability ?? null },
+          { label: "Rekomendasi PVMBG", value: latestGm?.recommendation ?? null },
+        ],
+      }] : []),
     ],
     deltas: records(overview?.deltas).flatMap((delta) => {
       const summary = text(delta.summary);

@@ -5,10 +5,11 @@ import { ComplianceBanner } from "./ComplianceBanner";
 import type { MinLogisticsEstimate, PriorityAssetItem, RoutePayload, ZoneCheckMatchedZone } from "./types";
 
 const scenarios = {
-  bridge_cut: "Putus akses jembatan",
-  vona_red_west: "VONA RED, abu ke barat",
-  quake_m65: "Gempa M 6,5",
-  zone_entry_semeru: "Masuk zona Semeru",
+  bridge_cut: "Lahar / Putus akses jembatan",
+  vona_red_west: "VONA RED, abu vulkanik ke barat",
+  quake_m65: "Gempa M 6,5 & Risiko Tsunami",
+  landslide_piket_nol: "Gerakan Tanah / Longsor Piket Nol",
+  zone_entry_semeru: "Masuk zona rawan Semeru",
 } as const;
 
 const bridgeNames = {

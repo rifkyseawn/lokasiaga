@@ -7,6 +7,8 @@ async function main() {
   loadEnvConfig(process.cwd());
   const { getValidMagmaToken, feeds, downloadFeed, decodeFeed, UpstreamError } = await import("../src/lib/magma-client");
   const publicOnly = process.argv.includes("--public-only");
+  const onlyArg = process.argv.find((arg) => arg.startsWith("--only="));
+  const onlySet = onlyArg ? new Set(onlyArg.slice("--only=".length).split(",").filter(Boolean)) : null;
   const token = publicOnly ? "" : await getValidMagmaToken().catch((error: unknown) => {
     if (error instanceof UpstreamError) console.error(error.message);
     throw error;
@@ -16,6 +18,7 @@ async function main() {
   let failed = 0;
   for (const feed of Object.keys(feeds) as (keyof typeof feeds)[]) {
     if (publicOnly && feed !== "cap" && feed !== "wms") continue;
+    if (onlySet && !onlySet.has(feed)) continue;
     await delay(3_200);
     try {
       const text = await downloadFeed(feed, token, 0);

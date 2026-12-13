@@ -21,7 +21,10 @@ export const feeds = {
   visual: "/api/v2/volcano/visual",
   helicorder: "/api/v2/volcano/helicorder",
   earthquake_tsunami: "/api/v2/earthquake-tsunami/latest",
+  earthquake_tsunami_list: "/api/v2/earthquake-tsunami",
   ground_movement: "/api/v2/ground-movement/latest",
+  ground_movement_list: "/api/v2/ground-movement",
+  home_esdm: "/api/v2/home/esdm",
   rektek: "/api/v2/geohazard-dashboard/rektek",
   press_release: "/api/v2/press-release",
   cap: "/api/public/cap/feed",
@@ -199,7 +202,7 @@ async function saveFeed(hazardType: Feed, raw: unknown, fetchedAt: Date) {
       target: [magmaReleases.hazardType, magmaReleases.externalId],
       set: values,
     });
-    if (change && hazardType !== "visual" && hazardType !== "helicorder") {
+    if (change && hazardType !== "visual" && hazardType !== "helicorder" && hazardType !== "home_esdm") {
       await tx.insert(releaseDeltas).values({ hazardType, ...change, detectedAt: fetchedAt });
     }
   });
@@ -243,7 +246,22 @@ export async function magmaOverview() {
     return [[], []] as const;
   });
   if (rows.length || !fixtureEnabled()) {
-    return { rows: rows.map((row) => ({ ...row, raw: JSON.parse(row.rawJson) as unknown })), deltas, simulation: false };
+    const dbRows = rows.map((row) => ({ ...row, raw: JSON.parse(row.rawJson) as unknown }));
+    if (rows.length && fixtureEnabled()) {
+      const present = new Set(rows.map((row) => row.hazardType));
+      const supplemental: Feed[] = ["earthquake_tsunami_list", "ground_movement_list", "home_esdm"].filter(
+        (feed): feed is Feed => !present.has(feed),
+      );
+      if (supplemental.length) {
+        const extra = await Promise.allSettled(supplemental.map(async (hazardType) => {
+          const fixture = await readFixture(hazardType);
+          return { hazardType, ...fixture, ...describeRelease(fixture.raw) };
+        }));
+        const extraRows = extra.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
+        return { rows: [...dbRows, ...extraRows], deltas, simulation: false };
+      }
+    }
+    return { rows: dbRows, deltas, simulation: false };
   }
   const fixtures = await Promise.allSettled(liveFeeds.map(async (hazardType) => {
     const fixture = await readFixture(hazardType);

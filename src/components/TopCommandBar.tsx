@@ -60,7 +60,7 @@ export function TopCommandBar({
                 LokaSiaga
               </span>
               <span className="hidden text-xs font-normal text-slate-400 lg:inline">
-                Koridor Semeru
+                Nasional · Koridor Semeru
               </span>
             </div>
           </div>

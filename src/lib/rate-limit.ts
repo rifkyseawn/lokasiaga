@@ -4,7 +4,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { ApiError } from "./api-input";
 
-const limits = { "road-signal": 5, login: 5 } as const;
+const limits = { "road-signal": 5, login: 5, "zone-lookup": 10 } as const;
 
 export function requestIp(request: Request) {
   // Only the Vercel-assigned header is trusted. Direct Docker/Next has no trusted client-IP header.

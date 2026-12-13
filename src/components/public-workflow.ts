@@ -118,7 +118,9 @@ export function watchPublicGps(
     const { data, meta } = payload;
     onFeedback(data.coverage === "di_luar_cakupan_demo"
       ? "Lokasi di luar cakupan demo. Ini tidak berarti lokasi aman."
-      : "Posisi GPS dan hasil pemeriksaan zona diperbarui.");
+      : data.coverage === "nasional_pvmbg" || data.coverage === "nasional_cache"
+        ? "Posisi GPS dan profil 4 bencana nasional PVMBG diperbarui."
+        : "Posisi GPS dan hasil pemeriksaan zona diperbarui.");
     onPosition({ lat, lng, headingDeg: heading, label: "Posisi GPS", inHazardZone: data.in_hazard_zone }, data, meta ?? null);
   }
 
