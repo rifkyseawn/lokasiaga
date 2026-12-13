@@ -242,7 +242,7 @@ export function PoskoPanel({ priority, overview, overviewMeta, assets }: PoskoPa
         ))}
       </div>
       <div role="tabpanel" id={`${id}-panel-priority`} aria-labelledby={`${id}-tab-priority`}
-        hidden={active !== "priority"} tabIndex={0} className={`min-h-0 flex-1 flex-col ${focus} ${active === "priority" ? "flex" : "hidden"}`}>
+        hidden={active !== "priority"} tabIndex={0} className={`min-h-0 flex-1 flex-col overflow-hidden ${focus} ${active === "priority" ? "flex" : "hidden"}`}>
         {priority}
       </div>
       <div role="tabpanel" id={`${id}-panel-evidence`} aria-labelledby={`${id}-tab-evidence`}

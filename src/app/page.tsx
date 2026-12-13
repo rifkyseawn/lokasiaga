@@ -494,6 +494,8 @@ export default function HomePage() {
   const refreshCurrentRoute = useRef<() => void>(() => {});
 
   const [sheetSnap, setSheetSnap] = useState<SheetSnap>("half");
+  const sheetDragStartY = useRef<number | null>(null);
+  const sheetDidDrag = useRef(false);
 
   useEffect(() => {
     if (detailScrollRef.current) {
@@ -1238,7 +1240,33 @@ export default function HomePage() {
   };
 
   const cycleSheetSnap = () => {
+    if (sheetDidDrag.current) {
+      sheetDidDrag.current = false;
+      return;
+    }
     setSheetSnap((prev) => (prev === "peek" ? "half" : prev === "half" ? "full" : "peek"));
+  };
+
+  const handleSheetPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    sheetDragStartY.current = e.clientY;
+    sheetDidDrag.current = false;
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handleSheetPointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (sheetDragStartY.current === null) return;
+    const dy = e.clientY - sheetDragStartY.current;
+    sheetDragStartY.current = null;
+    if (Math.abs(dy) >= 28) {
+      sheetDidDrag.current = true;
+      if (dy < 0) {
+        // Tarik ke atas -> perbesar panel
+        setSheetSnap((prev) => (prev === "peek" ? "half" : "full"));
+      } else {
+        // Tarik ke bawah -> perkecil panel
+        setSheetSnap((prev) => (prev === "full" ? "half" : "peek"));
+      }
+    }
   };
 
   const sheetHeightClass =
@@ -1536,10 +1564,10 @@ export default function HomePage() {
             </div>
           </div>
         ) : (
-          /* MASTER QUEUE VIEW (Watch Duty × Airbnb × Linear) */
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white">
+          /* MASTER QUEUE VIEW — Satu kontainer scroll terpadu agar selalu bisa naik-turun di semua tinggi layar */
+          <div className="ops-scroll min-h-0 flex-1 overflow-y-auto bg-white">
             {/* Header Situasi 4 Bencana Nasional + Koridor Semeru & Filter */}
-            <div className="shrink-0 border-b border-slate-200/80 bg-white px-5 pt-3.5 pb-3">
+            <div className="border-b border-slate-200/80 bg-white px-5 pt-3.5 pb-3">
               {/* Strip Ringkasan 4 Bencana Geologi (Nasional — MAGMA Indonesia, PVMBG) */}
               <div className="mb-3">
                 <div className="mb-1.5 flex items-center justify-between gap-2">
@@ -1924,7 +1952,7 @@ export default function HomePage() {
             </div>
 
             {/* Antrean Fasilitas Vital Bersih (Airbnb × Linear List — NOL 40 bar pelangi berulang) */}
-            <div className="ops-scroll min-h-0 flex-1 overflow-y-auto bg-white px-3 py-2">
+            <div className="bg-white px-3 py-2">
               {loadError && (
                 <div
                   role="alert"
@@ -2674,7 +2702,9 @@ export default function HomePage() {
           <button
             type="button"
             onClick={cycleSheetSnap}
-            className="flex shrink-0 flex-col items-center rounded-t-2xl border-b border-slate-200/80 bg-white px-5 py-2.5 text-left lg:hidden"
+            onPointerDown={handleSheetPointerDown}
+            onPointerUp={handleSheetPointerUp}
+            className="flex shrink-0 cursor-ns-resize touch-none select-none flex-col items-center rounded-t-2xl border-b border-slate-200/80 bg-white px-5 py-2.5 text-left lg:hidden"
           >
             <span className="mb-2 h-1 w-10 rounded-full bg-slate-300" aria-hidden="true" />
             <div className="flex w-full items-center justify-between gap-2 text-xs">
