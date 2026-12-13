@@ -5,27 +5,46 @@ services:
       POSTGRES_USER: lokasiaga
       POSTGRES_PASSWORD: lokasiaga_local_dev
       POSTGRES_DB: lokasiaga
-    ports:
-      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lokasiaga -d lokasiaga"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
     volumes:
       - pgdata:/var/lib/postgresql/data
-  web:
-    build: .
-    ports:
-      - "3000:3000"
+  seed:
+    build:
+      context: .
+      target: seed
     depends_on:
-      - db
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://lokasiaga:lokasiaga_local_dev@db:5432/lokasiaga
+      ADMIN_INIT_PASSWORD: ${LOCAL_DEMO_PASSWORD:-}
+    volumes:
+      - demo-secrets:/run/lokasiaga-demo
+  web:
+    build:
+      context: .
+      target: runner
+    ports:
+      - "127.0.0.1:${LOKASIAGA_PORT:-3000}:3000"
+    depends_on:
+      seed:
+        condition: service_completed_successfully
     environment:
       DATABASE_URL: postgres://lokasiaga:lokasiaga_local_dev@db:5432/lokasiaga
       STORAGE_MODE: local
       USE_FIXTURES_FALLBACK: "true"
-      SESSION_SECRET: ${SESSION_SECRET:-}
-      CRON_SECRET: dev_cron_secret
+      BMKG_OFFLINE_FALLBACK: "true"
       COOKIE_SECURE: "false"
-      ALLOWED_ORIGIN: ${ALLOWED_ORIGIN:-http://localhost:3000}
+      ALLOWED_ORIGIN: http://localhost:${LOKASIAGA_PORT:-3000}
       DEMO_RESET_ENABLED: "true"
     volumes:
       - evidence:/app/uploads
+      - demo-secrets:/run/lokasiaga-demo:ro
 volumes:
   pgdata:
   evidence:
+  demo-secrets:

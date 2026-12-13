@@ -23,6 +23,7 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  outputFileTracingIncludes: { "/api/**/*": ["./data/fixtures/**/*"] },
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders }];
   },

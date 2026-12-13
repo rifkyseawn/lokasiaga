@@ -23,9 +23,12 @@ function storage(uuid: string) {
   const base = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (mode !== "supabase" || !base || !key) throw new ApiError(503, "Penyimpanan foto belum dikonfigurasi.");
+  if (key.startsWith("sb_publishable_")) throw new ApiError(503, "Penyimpanan foto membutuhkan kunci server Supabase.");
   const origin = new URL(base);
   if (origin.protocol !== "https:" || origin.username || origin.password) throw new ApiError(503, "URL penyimpanan tidak valid.");
-  return { name, url: `${origin.origin}/storage/v1/object`, headers: { Authorization: `Bearer ${key}`, apikey: key } };
+  const headers: Record<string, string> = { apikey: key };
+  if (!key.startsWith("sb_secret_")) headers.Authorization = `Bearer ${key}`;
+  return { name, url: `${origin.origin}/storage/v1/object`, headers };
 }
 
 // Pagar 1: handler PATCH mewajibkan sesi petugas, Origin, dan CSRF sebelum membaca form.
@@ -88,8 +91,9 @@ export async function deleteEvidencePhoto(uuid: string) {
   if (store.file !== undefined) {
     await rm(store.file, { force: true });
   } else {
-    const response = await fetch(`${store.url}/evidence-photos/${store.name}`, {
-      method: "DELETE", headers: store.headers, redirect: "error", signal: AbortSignal.timeout(10_000),
+    const response = await fetch(`${store.url}/evidence-photos`, {
+      method: "DELETE", headers: { ...store.headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ prefixes: [store.name] }), redirect: "error", signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok && response.status !== 404) throw new ApiError(502, "Gagal menghapus foto dari storage.");
   }
