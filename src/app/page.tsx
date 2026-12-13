@@ -1195,9 +1195,6 @@ export default function HomePage() {
     } else if (data.coverage === "semeru_koridor") {
       setActiveRegionId(SEMERU_REGION_ID);
     }
-    if (data.coverage === "nasional_pvmbg" || data.coverage === "nasional_cache") {
-      setFocusTarget({ lat: position.lat, lng: position.lng, zoom: 10.6, nonce: Date.now() });
-    }
   };
 
   const handleCheckNationalLocation = async (lat: number, lng: number, label: string) => {
@@ -1468,14 +1465,19 @@ export default function HomePage() {
     if (isMobileViewport) {
       setSheetSnap("collapsed");
     }
-    if (activeRoute?.reachable) {
+    if (activeRoute?.reachable || publicGps.active) {
       setNavigation3D(true);
+      showAvoidToast(
+        publicGps.active
+          ? "Navigasi GPS real-time aktif — kamera mengikuti posisi kamu."
+          : "Pratinjau rute 3D aktif. Nyalakan 'Aktifkan GPS Saya' untuk mengikuti posisi real-time.",
+      );
     } else if (selectedCitizenHotspotId) {
       setActiveRegionId(selectedCitizenHotspotId);
     } else {
       setActiveRegionId(SEMERU_REGION_ID);
     }
-  }, [isMobileViewport, activeRoute, selectedCitizenHotspotId]);
+  }, [isMobileViewport, activeRoute, publicGps.active, selectedCitizenHotspotId, showAvoidToast]);
 
   const nationalHazards = useMemo(() => extractNationalHazards(overview), [overview]);
 
@@ -3498,16 +3500,18 @@ export default function HomePage() {
                   </p>
                 )}
 
-                {/* Tombol Utama: Lihat & Mulai Navigasi di Peta + Simpan Rute Offline */}
+                {/* Tombol Utama: Navigasi GPS Real-Time (jika GPS aktif) atau Pratinjau Rute 3D + Simpan Rute Offline */}
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <button
                     type="button"
                     onClick={handleFocusMapNavigation}
-                    disabled={!activeRoute?.reachable}
+                    disabled={!activeRoute?.reachable && !publicGps.active}
                     className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white transition-[background-color,transform] duration-150 ease-out hover:bg-slate-800 active:scale-[0.98] disabled:bg-slate-200 disabled:text-slate-500"
                   >
                     <MapIcon className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
-                    <span>Lihat &amp; Mulai Navigasi di Peta</span>
+                    <span>
+                      {publicGps.active ? "Mulai Navigasi GPS Real-Time" : "Lihat Rute 3D di Peta"}
+                    </span>
                   </button>
 
                   <button
@@ -3908,6 +3912,7 @@ export default function HomePage() {
             navigation3D={navigation3D}
             onToggleNavigation3D={setNavigation3D}
             isNavigatingExit={isNavigatingExit}
+            isLiveGpsActive={publicGps.active}
             traveledCoordinates={traveledCoordinates}
             hazardFilter={hazardFilter}
             nationalHazards={nationalHazards}

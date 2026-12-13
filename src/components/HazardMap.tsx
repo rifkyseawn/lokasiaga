@@ -77,6 +77,8 @@ export interface HazardMapProps {
   onToggleNavigation3D?: (enabled: boolean) => void;
   /** True saat animasi Simulasi Jalan Keluar aktif agar kamera mengikuti mulus tanpa memutar peta liar */
   isNavigatingExit?: boolean;
+  /** True saat GPS live (watchPosition) aktif di Mode Warga agar kamera otomatis mengikuti posisi user secara real-time */
+  isLiveGpsActive?: boolean;
   /** Koordinat jejak rute yang sudah dilalui (ditampilkan hijau aman di belakang marker radar) */
   traveledCoordinates?: [number, number][] | null;
   /** Filter 4 bencana geologi di peta */
@@ -1184,6 +1186,7 @@ export function HazardMap({
   navigation3D,
   onToggleNavigation3D,
   isNavigatingExit = false,
+  isLiveGpsActive = false,
   traveledCoordinates = null,
   hazardFilter = "all",
   nationalHazards = null,
@@ -1319,13 +1322,15 @@ export function HazardMap({
   highlightedPointRef.current = highlightedPoint;
   const isNavigatingExitRef = useRef(isNavigatingExit);
   isNavigatingExitRef.current = isNavigatingExit;
+  const isLiveGpsActiveRef = useRef(isLiveGpsActive);
+  isLiveGpsActiveRef.current = isLiveGpsActive;
 
-  // Reset jeda kamera setiap kali simulasi jalan keluar baru dimulai
+  // Reset jeda kamera setiap kali simulasi jalan keluar atau GPS real-time baru dimulai
   useEffect(() => {
-    if (isNavigatingExit) {
+    if (isNavigatingExit || isLiveGpsActive) {
       setFollowPaused(false);
     }
-  }, [isNavigatingExit]);
+  }, [isNavigatingExit, isLiveGpsActive]);
 
   // 1. Initialize MapLibre GL once (100% open source, crisp GeoJSON fallback even when raster tiles offline)
   useEffect(() => {
@@ -1687,9 +1692,9 @@ export function HazardMap({
     map.addControl(new maplibregl.ScaleControl({ maxWidth: 100, unit: "metric" }), "bottom-right");
     map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
 
-    // Hormati kendali manual pengguna: begitu peta digeser/di-zoom manual, hentikan auto-follow
+    // Hormati kendali manual pengguna: begitu peta digeser manual saat simulasi / GPS live, hentikan auto-follow
     map.on("dragstart", () => {
-      if (isNavigatingExitRef.current) {
+      if (isNavigatingExitRef.current || isLiveGpsActiveRef.current) {
         setFollowPaused(true);
       }
     });
@@ -2288,14 +2293,20 @@ export function HazardMap({
         : 0;
     els.arrowSvg.style.transform = `rotate(${Math.round(heading)}deg)`;
 
-    // Geser kamera dengan redaman lembut (lerp halus hanya pada titik pusat — NOL rotasi liar!)
+    // Auto-follow kamera: lerp 60fps saat Simulasi Jalan Keluar, atau easeTo halus saat GPS real-time (watchPosition) aktif
     if (isNavigatingExit && effective3D && !followPausedRef.current) {
       const cur = map.getCenter();
       const nextLng = cur.lng + (userPosition.lng - cur.lng) * 0.14;
       const nextLat = cur.lat + (userPosition.lat - cur.lat) * 0.14;
       map.jumpTo({ center: [nextLng, nextLat] });
+    } else if (isLiveGpsActive && !followPausedRef.current) {
+      map.easeTo({
+        center: [userPosition.lng, userPosition.lat],
+        zoom: effective3D ? Math.max(map.getZoom(), NAV_3D_ZOOM) : Math.max(map.getZoom(), 13.5),
+        duration: 450,
+      });
     }
-  }, [userPosition, mode, isNavigatingExit, effective3D, mapReady]);
+  }, [userPosition, mode, isNavigatingExit, isLiveGpsActive, effective3D, mapReady]);
 
   // 9. Sync highlighted point (suppressed when tactical radar marker is active in Mode Warga)
   useEffect(() => {
@@ -3002,29 +3013,45 @@ export function HazardMap({
         )}
       </div>
 
-      {/* HUD Status Navigasi 3D Ringkas + Tombol Pusatkan / Kembali ke 2D */}
-      {effective3D && (
+      {/* HUD Status Navigasi 3D / GPS Real-Time + Tombol Pusatkan / Kembali ke 2D */}
+      {(effective3D || (mode === "public" && isLiveGpsActive)) && (
         <div className="no-print absolute top-16 left-3.5 z-10 flex flex-wrap items-center gap-2">
           <div className="inline-flex items-center gap-2 rounded-full bg-slate-950/90 px-3 py-1 text-[11px] font-medium text-white shadow-md ring-1 ring-white/15">
             <span
               className={`h-2 w-2 rounded-full ${
-                userPosition?.inHazardZone ? "bg-red-500" : "bg-blue-400"
+                userPosition?.inHazardZone
+                  ? "bg-red-500"
+                  : isLiveGpsActive
+                    ? "bg-emerald-400"
+                    : "bg-blue-400"
               }`}
               aria-hidden="true"
             />
             <span className="mono-num">
-              3D Stabil · 45°{isNavigatingExit && !followPaused ? " · Mengikuti" : ""}
+              {isLiveGpsActive
+                ? `GPS Real-Time${effective3D ? " · 3D" : ""}${!followPaused ? " · Mengikuti" : " · Dijeda"}`
+                : `3D Stabil · 45°${isNavigatingExit && !followPaused ? " · Mengikuti" : ""}`}
             </span>
-            <button
-              type="button"
-              onClick={() => setNavigation3D(false)}
-              className="ml-1 rounded-full bg-white/12 px-2 py-0.5 text-[10.5px] font-medium text-white transition-colors hover:bg-white/22"
-            >
-              2D Datar
-            </button>
+            {effective3D ? (
+              <button
+                type="button"
+                onClick={() => setNavigation3D(false)}
+                className="ml-1 rounded-full bg-white/12 px-2 py-0.5 text-[10.5px] font-medium text-white transition-colors hover:bg-white/22"
+              >
+                2D Datar
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setNavigation3D(true)}
+                className="ml-1 rounded-full bg-white/12 px-2 py-0.5 text-[10.5px] font-medium text-white transition-colors hover:bg-white/22"
+              >
+                3D
+              </button>
+            )}
           </div>
 
-          {followPaused && isNavigatingExit && (
+          {followPaused && (isNavigatingExit || isLiveGpsActive) && (
             <button
               type="button"
               onClick={handleRecenterOnUser}
