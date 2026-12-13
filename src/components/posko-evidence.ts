@@ -1,6 +1,10 @@
+import { extractNationalHazards, volcanoLevelLabel } from "@/lib/national-hazards";
+import { normalizeIndonesianRegionText } from "@/lib/format";
+
 function record(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown> : undefined;
+    ? (value as Record<string, unknown>)
+    : undefined;
 }
 
 function records(value: unknown): Record<string, unknown>[] {
@@ -22,6 +26,13 @@ function readFeed(overview: Record<string, unknown> | null, key: string) {
 }
 
 export type EvidenceFeed = ReturnType<typeof readFeed>;
+export type EvidenceFieldKind = "status" | "vona" | "recommendation" | "text";
+
+export interface EvidenceField {
+  label: string;
+  value: string | null;
+  kind?: EvidenceFieldKind;
+}
 
 const rektekKinds = [
   ["lapsus", "Laporan Khusus"],
@@ -53,6 +64,18 @@ function mediaItems(feed: EvidenceFeed) {
   });
 }
 
+function formatVolcanoActivityStatus(raw: unknown): string | null {
+  if (typeof raw === "number" && Number.isFinite(raw)) {
+    return volcanoLevelLabel(raw);
+  }
+  const str = text(raw);
+  if (!str) return null;
+  if (/^[1-4]$/.test(str)) {
+    return volcanoLevelLabel(Number(str));
+  }
+  return str;
+}
+
 export function extractPoskoEvidence(overview: Record<string, unknown> | null) {
   const status = readFeed(overview, "status");
   const daily = readFeed(overview, "var");
@@ -61,12 +84,19 @@ export function extractPoskoEvidence(overview: Record<string, unknown> | null) {
   const visual = readFeed(overview, "visual");
   const helicorder = readFeed(overview, "helicorder");
   const rektek = readFeed(overview, "rektek");
+  const eqFeed = readFeed(overview, "earthquake_tsunami");
+  const gmFeed = readFeed(overview, "ground_movement");
+  const nationalSnapshot = eqFeed || gmFeed ? extractNationalHazards(overview) : null;
+  const latestEq = nationalSnapshot?.earthquakes[0] ?? null;
+  const latestGm = nationalSnapshot?.groundMovements[0] ?? null;
 
   const statusGroup = records(record(status?.payload)?.latest).find((group) =>
-    records(group.daftar_gunungapi).some((volcano) => volcano.name === "Semeru"));
+    records(group.daftar_gunungapi).some((volcano) => volcano.name === "Semeru"),
+  );
   const statusEntry = records(statusGroup?.daftar_gunungapi).find((volcano) => volcano.name === "Semeru");
-  const dailyEntry = records(Array.isArray(daily?.payload) ? daily.payload : record(daily?.payload)?.data)
-    .find((entry) => record(entry.gunung_api)?.code === "SMR");
+  const dailyEntry = records(Array.isArray(daily?.payload) ? daily.payload : record(daily?.payload)?.data).find(
+    (entry) => record(entry.gunung_api)?.code === "SMR",
+  );
   const report = record(dailyEntry?.laporan_terakhir);
   const volcano = record(dailyEntry?.gunung_api);
   const vona = record(record(aviation?.payload)?.data);
@@ -75,29 +105,92 @@ export function extractPoskoEvidence(overview: Record<string, unknown> | null) {
   const semeruVen = ven?.code_ga === "SMR" ? ven : undefined;
   const rektekPayload = record(rektek?.payload);
 
+  const gmRegion = latestGm
+    ? normalizeIndonesianRegionText(
+        [latestGm.district, latestGm.regency, latestGm.province].filter(Boolean).join(", "),
+      ) || null
+    : null;
+
   return {
     official: [
-      { name: "Status Gunung Semeru", feed: status, release: text(statusEntry?.date), fields: [
-        { label: "Status", value: text(statusGroup?.status) },
-      ] },
-      { name: "Laporan Harian (VAR)", feed: daily, release: text(report?.tanggal), fields: [
-        { label: "Tingkat aktivitas", value: text(volcano?.status) ?? (typeof volcano?.status === "number" ? String(volcano.status) : null) },
-        { label: "Rekomendasi", value: text(report?.rekomendasi) },
-      ] },
-      { name: "Pemberitahuan Abu Vulkanik (VONA)", feed: aviation, release: text(semeruVona?.issued_utc) ?? text(semeruVona?.issued), fields: [
-        { label: "Kode warna", value: text(semeruVona?.cu_code) },
-        { label: "Deskripsi", value: text(semeruVona?.description) ?? text(semeruVona?.vas) },
-      ] },
-      { name: "Pemberitahuan Erupsi (VEN)", feed: eruption, release: text(semeruVen?.iso_datetime) ?? text(semeruVen?.local_datetime), fields: [
-        { label: "Tingkat aktivitas", value: text(semeruVen?.tingkat_aktivitas) },
-        { label: "Visual", value: text(record(semeruVen?.deskripsi)?.visual) },
-        { label: "Instrumental", value: text(record(semeruVen?.deskripsi)?.instrumental) },
-        { label: "Rekomendasi", value: text(semeruVen?.rekomendasi) },
-      ] },
+      {
+        name: "Status Gunung Semeru",
+        feed: status,
+        release: text(statusEntry?.date),
+        fields: [{ label: "Status", value: text(statusGroup?.status), kind: "status" as const }],
+      },
+      {
+        name: "Laporan Harian (VAR)",
+        feed: daily,
+        release: text(report?.tanggal),
+        fields: [
+          { label: "Tingkat aktivitas", value: formatVolcanoActivityStatus(volcano?.status), kind: "status" as const },
+          { label: "Rekomendasi", value: text(report?.rekomendasi), kind: "recommendation" as const },
+        ],
+      },
+      {
+        name: "Pemberitahuan Abu Vulkanik (VONA)",
+        feed: aviation,
+        release: text(semeruVona?.issued_utc) ?? text(semeruVona?.issued),
+        fields: [
+          { label: "Kode warna", value: text(semeruVona?.cu_code), kind: "vona" as const },
+          { label: "Deskripsi", value: text(semeruVona?.description) ?? text(semeruVona?.vas), kind: "text" as const },
+        ],
+      },
+      {
+        name: "Pemberitahuan Erupsi (VEN)",
+        feed: eruption,
+        release: text(semeruVen?.iso_datetime) ?? text(semeruVen?.local_datetime),
+        fields: [
+          { label: "Tingkat aktivitas", value: text(semeruVen?.tingkat_aktivitas), kind: "status" as const },
+          { label: "Visual", value: text(record(semeruVen?.deskripsi)?.visual), kind: "text" as const },
+          { label: "Instrumental", value: text(record(semeruVen?.deskripsi)?.instrumental), kind: "text" as const },
+          { label: "Rekomendasi", value: text(semeruVen?.rekomendasi), kind: "recommendation" as const },
+        ],
+      },
+    ],
+    national: [
+      ...(eqFeed
+        ? [
+            {
+              name: "Gempa Bumi & Potensi Tsunami (Nasional)",
+              feed: eqFeed,
+              release: latestEq?.datetime ?? eqFeed.releasedAt,
+              fields: [
+                { label: "Kajian terakhir", value: latestEq?.title ?? null, kind: "text" as const },
+                {
+                  label: "Parameter & Potensi Tsunami",
+                  value: latestEq
+                    ? `M ${latestEq.magnitude ?? "—"} · Kedalaman ${latestEq.depthKm ?? "—"} km · ${normalizeIndonesianRegionText(latestEq.location)} · ${latestEq.tsunamiPotential ? "BERPOTENSI TSUNAMI" : "Tidak berpotensi tsunami"}`
+                    : null,
+                  kind: "text" as const,
+                },
+                { label: "Rekomendasi PVMBG", value: latestEq?.recommendation ?? null, kind: "recommendation" as const },
+              ],
+            },
+          ]
+        : []),
+      ...(gmFeed
+        ? [
+            {
+              name: "Gerakan Tanah / Longsor (Nasional)",
+              feed: gmFeed,
+              release: latestGm?.datetime ?? gmFeed.releasedAt,
+              fields: [
+                { label: "Tanggapan terakhir", value: latestGm?.title ?? null, kind: "text" as const },
+                { label: "Wilayah", value: gmRegion, kind: "text" as const },
+                { label: "Kerentanan", value: latestGm?.vulnerability ?? null, kind: "text" as const },
+                { label: "Rekomendasi PVMBG", value: latestGm?.recommendation ?? null, kind: "recommendation" as const },
+              ],
+            },
+          ]
+        : []),
     ],
     deltas: records(overview?.deltas).flatMap((delta) => {
       const summary = text(delta.summary);
-      return summary ? [{ id: delta.id, summary, feed: text(delta.hazardType), detectedAt: text(delta.detectedAt) }] : [];
+      return summary
+        ? [{ id: delta.id, summary, feed: text(delta.hazardType), detectedAt: text(delta.detectedAt) }]
+        : [];
     }),
     hasDeltaHistory: Array.isArray(overview?.deltas),
     media: [

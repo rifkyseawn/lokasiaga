@@ -16,7 +16,7 @@ export interface PublicVillageViewProps {
   onSaveOfflineRoute?: () => void;
 }
 
-function usePublicGps({ onPosition, onUnavailable, onStart, onStop, suspended }: Omit<PublicVillageViewProps, "children" | "roadReportStatus" | "offlineRouteStatus" | "onSaveOfflineRoute">) {
+export function usePublicGps({ onPosition, onUnavailable, onStart, onStop, suspended }: Omit<PublicVillageViewProps, "children" | "roadReportStatus" | "offlineRouteStatus" | "onSaveOfflineRoute">) {
   const watch = useRef<{ dispose?: () => void } | null>(null);
   const callbacks = useRef({ onPosition, onUnavailable, onStart, onStop });
   const [active, setActive] = useState(false);

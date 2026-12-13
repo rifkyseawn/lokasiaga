@@ -1,4 +1,19 @@
+import type {
+  NationalHazardFilter,
+  NationalHazardSummaryCard,
+  NationalHazardsSnapshot,
+  NationalLocationProfile,
+} from "@/lib/national-hazards";
+
+export type {
+  NationalHazardFilter,
+  NationalHazardSummaryCard,
+  NationalHazardsSnapshot,
+  NationalLocationProfile,
+};
+
 export type AppMode = "posko" | "public";
+export type MapScope = "corridor" | "national";
 
 export interface UserGpsPosition {
   lat: number;
@@ -7,8 +22,15 @@ export interface UserGpsPosition {
   label?: string;
   inHazardZone?: boolean;
 }
-export type SectorFilter = "all" | "pu_bridge" | "health_facility" | "pln_substation" | "rail_airport";
+export type SectorFilter =
+  | "all"
+  | "pu_bridge"
+  | "health_facility"
+  | "pln_substation"
+  | "rail_airport"
+  | "evacuation_point";
 export type AssetSector = Exclude<SectorFilter, "all">;
+export type AnalysisMode = "full_graph" | "hazard_radius";
 export type PriorityTier = "P1" | "P2" | "P3";
 export type InspectionStatus = "perlu_inspeksi" | "aman" | "ditutup";
 
@@ -54,6 +76,15 @@ export interface MinLogisticsEstimate {
   catatan: string;
 }
 
+export interface FieldPhotoItem {
+  uuid: string;
+  url: string;
+  created_at: string | null;
+  status: InspectionStatus;
+  note: string | null;
+  updated_by: string | null;
+}
+
 export interface PriorityAssetItem {
   asset_id: string;
   name: string;
@@ -74,6 +105,34 @@ export interface PriorityAssetItem {
   min_logistics: MinLogisticsEstimate;
   road_signals_count: number;
   evidence_photo_url: string | null;
+  /** Kumpulan foto bukti lapangan dari petugas (read-only publik via /api/uploads/[uuid]) */
+  field_photos?: FieldPhotoItem[];
+  /** "full_graph" (Koridor Semeru Dijkstra + isolasi desa) atau "hazard_radius" (hotspot MAGMA nasional via OSM ODbL 1.0) */
+  analysis_mode?: AnalysisMode;
+  facility_type?: string | null;
+  hotspot_id?: string | null;
+  hotspot_name?: string | null;
+  hotspot_hazard_type?: "volcano" | "quake" | "tsunami" | "landslide" | null;
+  hotspot_status_text?: string | null;
+  distance_to_hazard_km?: number | null;
+  official_recommendation?: string | null;
+  osm_source?: string | null;
+}
+
+export interface NationalHotspotSummary {
+  id: string;
+  code: string | null;
+  name: string;
+  hazard_type: "volcano" | "quake" | "tsunami" | "landslide";
+  severity_level: number;
+  status_text: string;
+  lat: number;
+  lng: number;
+  facility_count: number;
+  p1_count: number;
+  p2_count: number;
+  p3_count: number;
+  official_recommendation: string | null;
 }
 
 export interface WeatherContextData {
@@ -161,8 +220,58 @@ export interface ZoneCheckData {
   zone_method: string;
   official_warning: string | null;
   escape_route: RoutePayload | null;
+  national_profile?: NationalLocationProfile | null;
   notice: string;
   simulation_banner: string | null;
+}
+
+export type ShelterStatus = "OPEN" | "NEAR_FULL" | "FULL";
+
+export interface ShelterSupplyRoutePayload {
+  hub_node_id: string;
+  hub_name: string;
+  corridor_status: "terbuka" | "pengalihan" | "terputus";
+  detour_delta_km: number | null;
+  route: RoutePayload | null;
+}
+
+export interface ShelterItem {
+  id: string;
+  name: string;
+  district: string;
+  lat: number;
+  lng: number;
+  graph_node_id: string | null;
+  capacity: number;
+  current_evacuees: number;
+  vulnerable_count: number;
+  status: ShelterStatus;
+  linked_villages: string[];
+  dependent_bridges: string[];
+  urgent_needs: string[];
+  officer_note: string | null;
+  supply_hub_preference: string | null;
+  scope: "corridor" | "national";
+  hotspot_id?: string | null;
+  hotspot_name?: string | null;
+  updated_by?: string | null;
+  updated_at?: string | null;
+  supply_route?: ShelterSupplyRoutePayload | null;
+}
+
+export interface BridgeImpactPayload {
+  asset_id: string;
+  affected_villages: string[];
+  affected_shelters: Array<{
+    id: string;
+    name: string;
+    current_evacuees: number;
+    capacity: number;
+    status: ShelterStatus;
+  }>;
+  total_affected_evacuees: number;
+  max_detour_km: number | null;
+  alternate_route: RoutePayload | null;
 }
 
 export interface VillageRouteData {
@@ -181,7 +290,10 @@ export interface VillageRouteData {
   detour_delta_km: number | null;
   primary_route: RoutePayload | null;
   alternate_evacuation_route: RoutePayload | null;
+  shelter_route?: RoutePayload | null;
+  target_shelter?: ShelterItem | null;
   avoided_on_request: string | null;
+  avoided_on_request_ids?: string[];
   notice: string;
 }
 

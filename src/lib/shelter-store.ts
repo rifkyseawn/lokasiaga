@@ -1,0 +1,276 @@
+import { sql } from "drizzle-orm";
+import rawSheltersFile from "../../data/semeru_shelters.json";
+import { db } from "@/db";
+import { getNationalHotspotDataset } from "./national-facilities";
+
+export type ShelterStatus = "OPEN" | "NEAR_FULL" | "FULL";
+
+export interface ShelterRecord {
+  id: string;
+  name: string;
+  district: string;
+  lat: number;
+  lng: number;
+  graph_node_id: string | null;
+  capacity: number;
+  current_evacuees: number;
+  vulnerable_count: number;
+  status: ShelterStatus;
+  linked_villages: string[];
+  dependent_bridges: string[];
+  urgent_needs: string[];
+  officer_note: string | null;
+  supply_hub_preference: string | null;
+  scope: "corridor" | "national";
+  hotspot_id?: string | null;
+  hotspot_name?: string | null;
+  updated_by?: string | null;
+  updated_at?: string | null;
+}
+
+export interface ShelterUpdatePayload {
+  current_evacuees: number;
+  vulnerable_count: number;
+  status: ShelterStatus;
+  urgent_needs: string[];
+  officer_note: string | null;
+  updated_by: string;
+}
+
+interface RawSemeruShelter {
+  id: string;
+  name: string;
+  district: string;
+  lat: number;
+  lng: number;
+  graph_node_id: string;
+  capacity: number;
+  current_evacuees: number;
+  vulnerable_count: number;
+  status: ShelterStatus;
+  linked_villages: string[];
+  dependent_bridges: string[];
+  urgent_needs: string[];
+  officer_note: string | null;
+  supply_hub_preference: string;
+}
+
+interface PersistedShelterOverride {
+  current_evacuees: number;
+  vulnerable_count: number;
+  status: ShelterStatus;
+  urgent_needs: string[];
+  officer_note: string | null;
+  updated_by: string | null;
+  updated_at: string;
+}
+
+const BASE_SEMERU_SHELTERS: ShelterRecord[] = (rawSheltersFile.shelters as RawSemeruShelter[]).map((s) => ({
+  ...s,
+  scope: "corridor",
+  hotspot_id: null,
+  hotspot_name: "Koridor Semeru",
+  updated_by: null,
+  updated_at: null,
+}));
+
+// In-memory cache/fallback when DB is offline or during unit tests without Postgres
+const memoryOverrides = new Map<string, PersistedShelterOverride>();
+let tableEnsured = false;
+
+async function ensureShelterStatesTable(): Promise<boolean> {
+  if (tableEnsured) return true;
+  try {
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS shelter_states (
+        shelter_id TEXT PRIMARY KEY,
+        current_evacuees INTEGER NOT NULL DEFAULT 0,
+        vulnerable_count INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'OPEN',
+        urgent_needs TEXT NOT NULL DEFAULT '[]',
+        officer_note TEXT,
+        updated_by TEXT,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    tableEnsured = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function parseStatus(value: unknown): ShelterStatus {
+  if (value === "OPEN" || value === "NEAR_FULL" || value === "FULL") return value;
+  return "OPEN";
+}
+
+function parseStringArray(raw: unknown): string[] {
+  if (Array.isArray(raw)) return raw.filter((v): v is string => typeof v === "string");
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string") : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+async function readDbOverrides(): Promise<Map<string, PersistedShelterOverride>> {
+  const merged = new Map<string, PersistedShelterOverride>(memoryOverrides);
+  const ready = await ensureShelterStatesTable();
+  if (!ready) return merged;
+  try {
+    const result = await db.execute(sql`
+      SELECT shelter_id, current_evacuees, vulnerable_count, status, urgent_needs, officer_note, updated_by, updated_at
+      FROM shelter_states
+    `);
+    const rows = Array.isArray(result) ? result : (result as { rows?: unknown[] }).rows ?? [];
+    for (const rawRow of rows) {
+      const row = rawRow as Record<string, unknown>;
+      const id = typeof row.shelter_id === "string" ? row.shelter_id : null;
+      if (!id) continue;
+      merged.set(id, {
+        current_evacuees: Number(row.current_evacuees ?? 0),
+        vulnerable_count: Number(row.vulnerable_count ?? 0),
+        status: parseStatus(row.status),
+        urgent_needs: parseStringArray(row.urgent_needs),
+        officer_note: typeof row.officer_note === "string" ? row.officer_note : null,
+        updated_by: typeof row.updated_by === "string" ? row.updated_by : null,
+        updated_at:
+          row.updated_at instanceof Date
+            ? row.updated_at.toISOString()
+            : typeof row.updated_at === "string"
+              ? row.updated_at
+              : new Date().toISOString(),
+      });
+    }
+  } catch {
+    // Graceful fallback to memoryOverrides
+  }
+  return merged;
+}
+
+export function getBaseSemeruShelters(): ShelterRecord[] {
+  return BASE_SEMERU_SHELTERS.map((s) => ({
+    ...s,
+    linked_villages: [...s.linked_villages],
+    dependent_bridges: [...s.dependent_bridges],
+    urgent_needs: [...s.urgent_needs],
+  }));
+}
+
+export function getNationalShelterCandidates(): ShelterRecord[] {
+  const dataset = getNationalHotspotDataset();
+  return dataset.facilities
+    .filter((f) => f.sector === "evacuation_point")
+    .map((f) => ({
+      id: `shelter_${f.asset_id}`,
+      name: f.name,
+      district: f.hotspot_name,
+      lat: f.lat,
+      lng: f.lng,
+      graph_node_id: null,
+      capacity: f.facility_type === "assembly_point" ? 1200 : 800,
+      current_evacuees: 0,
+      vulnerable_count: 0,
+      status: "OPEN" as const,
+      linked_villages: [],
+      dependent_bridges: [],
+      urgent_needs: [],
+      officer_note: `Kandidat titik kumpul aman (${f.distance_to_hotspot_km.toFixed(1)} km dari ${f.hotspot_name}) · Sumber: OpenStreetMap (ODbL 1.0).`,
+      supply_hub_preference: null,
+      scope: "national" as const,
+      hotspot_id: f.hotspot_id,
+      hotspot_name: f.hotspot_name,
+      updated_by: null,
+      updated_at: null,
+    }));
+}
+
+export async function listSemeruShelters(): Promise<ShelterRecord[]> {
+  const overrides = await readDbOverrides();
+  return BASE_SEMERU_SHELTERS.map((base) => {
+    const ov = overrides.get(base.id);
+    if (!ov) return { ...base };
+    return {
+      ...base,
+      current_evacuees: ov.current_evacuees,
+      vulnerable_count: ov.vulnerable_count,
+      status: ov.status,
+      urgent_needs: ov.urgent_needs,
+      officer_note: ov.officer_note,
+      updated_by: ov.updated_by,
+      updated_at: ov.updated_at,
+    };
+  });
+}
+
+export async function updateShelterState(
+  shelterId: string,
+  payload: ShelterUpdatePayload,
+): Promise<ShelterRecord | null> {
+  const base = BASE_SEMERU_SHELTERS.find((s) => s.id === shelterId);
+  if (!base) return null;
+
+  const updatedAt = new Date().toISOString();
+  const override: PersistedShelterOverride = {
+    current_evacuees: Math.max(0, Math.floor(payload.current_evacuees)),
+    vulnerable_count: Math.max(0, Math.floor(payload.vulnerable_count)),
+    status: payload.status,
+    urgent_needs: payload.urgent_needs,
+    officer_note: payload.officer_note,
+    updated_by: payload.updated_by,
+    updated_at: updatedAt,
+  };
+
+  memoryOverrides.set(shelterId, override);
+
+  const ready = await ensureShelterStatesTable();
+  if (ready) {
+    try {
+      await db.execute(sql`
+        INSERT INTO shelter_states (shelter_id, current_evacuees, vulnerable_count, status, urgent_needs, officer_note, updated_by, updated_at)
+        VALUES (
+          ${shelterId},
+          ${override.current_evacuees},
+          ${override.vulnerable_count},
+          ${override.status},
+          ${JSON.stringify(override.urgent_needs)},
+          ${override.officer_note},
+          ${override.updated_by},
+          NOW()
+        )
+        ON CONFLICT (shelter_id) DO UPDATE SET
+          current_evacuees = EXCLUDED.current_evacuees,
+          vulnerable_count = EXCLUDED.vulnerable_count,
+          status = EXCLUDED.status,
+          urgent_needs = EXCLUDED.urgent_needs,
+          officer_note = EXCLUDED.officer_note,
+          updated_by = EXCLUDED.updated_by,
+          updated_at = NOW()
+      `);
+    } catch {
+      // Keep memory override when DB write fails in offline demo
+    }
+  }
+
+  return {
+    ...base,
+    ...override,
+  };
+}
+
+export async function resetShelterStates(): Promise<void> {
+  memoryOverrides.clear();
+  const ready = await ensureShelterStatesTable();
+  if (ready) {
+    try {
+      await db.execute(sql`DELETE FROM shelter_states`);
+    } catch {
+      // Ignore if DB unavailable
+    }
+  }
+}

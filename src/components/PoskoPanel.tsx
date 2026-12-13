@@ -1,8 +1,12 @@
 "use client";
 
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { extractPoskoEvidence, type EvidenceFeed } from "./posko-evidence";
+import { useId, useRef, useState, type ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
+import { formatWibTimestamp } from "@/lib/format";
+import { extractPoskoEvidence, type EvidenceFeed, type EvidenceField } from "./posko-evidence";
 import type { ApiMeta, PriorityAssetItem } from "./types";
+import { CheckboxField } from "./ui/checkbox";
+import { Tabs } from "./ui/tabs";
 import { WhatIfPanel } from "./WhatIfPanel";
 
 interface EvidenceProps {
@@ -12,38 +16,104 @@ interface EvidenceProps {
 
 export interface PoskoPanelProps extends EvidenceProps {
   priority: ReactNode;
+  /** Tab Pengungsian & Logistik opsional (bila tidak dikirim, tetap 3 tab klasik agar kompatibel dengan tes Sprint 5) */
+  shelters?: ReactNode;
+  activeTab?: PoskoTabKey;
+  onTabChange?: (next: PoskoTabKey) => void;
   assets?: PriorityAssetItem[];
 }
 
-const tabs = [
+export type PoskoTabKey = "priority" | "shelters" | "evidence" | "what-if";
+
+const baseTabs: ReadonlyArray<{ key: PoskoTabKey; label: string }> = [
   { key: "priority", label: "Prioritas" },
   { key: "evidence", label: "Observasi" },
   { key: "what-if", label: "What-If" },
-] as const;
+];
 
-const card = "min-w-0 rounded-2xl border border-border-subtle/70 bg-card p-4";
-const secondary = "text-sm leading-relaxed text-ink-secondary";
+const fullTabs: ReadonlyArray<{ key: PoskoTabKey; label: string }> = [
+  { key: "priority", label: "Prioritas" },
+  { key: "shelters", label: "Pengungsian" },
+  { key: "evidence", label: "Observasi" },
+  { key: "what-if", label: "What-If" },
+];
+
 const focus = "focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-p3-fg";
-const official = "whitespace-pre-wrap wrap-anywhere text-sm leading-relaxed text-ink-primary";
+const officialText = "whitespace-pre-wrap wrap-anywhere text-[12.5px] leading-[1.6] text-slate-800";
 
-function FeedTimestamps({ feed, release }: { feed: EvidenceFeed; release?: string | null }) {
-  const releasedAt = feed?.releasedAt ?? release;
+const DELTA_FEED_LABELS: Record<string, string> = {
+  status: "Status",
+  var: "VAR",
+  ven: "VEN",
+  vona: "VONA",
+  cap: "CAP",
+  earthquake_tsunami: "Gempa",
+  earthquake_tsunami_list: "Gempa",
+  ground_movement: "Longsor",
+  ground_movement_list: "Longsor",
+  rektek: "Rektek",
+  press_release: "Pers",
+};
+
+function deltaLabel(feed: string | null): string | null {
+  if (!feed) return null;
+  return DELTA_FEED_LABELS[feed] ?? feed.toUpperCase();
+}
+
+function statusDotClass(value: string): string {
+  const lower = value.toLowerCase();
+  if (lower.includes("awas") || lower.includes("siaga") || lower.includes("iv") || lower.includes("iii")) {
+    return "bg-red-600";
+  }
+  if (lower.includes("waspada") || lower.includes("ii")) {
+    return "bg-amber-600";
+  }
+  if (lower.includes("normal")) {
+    return "bg-emerald-600";
+  }
+  return "bg-slate-400";
+}
+
+function WibTime({ raw, className }: { raw: string | null | undefined; className?: string }) {
+  if (!raw) return null;
   return (
-    <div className="space-y-2 rounded-lg bg-panel px-3 py-2 text-xs text-ink-secondary">
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
-        <dt>Waktu rilis</dt>
-        <dd className="mono-num wrap-anywhere">{releasedAt ? <time>{releasedAt}</time> : "Tidak tersedia"}</dd>
-        <dt>Diambil</dt>
-        <dd className="mono-num wrap-anywhere">{feed?.fetchedAt ? <time>{feed.fetchedAt}</time> : "Tidak tersedia"}</dd>
-      </dl>
-      {feed?.stale === true && (
-        <p className="rounded-md border border-warn-border bg-warn-bg px-2 py-1 font-semibold text-warn-fg">
-          Cache lebih dari 15 menit. Bukan data real-time.
-        </p>
-      )}
-      {typeof feed?.stale !== "boolean" && <p>Status kesegaran cache tidak tersedia.</p>}
-    </div>
+    <time dateTime={raw} title={raw} className={`tabular-nums ${className ?? ""}`}>
+      {formatWibTimestamp(raw)}
+    </time>
   );
+}
+
+function formatClockOnlyWib(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return formatWibTimestamp(raw);
+  try {
+    const time = new Intl.DateTimeFormat("id-ID", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+      timeZone: "Asia/Jakarta",
+    }).format(parsed);
+    return `${time} WIB`;
+  } catch {
+    return formatWibTimestamp(raw);
+  }
+}
+
+function latestFeedFetchedAt(feeds: Array<EvidenceFeed | undefined>): string | null {
+  let latestIso: string | null = null;
+  let latestMs = -Infinity;
+  for (const feed of feeds) {
+    if (!feed?.fetchedAt) continue;
+    const ms = new Date(feed.fetchedAt).getTime();
+    if (!Number.isNaN(ms) && ms > latestMs) {
+      latestMs = ms;
+      latestIso = feed.fetchedAt;
+    } else if (!latestIso) {
+      latestIso = feed.fetchedAt;
+    }
+  }
+  return latestIso;
 }
 
 function MediaFigure({ src, title }: { src: string; title: string }) {
@@ -52,12 +122,16 @@ function MediaFigure({ src, title }: { src: string; title: string }) {
   const [state, setState] = useState<"initial" | "failed" | "retrying" | "loaded">("initial");
   const [retryAt, setRetryAt] = useState(0);
   const showFallback = state === "failed" || state === "retrying";
-  const status = state === "failed" ? "Pratinjau tidak tersedia."
-    : state === "retrying" ? "Memuat ulang gambar..."
-    : state === "loaded" && retryAt ? "Gambar berhasil dimuat." : "";
+  const status =
+    state === "failed"
+      ? "Pratinjau tidak tersedia."
+      : state === "retrying"
+        ? "Memuat ulang gambar..."
+        : state === "loaded" && retryAt
+          ? "Gambar berhasil dimuat."
+          : "";
 
   function retry() {
-    // Keep keyboard focus in the figure when its retry button is removed.
     figureRef.current?.focus();
     const now = Date.now();
     setRetryAt((previous) => Math.max(previous + 1, now));
@@ -65,174 +139,497 @@ function MediaFigure({ src, title }: { src: string; title: string }) {
   }
 
   return (
-    <figure ref={figureRef} tabIndex={-1} aria-labelledby={captionId}
-      className={`min-w-0 overflow-hidden rounded-lg border border-border-subtle/70 bg-panel ${focus}`}>
+    <figure
+      ref={figureRef}
+      tabIndex={-1}
+      aria-labelledby={captionId}
+      className={`min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-50 ${focus}`}
+    >
       <div className="relative aspect-video min-h-24">
         {state !== "failed" && (
           // Retry through the same allowlisted proxy with a fresh browser cache key.
-          <img src={retryAt ? `${src}?retry=${retryAt}` : src} alt={title} loading={retryAt ? "eager" : "lazy"}
-            decoding="async" onError={() => setState("failed")} onLoad={() => setState("loaded")}
-            className="h-full w-full object-contain" />
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={retryAt ? `${src}?retry=${retryAt}` : src}
+            alt={title}
+            loading={retryAt ? "eager" : "lazy"}
+            decoding="async"
+            onError={() => setState("failed")}
+            onLoad={() => setState("loaded")}
+            className="h-full w-full object-contain"
+          />
         )}
-        <div className={showFallback ? "absolute inset-0 flex flex-col items-center justify-center gap-1 bg-panel px-2 text-center" : "sr-only"}>
-          <p role="status" className="text-xs text-ink-secondary">{status}</p>
+        <div
+          className={
+            showFallback
+              ? "absolute inset-0 flex flex-col items-center justify-center gap-1 bg-slate-50 px-2 text-center"
+              : "sr-only"
+          }
+        >
+          <p role="status" className="text-xs text-slate-600">
+            {status}
+          </p>
           {state === "failed" && (
-            <button type="button" onClick={retry} aria-describedby={captionId}
-              className={`min-h-11 rounded-lg px-3 text-sm font-semibold text-p3-fg underline underline-offset-2 hover:bg-card ${focus}`}>
+            <button
+              type="button"
+              onClick={retry}
+              aria-describedby={captionId}
+              className={`min-h-10 rounded-md px-3 text-xs font-semibold text-slate-900 underline underline-offset-2 hover:bg-white ${focus}`}
+            >
               Coba lagi
             </button>
           )}
         </div>
       </div>
-      <figcaption id={captionId} className="wrap-anywhere px-3 py-2 text-xs font-medium">{title}</figcaption>
+      <figcaption id={captionId} className="wrap-anywhere px-2.5 py-1.5 text-[11.5px] font-medium text-slate-700">
+        {title}
+      </figcaption>
     </figure>
   );
 }
 
-export function PoskoEvidence({ overview, overviewMeta }: EvidenceProps) {
-  const evidence = extractPoskoEvidence(overview);
-  const hasFeeds = evidence.official.some(({ feed }) => feed) || evidence.media.some(({ feed }) => feed) || evidence.rektek.feed;
-
+function NationalFieldBlock({ field }: { field: EvidenceField }) {
+  if (field.value === null) return null;
   return (
-    <div className="space-y-3 p-3 sm:space-y-4 sm:p-5">
-      <header>
-        <h2 className="text-base font-semibold">Observasi PVMBG</h2>
-        <p className={secondary}>Sumber: {overviewMeta?.source || "MAGMA Indonesia, PVMBG"}</p>
-        <p className={secondary}>{overviewMeta?.disclaimer || "Bukan kanal peringatan resmi PVMBG"}</p>
-        {overviewMeta?.is_simulation && <p className="mt-2 rounded-lg bg-warn-bg px-3 py-2 text-sm font-semibold text-warn-fg">Data contoh, bukan rilis live PVMBG.</p>}
-        {!hasFeeds && <p className="mt-2 text-sm font-medium">Cache observasi belum tersedia.</p>}
-      </header>
-
-      <section className={`${card} space-y-2`}>
-        <h3 className="font-semibold">Delta rilis</h3>
-        {evidence.deltas.length ? (
-          <ul className="divide-y divide-border-subtle/70">
-            {evidence.deltas.map(({ id, summary, feed, detectedAt }, index) => (
-              <li key={typeof id === "number" ? id : index} className="space-y-1 py-2 text-sm">
-                {(feed || detectedAt) && <p className="wrap-anywhere text-xs text-ink-secondary">{feed}{feed && detectedAt ? " / " : ""}{detectedAt && <time className="mono-num">{detectedAt}</time>}</p>}
-                <p className={official}>{summary}</p>
-              </li>
-            ))}
-          </ul>
-        ) : <p className={secondary}>{evidence.hasDeltaHistory && hasFeeds
-          ? "Belum ada perubahan yang tercatat di cache."
-          : "Riwayat perubahan belum tersedia."}</p>}
-      </section>
-
-      {evidence.official.map(({ name, feed, fields, release }) => (
-        <section key={name} className={`${card} space-y-3`}>
-          <h3 className="font-semibold">{name}</h3>
-          <FeedTimestamps feed={feed} release={release} />
-          {fields.some(({ value }) => value !== null) ? (
-            <dl className="space-y-3">
-              {fields.map(({ label, value }) => value !== null && (
-                <div key={label}>
-                  <dt className="text-xs font-semibold text-ink-secondary">{label}</dt>
-                  <dd className={official}>{value}</dd>
-                </div>
-              ))}
-            </dl>
-          ) : <p className={secondary}>Data Semeru belum tersedia.</p>}
-        </section>
-      ))}
-
-      {evidence.media.map(({ name, feed, items }) => (
-        <section key={name} className={`${card} space-y-3`}>
-          <h3 className="font-semibold">{name}</h3>
-          <FeedTimestamps feed={feed} />
-          {items.length ? (
-            <details className="space-y-2">
-              <summary className={`min-h-11 cursor-pointer rounded-lg bg-panel px-3 py-3 text-sm font-semibold ${focus}`}>Lihat {items.length} gambar {name}</summary>
-              <p className="text-xs text-ink-secondary">Cuplikan feed PVMBG; lokasi tidak selalu Semeru.</p>
-              <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">
-                {items.map((item, index) => <MediaFigure key={item.id} src={item.src} title={item.title ?? `${name} ${index + 1}`} />)}
-              </div>
-            </details>
-          ) : <p className={secondary}>Gambar {name} belum tersedia dari cache.</p>}
-        </section>
-      ))}
-
-      <section className={`${card} space-y-3`}>
-        <h3 className="font-semibold">Checklist Rektek</h3>
-        <FeedTimestamps feed={evidence.rektek.feed} />
-        {evidence.rektek.items.length ? (
-          <>
-            <p className={secondary}>Tandai rilis yang sudah dibaca. Tanda hanya berlaku di panel ini. Bukan rekomendasi khusus Semeru.</p>
-            <ul className="divide-y divide-border-subtle/70">
-              {evidence.rektek.items.map(({ key, label, context, date, href }) => (
-                <li key={`${key}:${date}:${context}`} className="py-1 text-sm">
-                  <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2">
-                    <input type="checkbox" className={`mt-0.5 size-4 shrink-0 accent-topbar ${focus}`} />
-                    <span className="min-w-0">
-                      <span className="block text-xs font-semibold text-ink-secondary">{label}</span>
-                      <span className={`block ${official}`}>{context}</span>
-                      {date && <time className="mono-num block wrap-anywhere text-xs text-ink-secondary">{date}</time>}
-                    </span>
-                  </label>
-                  {href && <a href={href} target="_blank" rel="noopener noreferrer" className={`ml-7 inline-flex min-h-11 items-center rounded px-1 text-sm font-medium text-p3-fg underline underline-offset-2 ${focus}`}>
-                    Buka rilis {label} (tab baru)
-                  </a>}
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : <p className={secondary}>Rilis Rektek belum tersedia dari cache.</p>}
-      </section>
+    <div className="space-y-0.5">
+      <dt className="text-[10.5px] font-semibold text-slate-500">{field.label}</dt>
+      <dd className={officialText}>{field.value}</dd>
     </div>
   );
 }
 
-export function PoskoPanel({ priority, overview, overviewMeta, assets }: PoskoPanelProps) {
-  const id = useId();
-  const [active, setActive] = useState<(typeof tabs)[number]["key"]>("priority");
-  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+export function PoskoEvidence({ overview, overviewMeta }: EvidenceProps) {
+  const [recExpanded, setRecExpanded] = useState(false);
+  const evidence = extractPoskoEvidence(overview);
 
-  function moveTab(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    const next = event.key === "Home" ? 0
-      : event.key === "End" ? tabs.length - 1
-      : event.key === "ArrowLeft" ? (index + tabs.length - 1) % tabs.length
-      : event.key === "ArrowRight" ? (index + 1) % tabs.length : null;
-    if (next === null) return;
-    event.preventDefault();
-    setActive(tabs[next].key);
-    refs.current[next]?.focus();
+  const [statusSection, varSection, vonaSection, venSection] = evidence.official;
+  const allFeeds: Array<EvidenceFeed | undefined> = [
+    ...evidence.official.map((s) => s.feed),
+    ...evidence.national.map((s) => s.feed),
+    ...evidence.media.map((s) => s.feed),
+    evidence.rektek.feed,
+  ];
+  const hasFeeds = allFeeds.some(Boolean);
+  const latestFetched = latestFeedFetchedAt(allFeeds);
+
+  const statusText = statusSection?.fields.find((f) => f.kind === "status")?.value ?? null;
+  const varActivity = varSection?.fields.find((f) => f.kind === "status")?.value ?? null;
+  const varRec = varSection?.fields.find((f) => f.kind === "recommendation")?.value ?? null;
+  const primaryStatus = statusText ?? varActivity;
+
+  const vonaCode = vonaSection?.fields.find((f) => f.kind === "vona")?.value ?? null;
+  const vonaDesc = vonaSection?.fields.find((f) => f.label === "Deskripsi")?.value ?? null;
+  const vonaMissingSemeru = Boolean(vonaSection?.feed) && !vonaCode && !vonaDesc;
+
+  const venActivity = venSection?.fields.find((f) => f.label === "Tingkat aktivitas")?.value ?? null;
+  const venVisual = venSection?.fields.find((f) => f.label === "Visual")?.value ?? null;
+  const venInstrumental = venSection?.fields.find((f) => f.label === "Instrumental")?.value ?? null;
+  const venRec = venSection?.fields.find((f) => f.label === "Rekomendasi")?.value ?? null;
+  const hasVenContent = Boolean(venActivity || venVisual || venInstrumental || venRec);
+  const venMissingSemeru = Boolean(venSection?.feed) && !hasVenContent;
+
+  const hasOfficialCardContent = Boolean(
+    primaryStatus || varRec || vonaCode || vonaDesc || hasVenContent || vonaMissingSemeru || venMissingSemeru,
+  );
+
+  // Collect independent stale notices (only for feeds explicitly marked stale)
+  const staleFeeds = [
+    ...evidence.official,
+    ...evidence.national,
+    ...evidence.media,
+    { name: "Rektek", feed: evidence.rektek.feed },
+  ].filter((entry) => entry.feed?.stale === true);
+
+  // Collect independent feed timestamps ONLY when present (never show "Tidak tersedia")
+  const officialTimestamps: Array<{ label: string; raw: string }> = [];
+  if (statusSection?.feed?.releasedAt ?? statusSection?.release) {
+    officialTimestamps.push({ label: "Status", raw: (statusSection?.feed?.releasedAt ?? statusSection?.release)! });
+  }
+  if (statusSection?.feed?.fetchedAt) {
+    officialTimestamps.push({ label: "Diambil Status", raw: statusSection.feed.fetchedAt });
+  }
+  if (varSection?.feed?.releasedAt ?? varSection?.release) {
+    officialTimestamps.push({ label: "VAR", raw: (varSection?.feed?.releasedAt ?? varSection?.release)! });
+  }
+  if (varSection?.feed?.fetchedAt) {
+    officialTimestamps.push({ label: "Diambil VAR", raw: varSection.feed.fetchedAt });
+  }
+  if (vonaSection?.feed?.releasedAt ?? vonaSection?.release) {
+    officialTimestamps.push({ label: "VONA", raw: (vonaSection?.feed?.releasedAt ?? vonaSection?.release)! });
+  }
+  if (venSection?.feed?.releasedAt ?? venSection?.release) {
+    officialTimestamps.push({ label: "VEN", raw: (venSection?.feed?.releasedAt ?? venSection?.release)! });
   }
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div role="tablist" aria-label="Panel Posko" className="grid shrink-0 grid-cols-3 gap-2 border-b border-border-subtle/70 bg-card px-3 sm:px-5">
-        {tabs.map(({ key, label }, index) => (
-          <button
-            key={key}
-            ref={(node) => { refs.current[index] = node; }}
-            type="button"
-            role="tab"
-            id={`${id}-tab-${key}`}
-            aria-controls={`${id}-panel-${key}`}
-            aria-selected={active === key}
-            tabIndex={active === key ? 0 : -1}
-            onClick={() => setActive(key)}
-            onKeyDown={(event) => moveTab(event, index)}
-            className={`min-h-11 min-w-0 cursor-pointer wrap-anywhere border-b-2 px-1 text-sm font-semibold active:bg-panel ${focus} ${
-              active === key ? "border-topbar text-ink-primary" : "border-transparent text-ink-secondary hover:bg-panel"
-            }`}
-          >{label}</button>
+    <div className="space-y-3 bg-white px-4 pt-3 pb-16 sm:px-5">
+      {/* Header Ringkas 1 Baris */}
+      <header className="space-y-1 border-b border-slate-100 pb-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-slate-600">
+          <span className="font-semibold text-slate-900">
+            {overviewMeta?.source || "MAGMA Indonesia, PVMBG"}
+          </span>
+          {latestFetched && (
+            <span className="tabular-nums text-slate-500">
+              Diambil{" "}
+              <time dateTime={latestFetched} title={latestFetched} className="font-medium text-slate-700">
+                {formatClockOnlyWib(latestFetched)}
+              </time>
+            </span>
+          )}
+        </div>
+        <p className="text-[11px] text-slate-500">
+          {overviewMeta?.disclaimer || "Bukan kanal peringatan resmi PVMBG"}
+        </p>
+
+        {overviewMeta?.is_simulation && (
+          <p className="mt-1.5 rounded-md border-l-2 border-amber-600 bg-slate-50 px-2.5 py-1.5 text-[11px] font-medium text-slate-700">
+            Data contoh, bukan rilis live PVMBG.
+          </p>
+        )}
+
+        {staleFeeds.map((entry) => (
+          <p
+            key={entry.name}
+            className="mt-1.5 rounded-md border-l-2 border-amber-600 bg-slate-50 px-2.5 py-1.5 text-[11px] font-medium text-slate-700"
+          >
+            Cache lebih dari 15 menit ({entry.name}). Bukan data real-time.
+          </p>
         ))}
-      </div>
-      <div role="tabpanel" id={`${id}-panel-priority`} aria-labelledby={`${id}-tab-priority`}
-        hidden={active !== "priority"} tabIndex={0} className={`min-h-0 flex-1 flex-col ${focus} ${active === "priority" ? "flex" : "hidden"}`}>
-        {priority}
-      </div>
-      <div role="tabpanel" id={`${id}-panel-evidence`} aria-labelledby={`${id}-tab-evidence`}
-        hidden={active !== "evidence"} tabIndex={0} className={`ops-scroll min-h-0 flex-1 overflow-y-auto bg-panel ${focus}`}>
-        <PoskoEvidence overview={overview} overviewMeta={overviewMeta} />
-      </div>
-      <div role="tabpanel" id={`${id}-panel-what-if`} aria-labelledby={`${id}-tab-what-if`}
-        hidden={active !== "what-if"} tabIndex={0} className={`ops-scroll min-h-0 flex-1 overflow-y-auto bg-panel ${focus}`}>
-        {active === "what-if" && <WhatIfPanel assets={assets} />}
-      </div>
+
+        {!hasFeeds && (
+          <p className="pt-1 text-xs font-medium text-slate-700">Cache observasi belum tersedia.</p>
+        )}
+      </header>
+
+      {/* 1. Status & Rekomendasi Resmi (Gabungan Status + VAR + VONA + VEN dalam 1 Kartu Bersih) */}
+      {hasOfficialCardContent && (
+        <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {primaryStatus && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-semibold text-red-700 ring-1 ring-red-200/80">
+                  <span className={`h-1.5 w-1.5 rounded-full ${statusDotClass(primaryStatus)}`} aria-hidden="true" />
+                  <span>{primaryStatus}</span>
+                </span>
+              )}
+              {vonaCode && (
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                  VONA {vonaCode}
+                </span>
+              )}
+            </div>
+            <span className="text-[11px] font-medium text-slate-500">Gunung Semeru</span>
+          </div>
+
+          {officialTimestamps.length > 0 && (
+            <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10.5px] text-slate-500 tabular-nums">
+              {officialTimestamps.map((ts) => (
+                <span key={`${ts.label}-${ts.raw}`}>
+                  {ts.label}: <WibTime raw={ts.raw} className="font-medium text-slate-700" />
+                </span>
+              ))}
+            </div>
+          )}
+
+          {/* Rekomendasi Resmi PVMBG (Verbatim, max ~2 poin tampil + Baca selengkapnya) */}
+          {varRec && (
+            <div className="space-y-1.5 border-t border-slate-100 pt-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[11.5px] font-semibold text-slate-900">Rekomendasi Resmi PVMBG</h3>
+                <button
+                  type="button"
+                  onClick={() => setRecExpanded((v) => !v)}
+                  className="text-[11px] font-medium text-slate-600 underline decoration-slate-300 underline-offset-2 hover:text-slate-900"
+                >
+                  {recExpanded ? "Tampilkan ringkas" : "Baca selengkapnya"}
+                </button>
+              </div>
+              <div
+                className={`${officialText} ${recExpanded ? "" : "line-clamp-4"}`}
+              >
+                {varRec}
+              </div>
+            </div>
+          )}
+
+          {/* Deskripsi VONA Semeru (Verbatim) */}
+          {vonaDesc && (
+            <div className="space-y-1 border-t border-slate-100 pt-2.5">
+              <h3 className="text-[11px] font-semibold text-slate-500">Pemberitahuan Abu Vulkanik (VONA)</h3>
+              <p className={officialText}>{vonaDesc}</p>
+            </div>
+          )}
+
+          {/* Pemberitahuan Erupsi (VEN Semeru — Verbatim) */}
+          {hasVenContent && (
+            <div className="space-y-1.5 border-t border-slate-100 pt-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-[11px] font-semibold text-slate-500">Pemberitahuan Erupsi (VEN)</h3>
+                {venActivity && (
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-medium text-slate-700">
+                    {venActivity}
+                  </span>
+                )}
+              </div>
+              {venVisual && <p className={officialText}>{venVisual}</p>}
+              {venInstrumental && <p className="text-xs leading-relaxed text-slate-600">{venInstrumental}</p>}
+              {venRec && <p className={officialText}>{venRec}</p>}
+            </div>
+          )}
+
+          {(vonaMissingSemeru || venMissingSemeru) && (
+            <p className="border-t border-slate-100 pt-2 text-[11px] text-slate-500">
+              Data Semeru belum tersedia. Rilis aktif terakhir pada feed{" "}
+              {[vonaMissingSemeru ? "VONA" : null, venMissingSemeru ? "VEN" : null].filter(Boolean).join(" / ")}{" "}
+              berasal dari gunung api lain atau belum masuk ke cache.
+            </p>
+          )}
+        </section>
+      )}
+
+      {/* 2. Pantauan Visual & Sensor (1 Kartu Ringkas — CCTV & Helicorder, nol spam "Tidak tersedia") */}
+      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div className="border-b border-slate-100 px-3.5 py-2.5">
+          <h3 className="text-xs font-semibold text-slate-900">Pantauan Visual &amp; Sensor</h3>
+        </div>
+        <div className="divide-y divide-slate-100">
+          {evidence.media.map(({ name, feed, items }) => {
+            const unit = name.toLowerCase().includes("cctv") ? "foto" : "grafik";
+            const fetchedClock = formatClockOnlyWib(feed?.fetchedAt);
+            return (
+              <div key={name} className="px-3.5 py-2.5">
+                {items.length > 0 ? (
+                  <details className="group">
+                    <summary
+                      className={`flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 text-xs font-medium text-slate-900 ${focus}`}
+                    >
+                      <span className="tabular-nums">
+                        {name} <span className="text-slate-500">({items.length} {unit})</span>
+                      </span>
+                      <span className="inline-flex items-center gap-2 text-[11px] text-slate-500">
+                        {fetchedClock && feed?.fetchedAt && (
+                          <time dateTime={feed.fetchedAt} className="tabular-nums">
+                            {fetchedClock}
+                          </time>
+                        )}
+                        <ChevronDown
+                          className="h-3.5 w-3.5 text-slate-400 transition-transform duration-150 group-open:rotate-180"
+                          strokeWidth={2}
+                          aria-hidden="true"
+                        />
+                      </span>
+                    </summary>
+                    <p className="mt-1.5 text-[11px] text-slate-500">
+                      Cuplikan feed PVMBG; lokasi tidak selalu Semeru.
+                    </p>
+                    <div className="mt-2 grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">
+                      {items.map((item, index) => (
+                        <MediaFigure key={item.id} src={item.src} title={item.title ?? `${name} ${index + 1}`} />
+                      ))}
+                    </div>
+                  </details>
+                ) : (
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-slate-700">{name}</span>
+                    <span className="text-[11px] text-slate-500">Belum tersedia dari cache</span>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 3. Kajian Nasional: Gempa Bumi, Tsunami & Gerakan Tanah (jika tersedia di cache) */}
+      {evidence.national.length > 0 && (
+        <section className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+          {evidence.national.map(({ name, feed, fields, release }) => {
+            const releaseTime = feed?.releasedAt ?? release;
+            return (
+              <div key={name} className="space-y-2 p-3.5">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 className="text-xs font-semibold text-slate-900">{name}</h3>
+                  {releaseTime && (
+                    <span className="text-[10.5px] text-slate-500">
+                      <WibTime raw={releaseTime} />
+                    </span>
+                  )}
+                </div>
+                {fields.some(({ value }) => value !== null) ? (
+                  <dl className="space-y-2">
+                    {fields.map((field) => (
+                      <NationalFieldBlock key={field.label} field={field} />
+                    ))}
+                  </dl>
+                ) : (
+                  <p className="text-xs text-slate-500">Data nasional belum tersedia.</p>
+                )}
+              </div>
+            );
+          })}
+        </section>
+      )}
+
+      {/* 4. Riwayat Pembaruan Data / Delta Rilis (Accordion Tertutup Default di Bawah) */}
+      <details className="group rounded-xl border border-slate-200 bg-white">
+        <summary
+          className={`flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-semibold text-slate-900 ${focus}`}
+        >
+          <span className="tabular-nums">
+            Riwayat Pembaruan Data{" "}
+            <span className="font-medium text-slate-500">({evidence.deltas.length})</span>
+          </span>
+          <ChevronDown
+            className="h-3.5 w-3.5 text-slate-400 transition-transform duration-150 group-open:rotate-180"
+            strokeWidth={2}
+            aria-hidden="true"
+          />
+        </summary>
+        <div className="border-t border-slate-100 px-3.5 py-2.5">
+          {evidence.deltas.length > 0 ? (
+            <ul className="divide-y divide-slate-100">
+              {evidence.deltas.map(({ id, summary, feed, detectedAt }, index) => {
+                const cat = deltaLabel(feed);
+                return (
+                  <li key={typeof id === "number" ? id : index} className="space-y-1 py-2 first:pt-0 last:pb-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                      {cat && (
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-medium text-slate-700">
+                          {cat}
+                        </span>
+                      )}
+                      {detectedAt && <WibTime raw={detectedAt} />}
+                    </div>
+                    <p className="text-xs leading-relaxed text-slate-700">{summary}</p>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="text-xs text-slate-500">
+              {evidence.hasDeltaHistory && hasFeeds
+                ? "Belum ada perubahan yang tercatat di cache."
+                : "Riwayat perubahan belum tersedia."}
+            </p>
+          )}
+        </div>
+      </details>
+
+      {/* 5. Checklist Rektek (Accordion Tertutup Default di Bawah) */}
+      <details className="group rounded-xl border border-slate-200 bg-white">
+        <summary
+          className={`flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-semibold text-slate-900 ${focus}`}
+        >
+          <span className="tabular-nums">
+            Checklist Rektek{" "}
+            <span className="font-medium text-slate-500">({evidence.rektek.items.length})</span>
+          </span>
+          <ChevronDown
+            className="h-3.5 w-3.5 text-slate-400 transition-transform duration-150 group-open:rotate-180"
+            strokeWidth={2}
+            aria-hidden="true"
+          />
+        </summary>
+        <div className="space-y-2 border-t border-slate-100 px-3.5 py-2.5">
+          {evidence.rektek.items.length > 0 ? (
+            <>
+              <p className="text-[11px] text-slate-500">
+                Tandai rilis yang sudah dibaca. Tanda hanya berlaku di panel ini. Bukan rekomendasi khusus Semeru.
+              </p>
+              <ul className="divide-y divide-slate-100">
+                {evidence.rektek.items.map(({ key, label, context, date, href }) => (
+                  <li key={`${key}:${date}:${context}`} className="space-y-1 py-2 first:pt-0 last:pb-0">
+                    <CheckboxField className="items-start border-0 bg-transparent px-0 py-1 hover:bg-transparent">
+                      <span className="block text-[11px] font-semibold text-slate-500">{label}</span>
+                      <span className="mt-0.5 block text-xs leading-relaxed text-slate-800">{context}</span>
+                      {date && (
+                        <span className="mt-0.5 block text-[10.5px] text-slate-500">
+                          <WibTime raw={date} />
+                        </span>
+                      )}
+                    </CheckboxField>
+                    {href && (
+                      <a
+                        href={href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`ml-7 inline-flex items-center text-[11px] font-medium text-slate-700 underline decoration-slate-300 underline-offset-2 hover:text-slate-950 ${focus}`}
+                      >
+                        Buka rilis {label} (tab baru)
+                      </a>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="text-xs text-slate-500">Rilis Rektek belum tersedia dari cache.</p>
+          )}
+        </div>
+      </details>
     </div>
+  );
+}
+
+export function PoskoPanel({ priority, shelters, activeTab, onTabChange, overview, overviewMeta, assets }: PoskoPanelProps) {
+  const [internalActive, setInternalActive] = useState<PoskoTabKey>("priority");
+  const effectiveTabs = shelters ? fullTabs : baseTabs;
+  const active: PoskoTabKey = activeTab ?? internalActive;
+  const setActive = (next: PoskoTabKey) => {
+    if (activeTab === undefined) setInternalActive(next);
+    onTabChange?.(next);
+  };
+
+  return (
+    <Tabs ariaLabel="Panel Posko" tabs={effectiveTabs} activeKey={active} onChange={setActive}>
+      {({ tabId, panelId }) => (
+        <>
+          <div
+            role="tabpanel"
+            id={panelId("priority")}
+            aria-labelledby={tabId("priority")}
+            hidden={active !== "priority"}
+            tabIndex={0}
+            className={`min-h-0 flex-1 flex-col overflow-hidden ${focus} ${active === "priority" ? "flex" : "hidden"}`}
+          >
+            {priority}
+          </div>
+          {shelters && (
+            <div
+              role="tabpanel"
+              id={panelId("shelters")}
+              aria-labelledby={tabId("shelters")}
+              hidden={active !== "shelters"}
+              tabIndex={0}
+              className={`min-h-0 flex-1 flex-col overflow-hidden ${focus} ${active === "shelters" ? "flex" : "hidden"}`}
+            >
+              {shelters}
+            </div>
+          )}
+          <div
+            role="tabpanel"
+            id={panelId("evidence")}
+            aria-labelledby={tabId("evidence")}
+            hidden={active !== "evidence"}
+            tabIndex={0}
+            className={`ops-scroll min-h-0 flex-1 overflow-y-auto bg-white ${focus}`}
+          >
+            <PoskoEvidence overview={overview} overviewMeta={overviewMeta} />
+          </div>
+          <div
+            role="tabpanel"
+            id={panelId("what-if")}
+            aria-labelledby={tabId("what-if")}
+            hidden={active !== "what-if"}
+            tabIndex={0}
+            className={`ops-scroll min-h-0 flex-1 overflow-y-auto bg-white ${focus}`}
+          >
+            {active === "what-if" && <WhatIfPanel assets={assets} />}
+          </div>
+        </>
+      )}
+    </Tabs>
   );
 }
 

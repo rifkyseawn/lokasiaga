@@ -1,12 +1,13 @@
 import { ComplianceFooter } from "./ComplianceFooter";
 import { extractPoskoEvidence } from "./posko-evidence";
-import type { ApiMeta, MinLogisticsEstimate, PriorityAssetItem, WeatherContextData } from "./types";
+import type { ApiMeta, MinLogisticsEstimate, NationalHazardSummaryCard, PriorityAssetItem, WeatherContextData } from "./types";
 
 export interface BriefResponse {
   meta: ApiMeta;
   data: {
     official_status: string | null;
     official_recommendation: string | null;
+    national_hazards?: NationalHazardSummaryCard[];
     deltas: { id: number; summary: string }[];
     priority_assets: PriorityAssetItem[];
     human_impact: { affected_villages: string[]; isolated_population_estimate: number; max_detour_km: number };
@@ -24,16 +25,29 @@ export function PrintableBrief({ brief }: { brief: BriefResponse }) {
   const { meta, data } = brief;
   const logistics = data.min_logistics;
   const checklist = extractPoskoEvidence({ rektek: { payload: data.rektek } }).rektek.items;
+  const nationalCards = Array.isArray(data.national_hazards) ? data.national_hazards : [];
   return (
     <article className="print-only brief" aria-label="Brief Posko LokaSiaga">
       <header>
         <h1>LokaSiaga</h1>
-        <p>Brief Posko Semeru · Prioritas Inspeksi Operasional</p>
+        <p>Brief Posko Nasional &amp; Koridor Semeru · 4 Bencana Geologi · Prioritas Inspeksi Operasional</p>
       </header>
       {data.simulation_banner && <p className="brief-warning">{data.simulation_banner}</p>}
       {meta.is_stale && <p className="brief-warning">Data tersimpan · Bukan data real-time</p>}
+      {nationalCards.length > 0 && (
+        <section>
+          <h2>Ringkasan 4 bencana geologi nasional (PVMBG)</h2>
+          <div className="brief-hazards">
+            {nationalCards.map((card) => (
+              <div key={card.kind} className="brief-hazard-cell">
+                <strong>{card.title}:</strong> {card.headline}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       <section>
-        <h2>Status dan rekomendasi resmi PVMBG</h2>
+        <h2>Status dan rekomendasi resmi PVMBG (Koridor Semeru)</h2>
         <p className="brief-verbatim">{data.official_status ?? "Status belum tersedia."}</p>
         <p className="brief-verbatim">{data.official_recommendation ?? "Rekomendasi belum tersedia."}</p>
       </section>

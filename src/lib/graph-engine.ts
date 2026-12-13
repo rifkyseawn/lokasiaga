@@ -583,3 +583,277 @@ export function checkLocalHazardZone(
     escapeRoute,
   };
 }
+
+export interface ShelterRoutingInput {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  graph_node_id: string | null;
+  status: "OPEN" | "NEAR_FULL" | "FULL";
+  capacity: number;
+  current_evacuees: number;
+  linked_villages?: string[];
+  dependent_bridges?: string[];
+  supply_hub_preference?: string | null;
+}
+
+export interface SupplyRouteResult {
+  hubNodeId: string;
+  hubName: string;
+  corridorStatus: "terbuka" | "pengalihan" | "terputus";
+  detourDeltaKm: number | null;
+  route: RouteResult;
+}
+
+export interface BridgeSupplyImpactResult {
+  assetId: string;
+  affectedVillages: string[];
+  affectedShelters: Array<{
+    id: string;
+    name: string;
+    current_evacuees: number;
+    capacity: number;
+    status: "OPEN" | "NEAR_FULL" | "FULL";
+  }>;
+  totalAffectedEvacuees: number;
+  maxDetourDeltaKm: number | null;
+  alternateRoute: RouteResult | null;
+}
+
+const LOGISTICS_SUPPLY_HUBS: ReadonlyArray<{ nodeId: string; name: string }> = [
+  { nodeId: "jct_lumajang_center", name: "Pusat Logistik Kota Lumajang" },
+  { nodeId: "jct_malang_east", name: "Pusat Logistik Malang Timur" },
+  { nodeId: "jct_turen", name: "Simpul Suplai Turen (Malang)" },
+];
+
+/**
+ * Finds the shortest safe Dijkstra route from a village/start node to the nearest OPEN/NEAR_FULL shelter.
+ * Falls back to FULL shelters only if no non-FULL shelter is reachable.
+ */
+export function findNearestShelterRoute<T extends ShelterRoutingInput>(
+  startNode: string,
+  shelters: T[],
+  blockedAssetIds: Set<string> | string[] = new Set(),
+): { shelter: T | null; route: RouteResult } {
+  const blocked = toSet(blockedAssetIds);
+  const validShelters = shelters.filter((s) => s.graph_node_id && Boolean(graphData.nodes[s.graph_node_id]));
+  const nonFull = validShelters.filter((s) => s.status !== "FULL");
+  const pool = nonFull.length > 0 ? nonFull : validShelters;
+
+  if (!graphData.nodes[startNode] || pool.length === 0) {
+    return { shelter: null, route: findSafeRoute(startNode, [], blocked, true) };
+  }
+
+  // If the start village itself hosts an open shelter on the same node, construct a short direct local route
+  const sameNodeShelter = pool.find((s) => s.graph_node_id === startNode);
+  if (sameNodeShelter) {
+    const origin = graphData.nodes[startNode];
+    const localDist = Number(Math.max(0.3, haversineKm(origin.lat, origin.lng, sameNodeShelter.lat, sameNodeShelter.lng)).toFixed(2));
+    const coords: [number, number][] = [
+      [origin.lng, origin.lat],
+      [sameNodeShelter.lng, sameNodeShelter.lat],
+    ];
+    const avoided = [...blocked];
+    return {
+      shelter: sameNodeShelter,
+      route: {
+        startNode,
+        targetNode: startNode,
+        targetName: sameNodeShelter.name,
+        pathNodes: [startNode],
+        pathNames: [origin.name, sameNodeShelter.name],
+        coordinates: coords,
+        distanceKm: localDist,
+        avoidedAssets: avoided,
+        usedLaharPath: false,
+        reachable: true,
+        geojson: {
+          type: "Feature",
+          properties: {
+            startNode,
+            targetNode: startNode,
+            targetName: sameNodeShelter.name,
+            distanceKm: localDist,
+            reachable: true,
+            avoidedAssets: avoided,
+          },
+          geometry: { type: "LineString", coordinates: coords },
+        },
+      },
+    };
+  }
+
+  let bestShelter: T | null = null;
+  let bestRoute: RouteResult | null = null;
+
+  for (const shelter of pool) {
+    const targetNodeId = shelter.graph_node_id!;
+    const route = findSafeRoute(startNode, [targetNodeId], blocked, true);
+    if (!route.reachable) continue;
+    if (!bestRoute || route.distanceKm < bestRoute.distanceKm) {
+      bestShelter = shelter;
+      bestRoute = {
+        ...route,
+        targetName: shelter.name,
+        geojson: {
+          ...route.geojson,
+          properties: { ...route.geojson.properties, targetName: shelter.name },
+        },
+      };
+    }
+  }
+
+  if (bestShelter && bestRoute) {
+    return { shelter: bestShelter, route: bestRoute };
+  }
+
+  // If all non-FULL shelters were unreachable, try FULL shelters as last resort
+  if (pool !== validShelters) {
+    for (const shelter of validShelters) {
+      const route = findSafeRoute(startNode, [shelter.graph_node_id!], blocked, true);
+      if (route.reachable && (!bestRoute || route.distanceKm < bestRoute.distanceKm)) {
+        bestShelter = shelter;
+        bestRoute = {
+          ...route,
+          targetName: shelter.name,
+          geojson: {
+            ...route.geojson,
+            properties: { ...route.geojson.properties, targetName: shelter.name },
+          },
+        };
+      }
+    }
+  }
+
+  return {
+    shelter: bestShelter,
+    route: bestRoute ?? findSafeRoute(startNode, [], blocked, true),
+  };
+}
+
+/**
+ * Computes logistics distribution route from safe regional supply hubs (Kota Lumajang / Malang / Turen)
+ * to a Semeru shelter, avoiding blocked bridges & lahar paths.
+ */
+export function findSupplyRouteToShelter(
+  shelter: ShelterRoutingInput,
+  blockedAssetIds: Set<string> | string[] = new Set(),
+): SupplyRouteResult | null {
+  const targetNode = shelter.graph_node_id;
+  if (!targetNode || !graphData.nodes[targetNode]) return null;
+  const blocked = toSet(blockedAssetIds);
+
+  // If the shelter IS located at the Turen supply hub, route from Malang East hub
+  const candidateHubs = LOGISTICS_SUPPLY_HUBS.filter((h) => h.nodeId !== targetNode && Boolean(graphData.nodes[h.nodeId]));
+  if (candidateHubs.length === 0) return null;
+
+  let best: SupplyRouteResult | null = null;
+  for (const hub of candidateHubs) {
+    const baseline = findSafeRoute(hub.nodeId, [targetNode], new Set(), true);
+    const live = findSafeRoute(hub.nodeId, [targetNode], blocked, true);
+    if (!live.reachable) continue;
+    const delta = baseline.reachable ? Number(Math.max(0, live.distanceKm - baseline.distanceKm).toFixed(2)) : null;
+    const status: SupplyRouteResult["corridorStatus"] =
+      delta !== null && delta >= 5 ? "pengalihan" : "terbuka";
+    const namedRoute: RouteResult = {
+      ...live,
+      targetName: shelter.name,
+      geojson: {
+        ...live.geojson,
+        properties: { ...live.geojson.properties, targetName: shelter.name },
+      },
+    };
+    if (!best || live.distanceKm < best.route.distanceKm) {
+      best = {
+        hubNodeId: hub.nodeId,
+        hubName: hub.name,
+        corridorStatus: status,
+        detourDeltaKm: delta,
+        route: namedRoute,
+      };
+    }
+  }
+
+  if (best) return best;
+
+  const fallbackHub = candidateHubs[0];
+  return {
+    hubNodeId: fallbackHub.nodeId,
+    hubName: fallbackHub.name,
+    corridorStatus: "terputus",
+    detourDeltaKm: null,
+    route: findSafeRoute(fallbackHub.nodeId, [targetNode], blocked, true),
+  };
+}
+
+/**
+ * Evaluates corridor & supply-chain impact of a bridge/road asset: which villages and shelters depend on it,
+ * detour penalty when cut, and a concrete alternate safe route avoiding the bridge.
+ */
+export function analyzeBridgeSupplyImpact<T extends ShelterRoutingInput>(
+  assetId: string,
+  blockedAssetIds: Set<string> | string[],
+  shelters: T[],
+  dependentVillageNames: string[] = [],
+): BridgeSupplyImpactResult {
+  const blocked = toSet(blockedAssetIds);
+  const blockedWithAsset = new Set([...blocked, assetId]);
+  const impact = analyzeBridgeCut(blockedWithAsset);
+
+  const affectedVillageSet = new Set<string>(dependentVillageNames);
+  for (const v of impact.villageImpacts) {
+    if (v.isIsolated || (v.detourDeltaKm !== null && v.detourDeltaKm >= 3)) {
+      affectedVillageSet.add(v.villageName);
+    }
+  }
+  const affectedVillages = [...affectedVillageSet];
+
+  const affectedShelters = shelters
+    .filter(
+      (s) =>
+        (s.dependent_bridges ?? []).includes(assetId) ||
+        (s.linked_villages ?? []).some((vName) => affectedVillageSet.has(vName)),
+    )
+    .map((s) => ({
+      id: s.id,
+      name: s.name,
+      current_evacuees: s.current_evacuees,
+      capacity: s.capacity,
+      status: s.status,
+    }));
+
+  const totalAffectedEvacuees = affectedShelters.reduce((sum, s) => sum + s.current_evacuees, 0);
+
+  const matchingImpacts = impact.villageImpacts.filter((v) => affectedVillageSet.has(v.villageName));
+  const detourDeltas = matchingImpacts
+    .map((v) => v.detourDeltaKm)
+    .filter((d): d is number => d !== null && d > 0);
+  const maxDetourDeltaKm = detourDeltas.length > 0 ? Number(Math.max(...detourDeltas).toFixed(1)) : null;
+
+  // Compute concrete alternate safe route from primary dependent village avoiding this bridge
+  let alternateRoute: RouteResult | null = null;
+  const candidateVillages = matchingImpacts.length > 0 ? matchingImpacts : impact.villageImpacts;
+  for (const vImpact of candidateVillages) {
+    const village = graphData.villages.find((entry) => entry.id === vImpact.villageId);
+    if (!village) continue;
+    const shelterResult = findNearestShelterRoute(village.nodeId, shelters, blockedWithAsset);
+    if (shelterResult.route.reachable && shelterResult.route.coordinates.length >= 2) {
+      alternateRoute = shelterResult.route;
+      break;
+    }
+    if (vImpact.nearestHospitalRoute.reachable && vImpact.nearestHospitalRoute.coordinates.length >= 2) {
+      alternateRoute = vImpact.nearestHospitalRoute;
+      break;
+    }
+  }
+
+  return {
+    assetId,
+    affectedVillages,
+    affectedShelters,
+    totalAffectedEvacuees,
+    maxDetourDeltaKm,
+    alternateRoute,
+  };
+}
