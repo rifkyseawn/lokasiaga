@@ -438,12 +438,14 @@ describe("Kesetaraan Nasional (Sama Rata Semeru & Seluruh Bencana/Daerah Indones
     );
     expect(publicHtml).not.toContain("Simpan Data Pengungsian");
 
-    // Observasi untuk Gunung Merapi menampilkan data Merapi (bukan Semeru)
+    // Observasi untuk Gunung Merapi menampilkan data Merapi (bukan Semeru & bukan gerakan tanah/gempa nasional provinsi lain)
     const merapiHtml = renderToStaticMarkup(
       createElement(PoskoEvidence, {
         overview: {
           status: { payload: statusFixture, released_at: null, fetched_at: "2026-12-13T10:00:00Z", is_stale: false },
           var: { payload: varFixture, released_at: null, fetched_at: "2026-12-13T10:00:00Z", is_stale: false },
+          ground_movement: { payload: { data: { title: "Laporan Mandailing Natal" } }, released_at: null, fetched_at: "2026-12-13T10:00:00Z", is_stale: false },
+          earthquake_tsunami: { payload: { data: { title: "Gempa Maluku" } }, released_at: null, fetched_at: "2026-12-13T10:00:00Z", is_stale: false },
         },
         overviewMeta: null,
         activeHotspot: {
@@ -465,6 +467,9 @@ describe("Kesetaraan Nasional (Sama Rata Semeru & Seluruh Bencana/Daerah Indones
     );
     expect(merapiHtml).toContain("Gunung Merapi");
     expect(merapiHtml).not.toContain("Gunung Semeru");
+    expect(merapiHtml).not.toContain("Gerakan Tanah / Longsor (Nasional)");
+    expect(merapiHtml).not.toContain("Gempa Bumi &amp; Potensi Tsunami (Nasional)");
+    expect(merapiHtml).not.toContain("Laporan Mandailing Natal");
   });
 
   it("menyatukan satu sistem nasional tanpa toggle [Nasional | Semeru], menyediakan Quick-Jump wilayah aktif, dan pintasan What-If graf penuh", () => {

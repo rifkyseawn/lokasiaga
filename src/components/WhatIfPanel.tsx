@@ -182,6 +182,26 @@ function HazardPillarIcon({ type, className }: { type: GeologicalHazardType; cla
   }
 }
 
+function isCoastalTsunamiRegion(hs: NationalHotspotSummary): boolean {
+  if (hs.hazard_type === "tsunami") return true;
+  const lower = hs.name.toLowerCase();
+  if (hs.hazard_type === "quake") {
+    // Kecualikan gempa daratan pedalaman murni seperti Lebong
+    return !lower.includes("lebong");
+  }
+  if (hs.hazard_type === "volcano") {
+    // Hanya gunung api pulau/laut dengan histori tsunami vulkanik
+    return (
+      lower.includes("krakatau") ||
+      lower.includes("banda api") ||
+      lower.includes("awu") ||
+      lower.includes("karangetang") ||
+      lower.includes("sangeangapi")
+    );
+  }
+  return false;
+}
+
 function scenarioToPillar(scenario: Scenario, regionHazard?: GeologicalHazardType | null): GeologicalHazardType {
   if (scenario === "vona_red_west") return "volcano";
   if (scenario === "quake_m65") return "quake";
@@ -671,6 +691,7 @@ export function WhatIfPanel({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const request = useRef<AbortController | null>(null);
+  const pendingScenarioRef = useRef<Scenario | null>(null);
 
   const regionalBridges = activeHotspot
     ? (hotspotAssets ?? []).filter((a) => a.hotspot_id === activeHotspot.id && a.sector === "pu_bridge").slice(0, 6)
@@ -683,11 +704,13 @@ export function WhatIfPanel({
     setResult(null);
     setViewStep("input");
     setError(null);
+    const pending = pendingScenarioRef.current;
+    pendingScenarioRef.current = null;
     if (activeHotspot) {
-      setScenario(getGeologicalHazardProfile(activeHotspot.hazard_type).defaultWhatIfScenario);
+      setScenario(pending ?? getGeologicalHazardProfile(activeHotspot.hazard_type).defaultWhatIfScenario);
       setCuts(regionalBridges.length > 0 ? [regionalBridges[0].asset_id] : []);
     } else {
-      setScenario("bridge_cut");
+      setScenario(pending ?? "bridge_cut");
       setCuts(["bridge_gladak_perak"]);
     }
   }
@@ -702,14 +725,30 @@ export function WhatIfPanel({
 
   const groupedRegions = useMemo(() => {
     const list = nationalHotspots ?? [];
+    const volcanoes = list.filter((h) => h.hazard_type === "volcano");
+    const quakes = list.filter((h) => h.hazard_type === "quake" || h.hazard_type === "tsunami");
+    const coastalTsunami = list.filter(isCoastalTsunamiRegion);
+    const landslides = list.filter((h) => h.hazard_type === "landslide");
     return {
-      volcanoes: list.filter((h) => h.hazard_type === "volcano"),
-      quakes: list.filter((h) => h.hazard_type === "quake" || h.hazard_type === "tsunami"),
-      landslides: list.filter((h) => h.hazard_type === "landslide"),
+      volcanoes,
+      quakes,
+      tsunami: coastalTsunami.length > 0 ? coastalTsunami : quakes,
+      landslides,
     };
   }, [nationalHotspots]);
 
-  const contextualScenarioOptions: SelectOption<Scenario>[] = activeHotspot
+  const hasLiveRegions = Boolean(nationalHotspots && nationalHotspots.length > 0 && onSelectRegion);
+
+  const pillarRegions: NationalHotspotSummary[] =
+    activePillar === "volcano"
+      ? groupedRegions.volcanoes
+      : activePillar === "quake"
+        ? groupedRegions.quakes
+        : activePillar === "tsunami"
+          ? groupedRegions.tsunami
+          : groupedRegions.landslides;
+
+  const allContextualScenarios: SelectOption<Scenario>[] = activeHotspot
     ? [
         {
           value: "bridge_cut",
@@ -739,10 +778,22 @@ export function WhatIfPanel({
         {
           value: "zone_entry_semeru",
           label: `Uji Masuk Zona · Alarm & rute keluar (${activeHotspot.name})`,
-          description: `Uji deteksi masuk zona inti & rute keluar menuju ${getGeologicalHazardProfile(activeHotspot.hazard_type).shelterRole}`,
+          description: `Uji deteksi masuk zona inti & rute keluar menuju ${activePillarProfile.shelterRole}`,
         },
       ]
     : scenarioOptions;
+
+  // Di aplikasi live (ada daftar wilayah nasional), tampilkan HANYA skenario yang relevan secara geologis dengan bencana terpilih!
+  const allowedScenarioIdsForPillar: Record<GeologicalHazardType, Scenario[]> = {
+    volcano: ["bridge_cut", "vona_red_west", "zone_entry_semeru"],
+    quake: ["quake_m65", "zone_entry_semeru"],
+    tsunami: ["tsunami_coastal", "zone_entry_semeru"],
+    landslide: ["landslide_piket_nol", "zone_entry_semeru"],
+  };
+
+  const contextualScenarioOptions: SelectOption<Scenario>[] = hasLiveRegions
+    ? allContextualScenarios.filter((opt) => allowedScenarioIdsForPillar[activePillar].includes(opt.value))
+    : allContextualScenarios;
 
   const showBridgePicker =
     scenario === "bridge_cut" ||
@@ -767,11 +818,50 @@ export function WhatIfPanel({
     setScenario(pillar.defaultScenario);
     clearOutput();
 
-    // If user switches disaster pillar and we have a curated region of that disaster while currently on an unrelated one, keep current region unless they pick one in Langkah 2 (never surprise-jump)
+    if (!onSelectRegion || !nationalHotspots || nationalHotspots.length === 0) return;
+
+    // Pastikan wilayah yang aktif SELALU cocok secara geologis dengan jenis bencana yang dipilih (tidak mungkin Tsunami di Gunung Merapi!)
+    if (pillarId === "volcano") {
+      const valid = !activeHotspot || activeHotspot.hazard_type === "volcano";
+      if (!valid) {
+        pendingScenarioRef.current = pillar.defaultScenario;
+        onSelectRegion("volcano_SMR");
+      }
+      return;
+    }
+
+    if (pillarId === "quake") {
+      const valid = Boolean(
+        activeHotspot && (activeHotspot.hazard_type === "quake" || activeHotspot.hazard_type === "tsunami"),
+      );
+      if (!valid && groupedRegions.quakes[0]) {
+        pendingScenarioRef.current = pillar.defaultScenario;
+        onSelectRegion(groupedRegions.quakes[0].id);
+      }
+      return;
+    }
+
+    if (pillarId === "tsunami") {
+      const valid = Boolean(activeHotspot && isCoastalTsunamiRegion(activeHotspot));
+      if (!valid && groupedRegions.tsunami[0]) {
+        pendingScenarioRef.current = pillar.defaultScenario;
+        onSelectRegion(groupedRegions.tsunami[0].id);
+      }
+      return;
+    }
+
+    if (pillarId === "landslide") {
+      const valid = Boolean(activeHotspot && activeHotspot.hazard_type === "landslide");
+      if (!valid && groupedRegions.landslides[0]) {
+        pendingScenarioRef.current = pillar.defaultScenario;
+        onSelectRegion(groupedRegions.landslides[0].id);
+      }
+    }
   }
 
   function handleRegionDropdownChange(nextValue: string) {
     clearOutput();
+    pendingScenarioRef.current = scenario;
     if (nextValue === "volcano_SMR") {
       onSelectRegion?.("volcano_SMR");
       return;
@@ -960,11 +1050,11 @@ export function WhatIfPanel({
               <span className="text-xs font-semibold text-slate-900">Wilayah &amp; Parameter Skenario</span>
             </div>
 
-            {nationalHotspots && nationalHotspots.length > 0 && onSelectRegion ? (
+            {hasLiveRegions ? (
               <div className="space-y-1">
                 <div className="flex items-center justify-between gap-2">
                   <label htmlFor={regionSelectId} className="text-xs font-medium text-slate-700">
-                    Wilayah Latihan ({nationalHotspots.length + 1} wilayah aktif)
+                    Wilayah {activePillarProfile.label} ({activePillar === "volcano" ? pillarRegions.length + 1 : pillarRegions.length} lokasi)
                   </label>
                   <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
                     {activeHotspot ? "Radius Bahaya MAGMA" : "Graf Jalan Penuh"}
@@ -983,38 +1073,24 @@ export function WhatIfPanel({
                     onChange={(e) => handleRegionDropdownChange(e.target.value)}
                     className={`block min-h-11 w-full rounded-xl border border-slate-200 bg-white py-2 pr-3 pl-8 text-xs font-medium text-slate-900 transition-colors hover:border-slate-300 focus:border-slate-900 focus:outline-none ${focus}`}
                   >
-                    <optgroup label={`Gunung Api (${groupedRegions.volcanoes.length + 1})`}>
+                    {activePillar === "volcano" && (
                       <option value="volcano_SMR">
                         Koridor Gunung Semeru · Graf Jalan Penuh (40 aset, 10 desa)
                       </option>
-                      {groupedRegions.volcanoes.map((hs) => (
-                        <option key={hs.id} value={hs.id}>
-                          {hs.name} · {hs.status_text}
-                        </option>
-                      ))}
-                    </optgroup>
-                    {groupedRegions.quakes.length > 0 && (
-                      <optgroup label={`Gempa Bumi & Pesisir Tsunami (${groupedRegions.quakes.length})`}>
-                        {groupedRegions.quakes.map((hs) => (
-                          <option key={hs.id} value={hs.id}>
-                            {hs.name}
-                            {hs.hazard_type === "tsunami" ? " · Pesisir Tsunami" : ""}
-                          </option>
-                        ))}
-                      </optgroup>
                     )}
-                    {groupedRegions.landslides.length > 0 && (
-                      <optgroup label={`Gerakan Tanah / Longsor (${groupedRegions.landslides.length})`}>
-                        {groupedRegions.landslides.map((hs) => (
-                          <option key={hs.id} value={hs.id}>
-                            {hs.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
+                    {pillarRegions.map((hs) => (
+                      <option key={hs.id} value={hs.id}>
+                        {hs.name}
+                        {activePillar === "volcano"
+                          ? ` · ${hs.status_text}`
+                          : activePillar === "tsunami"
+                            ? " · Zona Pesisir / Pulau"
+                            : ""}
+                      </option>
+                    ))}
                   </select>
                 </div>
-                {activeHotspot && onJumpToFullGraph && (
+                {activePillar === "volcano" && activeHotspot && onJumpToFullGraph && (
                   <button
                     type="button"
                     onClick={onJumpToFullGraph}

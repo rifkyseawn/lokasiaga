@@ -2752,6 +2752,7 @@ export default function HomePage() {
           overviewMeta={overviewMeta}
           assets={assets}
           activeHotspot={effectiveObservasiHotspot}
+          isRegionFocused={Boolean(effectiveObservasiHotspot || isSemeruRegion)}
           nationalHotspots={nationalHotspots}
           hotspotAssets={nationalAssets}
           onSelectRegion={handleSelectRegion}

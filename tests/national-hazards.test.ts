@@ -513,5 +513,31 @@ describe("4-Disaster Posko What-If Simulation (Gunung Api, Gempa Bumi, Tsunami, 
     expect(resultsHtml).toContain("Rekomendasi Langkah Latihan Posko (Tsunami)");
     expect(resultsHtml).toContain("Paket Khusus Tsunami");
     expect(resultsHtml).toContain("7 Hari");
+
+    // Pastikan di mode live (dengan nationalHotspots), Gunung Merapi HANYA menampilkan skenario Gunung Api (bukan Tsunami!)
+    const merapiLiveHtml = renderToStaticMarkup(
+      createElement(WhatIfPanel, {
+        activeHotspot: merapi,
+        nationalHotspots: bundle.hotspots,
+        onSelectRegion: () => {},
+      }),
+    );
+    expect(merapiLiveHtml).toContain("Gunung Merapi");
+    expect(merapiLiveHtml).not.toContain('value="tsunami_coastal"');
+    expect(merapiLiveHtml).not.toContain('value="landslide_piket_nol"');
+
+    // Dan pada wilayah Gerakan Tanah, Gunung Merapi TIDAK muncul di daftar wilayah Gerakan Tanah!
+    const landslideSpot = bundle.hotspots.find((h) => h.hazard_type === "landslide");
+    expect(landslideSpot).toBeTruthy();
+    const landslideLiveHtml = renderToStaticMarkup(
+      createElement(WhatIfPanel, {
+        activeHotspot: landslideSpot!,
+        nationalHotspots: bundle.hotspots,
+        onSelectRegion: () => {},
+      }),
+    );
+    expect(landslideLiveHtml).toContain("Wilayah Gerakan Tanah");
+    expect(landslideLiveHtml).not.toContain("Gunung Merapi");
+    expect(landslideLiveHtml).not.toContain("Koridor Gunung Semeru");
   });
 });

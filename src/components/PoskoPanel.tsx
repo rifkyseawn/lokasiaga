@@ -13,6 +13,8 @@ interface EvidenceProps {
   overview: Record<string, unknown> | null;
   overviewMeta: ApiMeta | null;
   activeHotspot?: NationalHotspotSummary | null;
+  /** True saat pengguna memfokuskan satu wilayah bencana spesifik (mis. G. Merapi, G. Semeru, Gempa Maluku, Longsor Garut) agar rilis bencana nasional lain tidak tampil terbuka di bawah observasi wilayah tersebut */
+  isRegionFocused?: boolean;
 }
 
 export interface PoskoPanelProps extends EvidenceProps {
@@ -292,12 +294,13 @@ function NationalFieldBlock({ field }: { field: EvidenceField }) {
   );
 }
 
-export function PoskoEvidence({ overview, overviewMeta, activeHotspot }: EvidenceProps) {
+export function PoskoEvidence({ overview, overviewMeta, activeHotspot, isRegionFocused }: EvidenceProps) {
   const [recExpanded, setRecExpanded] = useState(false);
   const [capDetail, setCapDetail] = useState<OnDemandCapDetail | null>(null);
   const [capDetailLoading, setCapDetailLoading] = useState(false);
   const [capDetailKey, setCapDetailKey] = useState<string | null>(null);
   const evidence = extractPoskoEvidence(overview, activeHotspot);
+  const focusedOnSpecificRegion = Boolean(isRegionFocused || activeHotspot);
 
   useEffect(() => {
     setRecExpanded(false);
@@ -660,71 +663,69 @@ export function PoskoEvidence({ overview, overviewMeta, activeHotspot }: Evidenc
         </section>
       )}
 
-      {/* 2. Pantauan Visual & Sensor (1 Kartu Ringkas — CCTV & Helicorder, nol spam "Tidak tersedia") */}
-      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-        <div className="border-b border-slate-100 px-3.5 py-2.5">
-          <h3 className="text-xs font-semibold text-slate-900">
-            {evidence.focusIsNonVolcano
-              ? "Pantauan Visual & Sensor Gunung Api (Nasional)"
-              : "Pantauan Visual & Sensor"}
-          </h3>
-        </div>
-        <div className="divide-y divide-slate-100">
-          {evidence.media.map(({ name, feed, items }) => {
-            const unit = name.toLowerCase().includes("cctv") ? "foto" : "grafik";
-            const fetchedClock = formatClockOnlyWib(feed?.fetchedAt);
-            return (
-              <div key={name} className="px-3.5 py-2.5">
-                {items.length > 0 ? (
-                  <details className="group">
-                    <summary
-                      className={`flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 text-xs font-medium text-slate-900 ${focus}`}
-                    >
-                      <span className="tabular-nums">
-                        {name} <span className="text-slate-500">({items.length} {unit})</span>
-                      </span>
-                      <span className="inline-flex items-center gap-2 text-[11px] text-slate-500">
-                        {fetchedClock && feed?.fetchedAt && (
-                          <time dateTime={feed.fetchedAt} className="tabular-nums">
-                            {fetchedClock}
-                          </time>
-                        )}
-                        <ChevronDown
-                          className="h-3.5 w-3.5 text-slate-400 transition-transform duration-150 group-open:rotate-180"
-                          strokeWidth={2}
-                          aria-hidden="true"
-                        />
-                      </span>
-                    </summary>
-                    <p className="mt-1.5 text-[11px] text-slate-500">
-                      Cuplikan feed PVMBG; lokasi tidak selalu Semeru.
-                    </p>
-                    <div className="mt-2 grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">
-                      {items.map((item, index) => (
-                        <MediaFigure
-                          key={item.id}
-                          src={item.src}
-                          title={item.title ?? `${name} ${index + 1}`}
-                          kind={item.kind}
-                          detailId={item.detailId}
-                        />
-                      ))}
+      {/* 2. Pantauan Visual & Sensor Gunung Api (HANYA saat melihat Gunung Api atau tampilan Nasional — tidak muncul pada kejadian Gempa/Gerakan Tanah) */}
+      {!evidence.focusIsNonVolcano && (
+        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+          <div className="border-b border-slate-100 px-3.5 py-2.5">
+            <h3 className="text-xs font-semibold text-slate-900">Pantauan Visual &amp; Sensor</h3>
+          </div>
+          <div className="divide-y divide-slate-100">
+            {evidence.media.map(({ name, feed, items }) => {
+              const unit = name.toLowerCase().includes("cctv") ? "foto" : "grafik";
+              const fetchedClock = formatClockOnlyWib(feed?.fetchedAt);
+              return (
+                <div key={name} className="px-3.5 py-2.5">
+                  {items.length > 0 ? (
+                    <details className="group">
+                      <summary
+                        className={`flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 text-xs font-medium text-slate-900 ${focus}`}
+                      >
+                        <span className="tabular-nums">
+                          {name} <span className="text-slate-500">({items.length} {unit})</span>
+                        </span>
+                        <span className="inline-flex items-center gap-2 text-[11px] text-slate-500">
+                          {fetchedClock && feed?.fetchedAt && (
+                            <time dateTime={feed.fetchedAt} className="tabular-nums">
+                              {fetchedClock}
+                            </time>
+                          )}
+                          <ChevronDown
+                            className="h-3.5 w-3.5 text-slate-400 transition-transform duration-150 group-open:rotate-180"
+                            strokeWidth={2}
+                            aria-hidden="true"
+                          />
+                        </span>
+                      </summary>
+                      <p className="mt-1.5 text-[11px] text-slate-500">
+                        Cuplikan feed PVMBG; lokasi tidak selalu {evidence.focusLabel}.
+                      </p>
+                      <div className="mt-2 grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">
+                        {items.map((item, index) => (
+                          <MediaFigure
+                            key={item.id}
+                            src={item.src}
+                            title={item.title ?? `${name} ${index + 1}`}
+                            kind={item.kind}
+                            detailId={item.detailId}
+                          />
+                        ))}
+                      </div>
+                    </details>
+                  ) : (
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-medium text-slate-700">{name}</span>
+                      <span className="text-[11px] text-slate-500">Belum tersedia dari cache</span>
                     </div>
-                  </details>
-                ) : (
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-medium text-slate-700">{name}</span>
-                    <span className="text-[11px] text-slate-500">Belum tersedia dari cache</span>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </section>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
-      {/* 3. Kajian Nasional: Gempa Bumi, Tsunami & Gerakan Tanah (jika tersedia di cache) */}
-      {evidence.national.length > 0 && (
+      {/* 3. Kajian Nasional: Gempa Bumi, Tsunami & Gerakan Tanah (HANYA pada tampilan Seluruh Indonesia; tidak ditampilkan saat memfokuskan 1 wilayah spesifik seperti G. Merapi / G. Semeru agar data tidak tercampur dengan bencana provinsi lain) */}
+      {!focusedOnSpecificRegion && evidence.national.length > 0 && (
         <section className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
           {evidence.national.map(({ name, feed, fields, release }) => {
             const releaseTime = feed?.releasedAt ?? release;
@@ -863,6 +864,7 @@ export function PoskoPanel({
   overviewMeta,
   assets,
   activeHotspot,
+  isRegionFocused,
   nationalHotspots,
   hotspotAssets,
   onSelectRegion,
@@ -913,7 +915,12 @@ export function PoskoPanel({
             tabIndex={0}
             className={`ops-scroll min-h-0 flex-1 overflow-y-auto bg-white ${focus}`}
           >
-            <PoskoEvidence overview={overview} overviewMeta={overviewMeta} activeHotspot={activeHotspot} />
+            <PoskoEvidence
+              overview={overview}
+              overviewMeta={overviewMeta}
+              activeHotspot={activeHotspot}
+              isRegionFocused={isRegionFocused}
+            />
           </div>
           <div
             role="tabpanel"
