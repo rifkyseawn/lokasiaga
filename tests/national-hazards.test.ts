@@ -14,8 +14,9 @@ import { PoskoEvidence } from "../src/components/PoskoPanel";
 import { ComplianceFooter } from "../src/components/ComplianceFooter";
 import { FieldPhotoLightbox, FieldPhotoStrip, resolveAssetFieldPhotos } from "../src/components/FieldPhotoGallery";
 import { PrintableBrief, type BriefResponse } from "../src/components/PrintableBrief";
-import { WhatIfPanel } from "../src/components/WhatIfPanel";
+import { WhatIfPanel, WhatIfResults } from "../src/components/WhatIfPanel";
 import type { ApiMeta, PriorityAssetItem } from "../src/components/types";
+import { simulateNationalHotspotWhatIf } from "../src/lib/national-routing";
 import {
   getNationalHotspotDataset,
   OSM_SOURCE_LABEL,
@@ -442,5 +443,75 @@ describe("Field photo gallery strip & Lightbox (Pasal 7.1 read-only publik)", ()
     const resolved = resolveAssetFieldPhotos(legacy);
     expect(resolved).toHaveLength(1);
     expect(resolved[0].uuid).toBe("11111111-1111-4111-8111-111111111111");
+  });
+});
+
+describe("4-Disaster Posko What-If Simulation (Gunung Api, Gempa Bumi, Tsunami, Gerakan Tanah)", () => {
+  it("renders all 4 geological hazard pillars, 6 scenarios, and duration selector in WhatIfPanel", () => {
+    const html = renderToStaticMarkup(createElement(WhatIfPanel));
+    for (const label of ["Gunung Api", "Gempa Bumi", "Tsunami", "Gerakan Tanah"]) {
+      expect(html).toContain(label);
+    }
+    for (const val of ["bridge_cut", "vona_red_west", "quake_m65", "tsunami_coastal", "landslide_piket_nol", "zone_entry_semeru"]) {
+      expect(html).toContain(`value="${val}"`);
+    }
+    expect(html).toContain("3 Hari");
+    expect(html).toContain("7 Hari");
+  });
+
+  it("produces genuinely distinct hazard-specific scoring, logistics, and action checklists across all 4 disasters on national hotspots", () => {
+    const snapshot = extractNationalHazards(overviewFixture);
+    const bundle = scoreNationalHotspotFacilities(snapshot);
+    const merapi = bundle.hotspots.find((h) => h.id.includes("MER")) ?? bundle.hotspots[0];
+    expect(merapi).toBeTruthy();
+
+    const volcanoSim = simulateNationalHotspotWhatIf(merapi.id, [], bundle.assets, [], "vona_red_west", 3)!;
+    const quakeSim = simulateNationalHotspotWhatIf(merapi.id, [], bundle.assets, [], "quake_m65", 3)!;
+    const tsunamiSim = simulateNationalHotspotWhatIf(merapi.id, [], bundle.assets, [], "tsunami_coastal", 7)!;
+    const landslideSim = simulateNationalHotspotWhatIf(merapi.id, [], bundle.assets, [], "landslide_piket_nol", 3)!;
+
+    expect(volcanoSim.hazard_type).toBe("volcano");
+    expect(quakeSim.hazard_type).toBe("earthquake");
+    expect(tsunamiSim.hazard_type).toBe("tsunami");
+    expect(landslideSim.hazard_type).toBe("landslide");
+
+    // Distinct hazard-specific Sphere/BNPB logistics packages (0% LLM)
+    expect(volcanoSim.logistics_plan.hazardSpecificItems.some((i) => i.key === "ash_masks")).toBe(true);
+    expect(quakeSim.logistics_plan.hazardSpecificItems.some((i) => i.key === "first_aid_trauma")).toBe(true);
+    expect(tsunamiSim.logistics_plan.durationDays).toBe(7);
+    expect(tsunamiSim.logistics_plan.hazardSpecificItems.some((i) => i.key === "dry_clothes_blanket")).toBe(true);
+    expect(landslideSim.logistics_plan.hazardSpecificItems.some((i) => i.key === "crack_tarp_tent")).toBe(true);
+
+    // Distinct deterministic 3-step action checklists & non-null zone_entry on tsunami
+    expect(volcanoSim.action_checklist).toHaveLength(3);
+    expect(quakeSim.action_checklist).toHaveLength(3);
+    expect(tsunamiSim.zone_entry?.in_hazard_zone).toBe(true);
+    expect(volcanoSim.scenario_summary).not.toBe(quakeSim.scenario_summary);
+    expect(tsunamiSim.scenario_summary).not.toBe(landslideSim.scenario_summary);
+
+    // WhatIfResults renders the enriched checklist & hazard-specific logistics cleanly
+    const resultsHtml = renderToStaticMarkup(
+      createElement(WhatIfResults, {
+        result: {
+          scenario: "tsunami_coastal",
+          hazard_type: tsunamiSim.hazard_type,
+          region_name: tsunamiSim.region_name,
+          analysis_mode: tsunamiSim.analysis_mode,
+          scenario_label: tsunamiSim.scenario_label,
+          scenario_summary: tsunamiSim.scenario_summary,
+          action_checklist: tsunamiSim.action_checklist,
+          cut_asset_ids: tsunamiSim.cut_asset_ids,
+          assets: tsunamiSim.assets,
+          human_impact: tsunamiSim.human_impact,
+          min_logistics: tsunamiSim.min_logistics,
+          logistics_plan: tsunamiSim.logistics_plan,
+          primary_sim_route: tsunamiSim.primary_sim_route,
+          zone_entry: tsunamiSim.zone_entry,
+        },
+      }),
+    );
+    expect(resultsHtml).toContain("Rekomendasi Langkah Latihan Posko (Tsunami)");
+    expect(resultsHtml).toContain("Paket Khusus Tsunami");
+    expect(resultsHtml).toContain("7 Hari");
   });
 });

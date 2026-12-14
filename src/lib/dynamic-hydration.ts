@@ -844,6 +844,46 @@ export async function findDynamicShelterById(shelterId: string): Promise<Shelter
   return null;
 }
 
+export async function findDynamicCachedAreaByHotspotId(hotspotId: string): Promise<{
+  gridKey: string;
+  centerLat: number;
+  centerLng: number;
+  label: string;
+  facilities: StoredDynamicFacility[];
+  shelters: StoredDynamicShelter[];
+} | null> {
+  for (const record of memoryCache.values()) {
+    if (gridKeyToHotspotId(record.gridKey) === hotspotId) {
+      return {
+        gridKey: record.gridKey,
+        centerLat: record.centerLat,
+        centerLng: record.centerLng,
+        label: record.label,
+        facilities: record.facilities,
+        shelters: record.shelters,
+      };
+    }
+  }
+  try {
+    const rows = await db.select().from(dynamicHotspotCache).limit(100);
+    for (const row of rows) {
+      if (gridKeyToHotspotId(row.gridKey) === hotspotId) {
+        return {
+          gridKey: row.gridKey,
+          centerLat: row.centerLat,
+          centerLng: row.centerLng,
+          label: row.label,
+          facilities: JSON.parse(row.facilitiesJson) as StoredDynamicFacility[],
+          shelters: JSON.parse(row.sheltersJson) as StoredDynamicShelter[],
+        };
+      }
+    }
+  } catch {
+    // Ignore when DB offline
+  }
+  return null;
+}
+
 export interface CronHydrationCandidate {
   lat: number;
   lng: number;

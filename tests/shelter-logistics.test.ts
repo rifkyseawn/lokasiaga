@@ -279,6 +279,31 @@ describe("UI Pengungsian, Kepatuhan Pasal 7.1 (Read-Only Publik), & PoskoPanel",
     expect(officerHtml).toContain("13.500");
     expect(officerHtml).toContain("Simpan Data Pengungsian");
     expect(officerHtml).not.toContain('type="file"');
+
+    // Saat regionHazardLocked=true (mis. Gunung Semeru aktif), tidak menampilkan pilihan bencana lain (Gempa/Tsunami/Longsor)
+    const lockedListHtml = renderToStaticMarkup(
+      createElement(ShelterLogisticsPanel, {
+        shelters,
+        selectedShelterId: null,
+        onSelectShelter: () => {},
+        onShowSupplyRoute: () => {},
+        hazardType: "volcano",
+        onHazardTypeChange: () => {},
+        regionHazardLocked: true,
+        activeRegionName: "Gunung Semeru",
+        vonaActive: true,
+        isNationalContext: false,
+        officer: null,
+        onRequestOfficerLogin: () => {},
+        onShelterUpdated: () => {},
+      }),
+    );
+    expect(lockedListHtml).toContain("Posko Gunung Semeru");
+    expect(lockedListHtml).toContain("Standar logistik");
+    expect(lockedListHtml).toContain("Gunung Api");
+    expect(lockedListHtml).not.toContain("Gempa Bumi");
+    expect(lockedListHtml).not.toContain("Tsunami");
+    expect(lockedListHtml).not.toContain("Longsor");
   });
 
   it("merender 4 tab pada PoskoPanel ketika slot shelters diberikan dan tetap 3 tab saat tidak diberikan", () => {

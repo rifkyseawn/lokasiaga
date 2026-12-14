@@ -43,6 +43,7 @@ import { HazardMap, SEMERU_REGION_ID } from "@/components/HazardMap";
 import { TopCommandBar } from "@/components/TopCommandBar";
 import { OfficerAuthModal, OfficerRequestError, resetOfficerDemo, type OfficerSession } from "@/components/OfficerAuthModal";
 import { PoskoPanel, type PoskoTabKey } from "@/components/PoskoPanel";
+import type { WhatIfMapPreviewPayload } from "@/components/WhatIfPanel";
 import { PrintableBrief, type BriefResponse } from "@/components/PrintableBrief";
 import { ShelterLogisticsPanel } from "@/components/ShelterLogisticsPanel";
 import { Badge } from "@/components/ui/badge";
@@ -585,6 +586,8 @@ export default function HomePage() {
   const [zoneCheckData, setZoneCheckData] = useState<ZoneCheckData | null>(null);
   const [simulationActive, setSimulationActive] = useState(false);
   const [simulationLabel, setSimulationLabel] = useState<string | null>(null);
+  const [poskoSimActive, setPoskoSimActive] = useState(false);
+  const [simCutAssetIds, setSimCutAssetIds] = useState<string[]>([]);
   const [highlightedPoint, setHighlightedPoint] = useState<{
     lat: number;
     lng: number;
@@ -1794,6 +1797,11 @@ export default function HomePage() {
     roadReportVersion.current++;
     setRoadReportPending(false);
     setRoadReportStatus(null);
+    if (poskoSimActive) {
+      setPoskoSimActive(false);
+      setSimCutAssetIds([]);
+      if (!simulationActive) setSimulationLabel(null);
+    }
     // Pertahankan wilayah bencana aktif saat beralih dari Mode Posko ke Mode Warga (langsung pilih desa nyata pertama di wilayah tersebut!)
     if (next === "public" && activeRegionId && activeRegionId !== SEMERU_REGION_ID) {
       const currentParsed = parseCitizenLocationKey(selectedVillage);
@@ -2313,8 +2321,11 @@ export default function HomePage() {
         set.add(a.asset_id);
       }
     }
+    for (const id of simCutAssetIds) {
+      set.add(id);
+    }
     return [...set];
-  }, [assets]);
+  }, [assets, simCutAssetIds]);
 
   const mapAssets = useMemo(() => {
     if (mode === "posko") {
@@ -2470,7 +2481,64 @@ export default function HomePage() {
   const currentMeta = mode === "public" && zoneMeta ? zoneMeta : meta;
   const surfaceMeta = !isOnline || hasOfflineDashboard || (mode === "public" && routeFromCache)
     ? { ...currentMeta, is_stale: true } : currentMeta;
-  const isSimulation = surfaceMeta.is_simulation || simulationActive;
+  const isSimulation = surfaceMeta.is_simulation || simulationActive || poskoSimActive;
+
+  const handlePoskoSimulationPreview = useCallback(
+    (preview: WhatIfMapPreviewPayload) => {
+      setPoskoSimActive(true);
+      setSimulationLabel(preview.label);
+      setSimCutAssetIds(preview.cutAssetIds);
+      setActiveRoute(selectUsableRoute(preview.route));
+      if (preview.focusPoint) {
+        setFocusTarget({
+          lat: preview.focusPoint.lat,
+          lng: preview.focusPoint.lng,
+          zoom: preview.focusPoint.zoom ?? 11.4,
+          nonce: Date.now(),
+        });
+      }
+      if (isMobileViewport && preview.collapseSheet) {
+        setSheetSnap("collapsed");
+      }
+      showAvoidToast(`Simulasi aktif di peta: ${preview.label}`);
+    },
+    [isMobileViewport, showAvoidToast],
+  );
+
+  const handleClearPoskoSimulation = useCallback(() => {
+    setPoskoSimActive(false);
+    setSimCutAssetIds([]);
+    if (!simulationActive) {
+      setSimulationLabel(null);
+      if (mode === "posko" && poskoTab === "what-if") {
+        setActiveRoute(null);
+      }
+    }
+  }, [simulationActive, mode, poskoTab]);
+
+  const handlePoskoTabChange = useCallback(
+    (next: PoskoTabKey) => {
+      if (poskoTab === "what-if" && next !== "what-if" && poskoSimActive) {
+        setPoskoSimActive(false);
+        setSimCutAssetIds([]);
+        if (!simulationActive) setSimulationLabel(null);
+        setActiveRoute(null);
+      }
+      setPoskoTab(next);
+    },
+    [poskoTab, poskoSimActive, simulationActive],
+  );
+
+  const handleFocusSimAsset = useCallback(
+    (asset: PriorityAssetItem) => {
+      setSelectedAssetId(asset.asset_id);
+      setFocusTarget({ lat: asset.lat, lng: asset.lng, zoom: 13.5, nonce: Date.now() });
+      if (isMobileViewport) {
+        setSheetSnap("collapsed");
+      }
+    },
+    [isMobileViewport],
+  );
 
   const openOfficer = (asset: PriorityAssetItem | null = null) => {
     setOfficerFeedback(null);
@@ -2684,10 +2752,15 @@ export default function HomePage() {
           overviewMeta={overviewMeta}
           assets={assets}
           activeHotspot={effectiveObservasiHotspot}
+          nationalHotspots={nationalHotspots}
           hotspotAssets={nationalAssets}
+          onSelectRegion={handleSelectRegion}
           onJumpToFullGraph={() => handleSelectRegion(SEMERU_REGION_ID)}
+          onFocusSimAsset={handleFocusSimAsset}
+          onSimulationPreview={handlePoskoSimulationPreview}
+          onClearSimulationPreview={handleClearPoskoSimulation}
           activeTab={poskoTab}
-          onTabChange={setPoskoTab}
+          onTabChange={handlePoskoTabChange}
           shelters={
             <ShelterLogisticsPanel
               shelters={shelters}
@@ -2699,8 +2772,22 @@ export default function HomePage() {
               selectedShelterId={selectedShelterId}
               onSelectShelter={handleSelectShelter}
               onShowSupplyRoute={handleShowSupplyRoute}
-              hazardType={logisticsHazardType}
+              hazardType={
+                isSemeruRegion
+                  ? "volcano"
+                  : activeHotspotObj
+                    ? mapHazardFilterToLogisticsType(activeHotspotObj.hazard_type)
+                    : logisticsHazardType
+              }
               onHazardTypeChange={setLogisticsHazardType}
+              regionHazardLocked={Boolean(isSemeruRegion || activeHotspotObj)}
+              activeRegionName={
+                isSemeruRegion
+                  ? "Gunung Semeru"
+                  : activeHotspotObj
+                    ? activeHotspotObj.name
+                    : "Seluruh Indonesia"
+              }
               vonaActive={Boolean(officialSummary.vonaCode && officialSummary.vonaCode !== "GREEN")}
               isNationalContext={isNationalAssetContext}
               officer={officer}
@@ -4825,7 +4912,13 @@ export default function HomePage() {
         fetchedAt={surfaceMeta.fetched_at}
         hasOfflineData={mode === "public" ? routeFromCache || hasOfflineDashboard : hasOfflineDashboard}
         simulationDetail={simulationLabel}
-        onExitSimulation={simulationActive ? handleExitSimulation : undefined}
+        onExitSimulation={
+          simulationActive
+            ? handleExitSimulation
+            : poskoSimActive
+              ? handleClearPoskoSimulation
+              : undefined
+        }
       />
 
       {(printPending || printError) && <p role="status" className="no-print px-4 py-2 text-sm">{printError ?? "Memuat brief cetak…"}</p>}

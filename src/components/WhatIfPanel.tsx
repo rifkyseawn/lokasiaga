@@ -1,8 +1,28 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ChevronDown, Play } from "lucide-react";
-import { getGeologicalHazardProfile } from "@/lib/hazard-profiles";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  Activity,
+  ArrowLeft,
+  ChevronDown,
+  Flame,
+  MapPin,
+  Mountain,
+  Play,
+  RotateCcw,
+  Route,
+  Waves,
+} from "lucide-react";
+import {
+  getGeologicalHazardProfile,
+  type GeologicalHazardType,
+  type WhatIfScenarioId,
+} from "@/lib/hazard-profiles";
+import {
+  LOGISTICS_DURATION_OPTIONS,
+  type LogisticsDurationDays,
+  type LogisticsPlanResult,
+} from "@/lib/logistics-engine";
 import { Button } from "./ui/button";
 import { CheckboxField } from "./ui/checkbox";
 import { Select, type SelectOption } from "./ui/select";
@@ -14,21 +34,60 @@ import type {
   ZoneCheckMatchedZone,
 } from "./types";
 
-const scenarios = {
-  bridge_cut: "Lahar / Putus akses jembatan",
-  vona_red_west: "VONA RED, abu vulkanik ke barat",
-  quake_m65: "Gempa M 6,5 & Risiko Tsunami",
-  landslide_piket_nol: "Gerakan Tanah / Longsor Piket Nol",
-  zone_entry_semeru: "Masuk zona rawan Semeru",
-} as const;
-
-const scenarioDescriptions: Record<keyof typeof scenarios, string> = {
-  bridge_cut: "Uji isolasi desa & pengalihan rute saat jembatan arteri ditutup",
-  vona_red_west: "Uji dampak sebaran abu vulkanik terhadap bandara & fasilitas timur-barat",
-  quake_m65: "Uji guncangan gempa kuat & risiko tsunami di pesisir selatan",
-  landslide_piket_nol: "Uji longsor lereng Piket Nol saat hujan deras di koridor utama",
-  zone_entry_semeru: "Uji alarm geofence lokal & rute keluar dari zona Besuk Kobokan",
+const scenarios: Record<WhatIfScenarioId, string> = {
+  bridge_cut: "Gunung Api · Lahar / Putus akses jembatan",
+  vona_red_west: "Gunung Api · VONA RED, abu vulkanik ke barat",
+  quake_m65: "Gempa Bumi · Guncangan kuat M 6,5 (struktur & trauma)",
+  tsunami_coastal: "Tsunami · Risiko Tsunami & evakuasi pesisir ke TEA",
+  landslide_piket_nol: "Gerakan Tanah · Longsor lereng hujan deras",
+  zone_entry_semeru: "Uji Masuk Zona · Alarm geofence & rute keluar aman",
 };
+
+const scenarioDescriptions: Record<WhatIfScenarioId, string> = {
+  bridge_cut: "Uji isolasi desa & pengalihan rute saat jembatan arteri alur lahar ditutup",
+  vona_red_west: "Uji dampak sebaran abu vulkanik terhadap bandara, faskes & masker N95",
+  quake_m65: "Uji guncangan gempa kuat M 6,5 pada RS trauma, jembatan arteri & gardu PLN",
+  tsunami_coastal: "Uji Risiko Tsunami pesisir, jembatan evakuasi & rute naik ke dataran tinggi (TEA)",
+  landslide_piket_nol: "Uji hujan deras (+22 mm/j) pemicu longsor lereng & pemutusan jalur",
+  zone_entry_semeru: "Uji alarm masuk zona bahaya & rute keluar menuju posko aman terdekat",
+};
+
+const HAZARD_PILLARS: ReadonlyArray<{
+  id: GeologicalHazardType;
+  label: string;
+  subtitle: string;
+  defaultScenario: WhatIfScenarioId;
+  accentDot: string;
+}> = [
+  {
+    id: "volcano",
+    label: "Gunung Api",
+    subtitle: "Lahar & VONA RED",
+    defaultScenario: "bridge_cut",
+    accentDot: "bg-red-600",
+  },
+  {
+    id: "quake",
+    label: "Gempa Bumi",
+    subtitle: "Guncangan M 6,5+",
+    defaultScenario: "quake_m65",
+    accentDot: "bg-amber-600",
+  },
+  {
+    id: "tsunami",
+    label: "Tsunami",
+    subtitle: "Pesisir ke TEA",
+    defaultScenario: "tsunami_coastal",
+    accentDot: "bg-sky-600",
+  },
+  {
+    id: "landslide",
+    label: "Gerakan Tanah",
+    subtitle: "Longsor Lereng",
+    defaultScenario: "landslide_piket_nol",
+    accentDot: "bg-amber-700",
+  },
+];
 
 const bridgeNames = {
   bridge_gladak_perak: "Jembatan Gladak Perak",
@@ -36,7 +95,7 @@ const bridgeNames = {
   bridge_regoyo: "Jembatan Regoyo",
 } as const;
 
-type Scenario = keyof typeof scenarios;
+type Scenario = WhatIfScenarioId;
 type BridgeId = keyof typeof bridgeNames;
 
 const scenarioOptions: SelectOption<Scenario>[] = (Object.keys(scenarios) as Scenario[]).map((key) => ({
@@ -54,8 +113,23 @@ const villageStatuses = {
   strictly_disconnected: "Terputus total",
 };
 
-interface WhatIfResultData {
+export interface WhatIfMapPreviewPayload {
+  cutAssetIds: string[];
+  route: RoutePayload | null;
+  focusPoint: { lat: number; lng: number; zoom?: number } | null;
+  label: string;
+  collapseSheet?: boolean;
+}
+
+export interface WhatIfResultData {
   scenario: Scenario;
+  hotspot_id?: string;
+  hazard_type?: "volcano" | "earthquake" | "tsunami" | "landslide";
+  region_name?: string;
+  analysis_mode?: "full_graph" | "hazard_radius";
+  scenario_label?: string;
+  scenario_summary?: string;
+  action_checklist?: string[];
   cut_asset_ids: string[];
   assets: PriorityAssetItem[];
   human_impact: {
@@ -71,6 +145,8 @@ interface WhatIfResultData {
     }[];
   };
   min_logistics: MinLogisticsEstimate;
+  logistics_plan?: LogisticsPlanResult | null;
+  primary_sim_route?: RoutePayload | null;
   zone_entry: {
     in_hazard_zone: boolean;
     matched_zones: Pick<ZoneCheckMatchedZone, "id" | "name">[];
@@ -81,12 +157,38 @@ interface WhatIfResultData {
 interface WhatIfProps {
   assets?: PriorityAssetItem[];
   activeHotspot?: NationalHotspotSummary | null;
+  nationalHotspots?: NationalHotspotSummary[];
   hotspotAssets?: PriorityAssetItem[];
+  onSelectRegion?: (regionId: string | null) => void;
   onJumpToFullGraph?: () => void;
+  onFocusAsset?: (asset: PriorityAssetItem) => void;
+  onSimulationPreview?: (preview: WhatIfMapPreviewPayload) => void;
+  onClearSimulationPreview?: () => void;
 }
 
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-p3-fg";
 const number = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
+
+function HazardPillarIcon({ type, className }: { type: GeologicalHazardType; className?: string }) {
+  switch (type) {
+    case "volcano":
+      return <Flame className={className} strokeWidth={2} aria-hidden="true" />;
+    case "quake":
+      return <Activity className={className} strokeWidth={2} aria-hidden="true" />;
+    case "tsunami":
+      return <Waves className={className} strokeWidth={2} aria-hidden="true" />;
+    case "landslide":
+      return <Mountain className={className} strokeWidth={2} aria-hidden="true" />;
+  }
+}
+
+function scenarioToPillar(scenario: Scenario, regionHazard?: GeologicalHazardType | null): GeologicalHazardType {
+  if (scenario === "vona_red_west") return "volcano";
+  if (scenario === "quake_m65") return "quake";
+  if (scenario === "tsunami_coastal") return "tsunami";
+  if (scenario === "landslide_piket_nol") return "landslide";
+  return regionHazard ?? "volcano";
+}
 
 function bridgeLabel(id: string, assets: PriorityAssetItem[] | undefined) {
   return assets?.find((asset) => asset.asset_id === id)?.name || (Object.hasOwn(bridgeNames, id) ? bridgeNames[id as BridgeId] : id);
@@ -105,54 +207,124 @@ function scorePillClasses(priority: PriorityAssetItem["priority"]): string {
   return "bg-slate-100 text-slate-600";
 }
 
+function sectorShortLabel(sector: PriorityAssetItem["sector"]): string {
+  switch (sector) {
+    case "pu_bridge":
+      return "Jembatan / PU";
+    case "health_facility":
+      return "RS / Puskesmas";
+    case "pln_substation":
+      return "Gardu PLN";
+    case "rail_airport":
+      return "Bandara / KAI";
+    case "evacuation_point":
+      return "Pengungsian";
+  }
+}
+
 export function WhatIfResults({
   result,
   assets,
   onEditScenario,
+  onResetSimulation,
+  onFocusAsset,
+  onPreviewRoute,
 }: {
   result: WhatIfResultData;
   onEditScenario?: () => void;
-} & WhatIfProps) {
+  onResetSimulation?: () => void;
+  onPreviewRoute?: (route: RoutePayload | null, label: string) => void;
+} & Pick<WhatIfProps, "assets" | "onFocusAsset">) {
   const impact = result.human_impact;
   const logistics = result.min_logistics;
+  const logisticsPlan = result.logistics_plan ?? null;
   const zone = result.zone_entry;
   const disconnectedCount = impact.strictly_disconnected_villages.length;
   const highlightedVillages =
     disconnectedCount > 0 ? impact.strictly_disconnected_villages : impact.affected_villages;
   const villageCountLabel = disconnectedCount > 0 ? disconnectedCount : impact.affected_villages.length;
+  const p1Count = result.assets.filter((a) => a.priority === "P1").length;
+  const hazardProfile = getGeologicalHazardProfile(result.hazard_type ?? "volcano");
+  const cutSet = new Set(result.cut_asset_ids);
+  const displayRoute =
+    result.primary_sim_route ??
+    zone?.escape_route ??
+    impact.villages.find((v) => v.evacuation_route?.reachable)?.evacuation_route ??
+    impact.villages.find((v) => v.primary_route?.reachable)?.primary_route ??
+    null;
 
   return (
     <section aria-label="Hasil simulasi" className="ui-reveal-enter space-y-3.5">
-      {/* Header Hasil + Tombol Ubah Skenario */}
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-[11px] font-medium text-slate-500">Hasil Simulasi</p>
-          <h3 className="truncate text-sm font-semibold text-slate-900">{scenarios[result.scenario]}</h3>
+      {/* Header Hasil + Konteks Bencana & Wilayah */}
+      <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3.5">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-semibold text-slate-800">
+                <HazardPillarIcon type={hazardProfile.type} className="h-3 w-3 text-slate-600" />
+                <span>{hazardProfile.label}</span>
+              </span>
+              {result.analysis_mode && (
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                  {result.analysis_mode === "full_graph" ? "Graf Jalan Penuh" : "Radius Bahaya MAGMA"}
+                </span>
+              )}
+            </div>
+            <h3 className="text-sm font-semibold leading-snug text-slate-900">
+              {result.scenario_label || scenarios[result.scenario]}
+            </h3>
+            {result.scenario_summary && (
+              <p className="text-[11.5px] leading-relaxed text-slate-600">{result.scenario_summary}</p>
+            )}
+          </div>
         </div>
-        {onEditScenario && (
-          <button
-            type="button"
-            onClick={onEditScenario}
-            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-950"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
-            <span>Ubah Skenario</span>
-          </button>
+
+        {result.cut_asset_ids.length > 0 && (
+          <p className="border-t border-slate-100 pt-2 text-[11.5px] text-slate-600">
+            <span className="font-semibold text-slate-900">Ruas disimulasikan putus: </span>
+            {result.cut_asset_ids.map((id) => bridgeLabel(id, assets)).join(", ")}
+          </p>
         )}
+
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          {onPreviewRoute && displayRoute?.reachable && (
+            <button
+              type="button"
+              onClick={() => onPreviewRoute(displayRoute, result.scenario_label || scenarios[result.scenario])}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-[11.5px] font-semibold text-white transition-colors hover:bg-slate-800"
+            >
+              <Route className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+              <span>Tampilkan Dampak di Peta</span>
+            </button>
+          )}
+          {onEditScenario && (
+            <button
+              type="button"
+              onClick={onEditScenario}
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11.5px] font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-950"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+              <span>Ubah Skenario</span>
+            </button>
+          )}
+          {onResetSimulation && (
+            <button
+              type="button"
+              onClick={onResetSimulation}
+              className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[11.5px] font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800"
+            >
+              <RotateCcw className="h-3 w-3" strokeWidth={2} aria-hidden="true" />
+              <span>Tutup</span>
+            </button>
+          )}
+        </div>
       </div>
 
-      {result.cut_asset_ids.length > 0 && (
-        <p className="text-[11.5px] text-slate-600">
-          <span className="font-medium text-slate-900">Ruas ditutup: </span>
-          {result.cut_asset_ids.map((id) => bridgeLabel(id, assets)).join(", ")}
-        </p>
-      )}
-
-      {/* 2 KPI Utama (Grid 2 Kolom Bersih, Background Putih, Border Tipis) */}
-      <div className="grid grid-cols-2 gap-2.5">
+      {/* Grid 2×2 KPI Utama */}
+      <div className="grid grid-cols-2 gap-2">
         <div className="rounded-xl border border-slate-200 bg-white p-3">
-          <span className="block text-[11px] font-medium text-slate-500">Warga Terisolasi</span>
-          <p className="mt-1 text-xl font-bold tracking-tight text-slate-900 tabular-nums">
+          <span className="block text-[11px] font-medium text-slate-500">Warga Terisolasi / Terdampak</span>
+          <p className="mt-1 text-lg font-bold tracking-tight text-slate-900 tabular-nums">
             {number.format(impact.isolated_population_estimate)}{" "}
             <span className="text-xs font-normal text-slate-500">jiwa</span>
           </p>
@@ -160,10 +332,10 @@ export function WhatIfResults({
 
         <div className="rounded-xl border border-slate-200 bg-white p-3">
           <span className="block text-[11px] font-medium text-slate-500">
-            {disconnectedCount > 0 ? "Desa Terputus" : "Desa Terdampak"}
+            {disconnectedCount > 0 ? "Desa Terputus Total" : "Desa / Titik Terdampak"}
           </span>
           <p
-            className={`mt-1 text-xl font-bold tracking-tight tabular-nums ${
+            className={`mt-1 text-lg font-bold tracking-tight tabular-nums ${
               disconnectedCount > 0
                 ? "text-red-600"
                 : villageCountLabel > 0
@@ -172,12 +344,35 @@ export function WhatIfResults({
             }`}
           >
             {villageCountLabel}{" "}
-            <span className="text-xs font-normal text-slate-500">desa</span>
+            <span className="text-xs font-normal text-slate-500">lokasi</span>
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-3">
+          <span className="block text-[11px] font-medium text-slate-500">Tambahan Jarak Maks</span>
+          <p className="mt-1 text-lg font-bold tracking-tight text-slate-900 tabular-nums">
+            {impact.max_detour_km > 0 ? (
+              <>
+                +{number.format(impact.max_detour_km)}{" "}
+                <span className="text-xs font-normal text-slate-500">km</span>
+              </>
+            ) : disconnectedCount > 0 ? (
+              <span className="text-sm font-semibold text-red-600">Tanpa akses</span>
+            ) : (
+              <span className="text-sm font-semibold text-emerald-600">Terbuka</span>
+            )}
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-3">
+          <span className="block text-[11px] font-medium text-slate-500">Aset Prioritas P1</span>
+          <p className={`mt-1 text-lg font-bold tracking-tight tabular-nums ${p1Count > 0 ? "text-red-600" : "text-slate-900"}`}>
+            {p1Count} <span className="text-xs font-normal text-slate-500">aset P1</span>
           </p>
         </div>
       </div>
 
-      {/* 1 Baris Nama Desa + Status Jarak (Nol "0 km" Membingungkan) */}
+      {/* Ringkasan Desa & Keterangan Acuan Graf */}
       <div className="space-y-1 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs">
         <p className="font-medium text-slate-900">
           {highlightedVillages.length > 0
@@ -204,7 +399,26 @@ export function WhatIfResults({
         </p>
       </div>
 
-      {/* Uji Masuk Zona (khusus skenario zone_entry_semeru) */}
+      {/* 3 Langkah Aksi Prioritas Posko (Deterministik sesuai Jenis Bencana) */}
+      {result.action_checklist && result.action_checklist.length > 0 && (
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5">
+          <h4 className="text-xs font-semibold text-slate-900">
+            Rekomendasi Langkah Latihan Posko ({hazardProfile.shortLabel})
+          </h4>
+          <ol className="mt-2 space-y-2 text-[11.5px] leading-relaxed text-slate-700">
+            {result.action_checklist.map((step, idx) => (
+              <li key={idx} className="flex items-start gap-2">
+                <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[10px] font-bold text-white tabular-nums">
+                  {idx + 1}
+                </span>
+                <span>{step}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+
+      {/* Uji Masuk Zona (khusus skenario zone_entry / tsunami) */}
       {zone && (
         <div className="space-y-1 rounded-xl border border-slate-200 bg-white p-3 text-xs">
           <p className="font-semibold text-slate-900">
@@ -223,45 +437,63 @@ export function WhatIfResults({
         </div>
       )}
 
-      {/* Aset Prioritas Terdampak (Top 5, Flat List 1 Baris per Aset) */}
+      {/* Aset Prioritas Terdampak (Top 5, Bisa Diklik untuk Fokus Peta) */}
       {result.assets.length > 0 && (
         <div className="rounded-xl border border-slate-200 bg-white">
           <div className="flex items-center justify-between border-b border-slate-100 px-3.5 py-2.5">
             <h4 className="text-xs font-semibold text-slate-900">Aset Prioritas Terdampak (Top 5)</h4>
-            <span className="text-[10.5px] text-slate-500">Skor simulasi</span>
+            <span className="text-[10.5px] text-slate-500">Klik untuk fokus peta</span>
           </div>
           <ol className="divide-y divide-slate-100 text-xs">
-            {result.assets.slice(0, 5).map((asset) => (
-              <li key={asset.asset_id} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-                <span className="min-w-0 truncate font-medium text-slate-900">{asset.name}</span>
-                <span
-                  className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${scorePillClasses(
-                    asset.priority,
-                  )}`}
-                >
-                  {asset.priority === "P1" && (
-                    <span className="h-1.5 w-1.5 rounded-full bg-red-600" aria-hidden="true" />
-                  )}
-                  {asset.priority === "P2" && (
-                    <span className="h-1.5 w-1.5 rounded-full bg-amber-600" aria-hidden="true" />
-                  )}
-                  <span>
-                    {asset.priority} · {number.format(asset.total_score)}
-                  </span>
-                </span>
-              </li>
-            ))}
+            {result.assets.slice(0, 5).map((asset) => {
+              const isCut = cutSet.has(asset.asset_id);
+              return (
+                <li key={asset.asset_id}>
+                  <button
+                    type="button"
+                    onClick={() => onFocusAsset?.(asset)}
+                    disabled={!onFocusAsset}
+                    className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-slate-50 disabled:cursor-default disabled:hover:bg-white"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium text-slate-900">{asset.name}</p>
+                      <p className="mt-0.5 text-[10.5px] text-slate-500">
+                        {sectorShortLabel(asset.sector)}
+                        {isCut ? " · Ditutup (Simulasi)" : ""}
+                      </p>
+                    </div>
+                    <span
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${scorePillClasses(
+                        asset.priority,
+                      )}`}
+                    >
+                      {asset.priority === "P1" && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-red-600" aria-hidden="true" />
+                      )}
+                      {asset.priority === "P2" && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-amber-600" aria-hidden="true" />
+                      )}
+                      <span>
+                        {asset.priority} · {number.format(asset.total_score)}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
           </ol>
         </div>
       )}
 
-      {/* Rincian Rute & Estimasi Logistik (1 Accordion Tertutup Default) */}
-      <details className="group rounded-xl border border-slate-200 bg-white">
+      {/* Estimasi Logistik Latihan sesuai Jenis Bencana (Sphere / BNPB) */}
+      <details open className="group rounded-xl border border-slate-200 bg-white">
         <summary
           className={`flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-semibold text-slate-900 ${focus}`}
         >
           <span className="tabular-nums">
-            Lihat rincian rute {impact.villages.length} desa &amp; estimasi logistik
+            {logisticsPlan
+              ? `Kebutuhan Logistik Simulasi (${logisticsPlan.durationDays} Hari · ${logisticsPlan.hazardLabel})`
+              : "Estimasi Kebutuhan Minimum Awal"}
           </span>
           <ChevronDown
             className="h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-150 group-open:rotate-180"
@@ -271,64 +503,167 @@ export function WhatIfResults({
         </summary>
 
         <div className="space-y-3 border-t border-slate-100 px-3.5 py-3 text-xs">
-          {/* Estimasi Logistik Minimum */}
-          <div className="space-y-1.5">
-            <h5 className="text-[11px] font-semibold text-slate-500">Estimasi kebutuhan minimum awal</h5>
-            <dl className="grid grid-cols-3 gap-2">
-              <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-2">
-                <dt className="text-[10.5px] text-slate-500">Air bersih</dt>
-                <dd className="mt-0.5 font-semibold text-slate-900 tabular-nums">
-                  {number.format(logistics.air_bersih_liter_per_hari)} L/h
-                </dd>
+          {logisticsPlan ? (
+            <>
+              <p className="text-[11px] text-slate-500 tabular-nums">
+                Basis latihan: {number.format(logisticsPlan.evacueeCount)} jiwa pengungsi (30% populasi terdampak · bukan data aktual posko).
+              </p>
+              <div className="space-y-1.5">
+                <p className="text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">
+                  Kebutuhan Dasar (Standar Sphere / BNPB)
+                </p>
+                <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-slate-50/50">
+                  {logisticsPlan.coreItems.map((item) => (
+                    <li key={item.key} className="flex items-baseline justify-between gap-2 px-2.5 py-2">
+                      <div className="min-w-0">
+                        <p className="font-medium text-slate-900">{item.label}</p>
+                        <p className="text-[10.5px] text-slate-500 tabular-nums">{item.formula}</p>
+                      </div>
+                      <span className="shrink-0 font-semibold text-slate-900 tabular-nums">
+                        {number.format(item.quantity)} {item.unit}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-2">
-                <dt className="text-[10.5px] text-slate-500">Masker VONA</dt>
-                <dd className="mt-0.5 font-semibold text-slate-900 tabular-nums">
-                  {number.format(logistics.masker_abu_vulkanik)} unit
-                </dd>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-2">
-                <dt className="text-[10.5px] text-slate-500">Posko 30%</dt>
-                <dd className="mt-0.5 font-semibold text-slate-900 tabular-nums">
-                  {number.format(logistics.estimasi_kapasitas_posko)} jiwa
-                </dd>
-              </div>
-            </dl>
-            <p className="text-[11px] text-slate-500">{logistics.catatan}</p>
-          </div>
-
-          {/* Rincian Rute per Desa */}
-          {impact.villages.length > 0 && (
-            <div className="space-y-1.5 border-t border-slate-100 pt-2.5">
-              <h5 className="text-[11px] font-semibold text-slate-500">Rincian rute desa dalam model</h5>
-              <ul className="divide-y divide-slate-100">
-                {impact.villages.map((village) => (
-                  <li key={village.name} className="space-y-0.5 py-2 first:pt-0 last:pb-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-slate-900">{village.name}</span>
-                      <span className="text-[11px] text-slate-500">{villageStatuses[village.status]}</span>
-                    </div>
-                    <p className="text-[11px] text-slate-600 tabular-nums">
-                      Koridor: {routeLabel(village.primary_route)}
-                    </p>
-                    <p className="text-[11px] text-slate-500 tabular-nums">
-                      Faskes: {routeLabel(village.evacuation_route)}
-                    </p>
-                  </li>
-                ))}
-              </ul>
+              {logisticsPlan.hazardSpecificItems.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">
+                    Paket Khusus {hazardProfile.label}
+                  </p>
+                  <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
+                    {logisticsPlan.hazardSpecificItems.map((item) => (
+                      <li key={item.key} className="flex items-baseline justify-between gap-2 px-2.5 py-2">
+                        <div className="min-w-0">
+                          <p className="font-medium text-slate-900">{item.label}</p>
+                          <p className="text-[10.5px] text-slate-500 tabular-nums">{item.formula}</p>
+                        </div>
+                        <span className="shrink-0 font-semibold text-slate-900 tabular-nums">
+                          {number.format(item.quantity)} {item.unit}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {logisticsPlan.advisoryNote && (
+                <p className="rounded-md border-l-2 border-amber-600 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-700">
+                  {logisticsPlan.advisoryNote}
+                </p>
+              )}
+            </>
+          ) : (
+            <div className="space-y-1.5">
+              <dl className="grid grid-cols-3 gap-2">
+                <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-2">
+                  <dt className="text-[10.5px] text-slate-500">Air bersih</dt>
+                  <dd className="mt-0.5 font-semibold text-slate-900 tabular-nums">
+                    {number.format(logistics.air_bersih_liter_per_hari)} L/h
+                  </dd>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-2">
+                  <dt className="text-[10.5px] text-slate-500">Masker VONA</dt>
+                  <dd className="mt-0.5 font-semibold text-slate-900 tabular-nums">
+                    {number.format(logistics.masker_abu_vulkanik)} unit
+                  </dd>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-2">
+                  <dt className="text-[10.5px] text-slate-500">Posko 30%</dt>
+                  <dd className="mt-0.5 font-semibold text-slate-900 tabular-nums">
+                    {number.format(logistics.estimasi_kapasitas_posko)} jiwa
+                  </dd>
+                </div>
+              </dl>
+              <p className="text-[11px] text-slate-500">{logistics.catatan}</p>
             </div>
           )}
         </div>
       </details>
+
+      {/* Rincian Rute per Desa / Titik (Accordion Tertutup Default) */}
+      {impact.villages.length > 0 && (
+        <details className="group rounded-xl border border-slate-200 bg-white">
+          <summary
+            className={`flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-semibold text-slate-900 ${focus}`}
+          >
+            <span className="tabular-nums">
+              Lihat rincian rute {impact.villages.length} desa / titik dalam model
+            </span>
+            <ChevronDown
+              className="h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-150 group-open:rotate-180"
+              strokeWidth={2}
+              aria-hidden="true"
+            />
+          </summary>
+
+          <div className="border-t border-slate-100 px-3.5 py-3 text-xs">
+            <ul className="divide-y divide-slate-100">
+              {impact.villages.map((village) => {
+                const clickableRoute = village.evacuation_route?.reachable
+                  ? village.evacuation_route
+                  : village.primary_route?.reachable
+                    ? village.primary_route
+                    : null;
+                return (
+                  <li key={village.name} className="space-y-1 py-2 first:pt-0 last:pb-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-900">{village.name}</span>
+                      <span
+                        className={`text-[11px] font-medium ${
+                          village.status === "strictly_disconnected"
+                            ? "text-red-600"
+                            : village.status === "corridor_isolated"
+                              ? "text-amber-700"
+                              : "text-slate-500"
+                        }`}
+                      >
+                        {villageStatuses[village.status]}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 tabular-nums">
+                      Koridor: {routeLabel(village.primary_route)}
+                    </p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[11px] text-slate-500 tabular-nums">
+                        Faskes / Evakuasi: {routeLabel(village.evacuation_route)}
+                      </p>
+                      {onPreviewRoute && clickableRoute && (
+                        <button
+                          type="button"
+                          onClick={() => onPreviewRoute(clickableRoute, `Rute simulasi ${village.name}`)}
+                          className="shrink-0 text-[11px] font-semibold text-slate-800 underline decoration-slate-300 underline-offset-2 hover:text-slate-950"
+                        >
+                          Lihat rute
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </details>
+      )}
     </section>
   );
 }
 
-export function WhatIfPanel({ assets, activeHotspot, hotspotAssets, onJumpToFullGraph }: WhatIfProps) {
+export function WhatIfPanel({
+  assets,
+  activeHotspot,
+  nationalHotspots,
+  hotspotAssets,
+  onSelectRegion,
+  onJumpToFullGraph,
+  onFocusAsset,
+  onSimulationPreview,
+  onClearSimulationPreview,
+}: WhatIfProps) {
   const selectId = useId();
+  const regionSelectId = useId();
   const topRef = useRef<HTMLDivElement>(null);
   const [scenario, setScenario] = useState<Scenario>("bridge_cut");
+  const [durationDays, setDurationDays] = useState<LogisticsDurationDays>(3);
   const [cuts, setCuts] = useState<string[]>(["bridge_gladak_perak"]);
   const [syncedHotspotId, setSyncedHotspotId] = useState<string | null>(null);
   const [result, setResult] = useState<WhatIfResultData | null>(null);
@@ -357,47 +692,91 @@ export function WhatIfPanel({ assets, activeHotspot, hotspotAssets, onJumpToFull
     }
   }
 
+  const activePillar = scenarioToPillar(scenario, activeHotspot?.hazard_type ?? null);
+  const activePillarProfile = getGeologicalHazardProfile(activePillar);
+
   const selectableBridges: Array<{ id: string; label: string }> = activeHotspot
     ? regionalBridges.map((b) => ({ id: b.asset_id, label: b.name }))
     : bridgeOptions.map((id) => ({ id, label: bridgeLabel(id, assets) }));
   const allCombinedAssets = activeHotspot ? [...(hotspotAssets ?? []), ...(assets ?? [])] : assets;
-  const activeHazardProfile = activeHotspot ? getGeologicalHazardProfile(activeHotspot.hazard_type) : null;
+
+  const groupedRegions = useMemo(() => {
+    const list = nationalHotspots ?? [];
+    return {
+      volcanoes: list.filter((h) => h.hazard_type === "volcano"),
+      quakes: list.filter((h) => h.hazard_type === "quake" || h.hazard_type === "tsunami"),
+      landslides: list.filter((h) => h.hazard_type === "landslide"),
+    };
+  }, [nationalHotspots]);
+
   const contextualScenarioOptions: SelectOption<Scenario>[] = activeHotspot
     ? [
         {
           value: "bridge_cut",
-          label: `Putus akses jembatan · ${activeHotspot.name}`,
-          description: `Uji isolasi rute & pengalihan jika jembatan utama sekitar ${activeHotspot.name} ditutup`,
+          label: `Gunung Api · Putus akses jembatan (${activeHotspot.name})`,
+          description: `Uji isolasi rute & pengalihan jika jembatan arteri sekitar ${activeHotspot.name} ditutup`,
         },
         {
           value: "vona_red_west",
-          label: "VONA RED, sebaran abu vulkanik",
-          description: "Uji dampak abu vulkanik terhadap bandara, stasiun, & jalur evakuasi",
+          label: `Gunung Api · VONA RED & sebaran abu (${activeHotspot.name})`,
+          description: "Uji dampak abu vulkanik terhadap bandara, stasiun, faskes & kebutuhan masker N95",
         },
         {
           value: "quake_m65",
-          label: "Gempa M 6,5 & Risiko Tsunami",
-          description: `Uji guncangan gempa kuat & evakuasi pesisir/dataran tinggi wilayah ${activeHotspot.name}`,
+          label: `Gempa Bumi · Guncangan kuat M 6,5 (${activeHotspot.name})`,
+          description: `Uji inspeksi struktur jembatan, RS trauma & gardu PLN wilayah ${activeHotspot.name}`,
+        },
+        {
+          value: "tsunami_coastal",
+          label: `Tsunami · Risiko Tsunami & evakuasi pesisir ke TEA (${activeHotspot.name})`,
+          description: `Uji Risiko Tsunami, koridor pesisir ke dataran tinggi (TEA) & logistik darurat`,
         },
         {
           value: "landslide_piket_nol",
-          label: `Gerakan Tanah / Longsor · ${activeHotspot.name}`,
-          description: `Uji longsor lereng & pemutusan jalan saat hujan deras di ${activeHotspot.name}`,
+          label: `Gerakan Tanah · Longsor lereng hujan deras (${activeHotspot.name})`,
+          description: `Uji longsor lereng & pemutusan jalan saat hujan deras (+22 mm/j) di ${activeHotspot.name}`,
         },
         {
           value: "zone_entry_semeru",
-          label: `Uji masuk zona bahaya · ${activeHotspot.name}`,
-          description: `Uji alarm zona bahaya & rute keluar menuju ${activeHazardProfile?.shelterRole ?? "posko aman"}`,
+          label: `Uji Masuk Zona · Alarm & rute keluar (${activeHotspot.name})`,
+          description: `Uji deteksi masuk zona inti & rute keluar menuju ${getGeologicalHazardProfile(activeHotspot.hazard_type).shelterRole}`,
         },
       ]
     : scenarioOptions;
 
-  useEffect(() => () => request.current?.abort(), []);
+  const showBridgePicker =
+    scenario === "bridge_cut" ||
+    scenario === "quake_m65" ||
+    scenario === "tsunami_coastal" ||
+    scenario === "landslide_piket_nol";
+
+  useEffect(() => () => {
+    request.current?.abort();
+  }, []);
 
   function clearOutput() {
     setResult(null);
     setError(null);
     setViewStep("input");
+    onClearSimulationPreview?.();
+  }
+
+  function handleSelectPillar(pillarId: GeologicalHazardType) {
+    const pillar = HAZARD_PILLARS.find((p) => p.id === pillarId);
+    if (!pillar) return;
+    setScenario(pillar.defaultScenario);
+    clearOutput();
+
+    // If user switches disaster pillar and we have a curated region of that disaster while currently on an unrelated one, keep current region unless they pick one in Langkah 2 (never surprise-jump)
+  }
+
+  function handleRegionDropdownChange(nextValue: string) {
+    clearOutput();
+    if (nextValue === "volcano_SMR") {
+      onSelectRegion?.("volcano_SMR");
+      return;
+    }
+    onSelectRegion?.(nextValue || null);
   }
 
   async function run(event: FormEvent<HTMLFormElement>) {
@@ -411,7 +790,8 @@ export function WhatIfPanel({ assets, activeHotspot, hotspotAssets, onJumpToFull
     try {
       const payload: Record<string, unknown> = {
         scenario,
-        cut_asset_ids: scenario === "bridge_cut" ? cuts : [],
+        cut_asset_ids: showBridgePicker ? cuts : [],
+        duration_days: durationDays,
       };
       if (activeHotspot) {
         payload.hotspot_id = activeHotspot.id;
@@ -436,6 +816,27 @@ export function WhatIfPanel({ assets, activeHotspot, hotspotAssets, onJumpToFull
         setResult(data);
         setViewStep("result");
         topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+
+        // Immediately mirror simulation impacts onto the MapLibre map (cuts + escape/detour route + camera focus)
+        const previewRoute =
+          data.primary_sim_route ??
+          data.zone_entry?.escape_route ??
+          data.human_impact.villages.find((v) => v.evacuation_route?.reachable)?.evacuation_route ??
+          data.human_impact.villages.find((v) => v.primary_route?.reachable)?.primary_route ??
+          null;
+        const topAsset = data.assets[0];
+        const focusPt = activeHotspot
+          ? { lat: activeHotspot.lat, lng: activeHotspot.lng, zoom: 11.4 }
+          : topAsset
+            ? { lat: topAsset.lat, lng: topAsset.lng, zoom: 11.6 }
+            : null;
+        onSimulationPreview?.({
+          cutAssetIds: data.cut_asset_ids,
+          route: previewRoute,
+          focusPoint: focusPt,
+          label: data.scenario_label || scenarios[data.scenario],
+          collapseSheet: false,
+        });
       }
     } catch (failure) {
       if (!controller.signal.aborted) {
@@ -449,7 +850,7 @@ export function WhatIfPanel({ assets, activeHotspot, hotspotAssets, onJumpToFull
 
   return (
     <div ref={topRef} className="space-y-3.5 bg-white px-4 pt-3 pb-16 sm:px-5">
-      {/* 1 Strip Peringatan Tipis & Rapi (Patuh Pasal 8 C.5, nol banner kuning raksasa bertumpuk) */}
+      {/* 1 Strip Peringatan Tipis & Wajib (Patuh Pasal 8 C.5) */}
       <p
         role="status"
         className="rounded-md border-l-2 border-amber-600 bg-slate-50 px-3 py-2 text-[11px] leading-snug text-slate-700"
@@ -459,36 +860,6 @@ export function WhatIfPanel({ assets, activeHotspot, hotspotAssets, onJumpToFull
         </span>
         {" · "}Tidak mengubah data operasional live.
       </p>
-
-      {/* Konteks model wilayah non-graf-penuh + 1 tombol pintasan ke Koridor Graf Penuh (G. Semeru) */}
-      {activeHotspot && (
-        <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50/75 px-3 py-2.5 text-xs text-slate-700">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0 space-y-0.5">
-              <p className="leading-snug">
-                <span className="font-semibold text-slate-900">{activeHotspot.name}</span> ·{" "}
-                <span className="font-medium text-slate-700">{activeHazardProfile?.operationalFocus}</span>{" "}
-                (model <span className="font-medium text-slate-900">Radius Bahaya MAGMA</span>).
-              </p>
-              <p className="text-[11px] text-slate-500">
-                {activeHazardProfile?.evacuationGuidance}
-              </p>
-            </div>
-            <span className="shrink-0 rounded-full bg-slate-200/80 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
-              {activeHazardProfile?.shortLabel ?? "MAGMA"}
-            </span>
-          </div>
-          {onJumpToFullGraph && (
-            <button
-              type="button"
-              onClick={onJumpToFullGraph}
-              className="inline-flex min-h-9 w-full items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-[11.5px] font-semibold text-slate-900 transition-colors hover:bg-slate-100"
-            >
-              Coba Simulasi di Koridor Graf Penuh (G. Semeru)
-            </button>
-          )}
-        </div>
-      )}
 
       {error && (
         <p
@@ -504,47 +875,234 @@ export function WhatIfPanel({ assets, activeHotspot, hotspotAssets, onJumpToFull
           result={result}
           assets={allCombinedAssets}
           onEditScenario={() => setViewStep("input")}
+          onResetSimulation={clearOutput}
+          onFocusAsset={onFocusAsset}
+          onPreviewRoute={(route, label) =>
+            onSimulationPreview?.({
+              cutAssetIds: result.cut_asset_ids,
+              route,
+              focusPoint: activeHotspot
+                ? { lat: activeHotspot.lat, lng: activeHotspot.lng, zoom: 11.4 }
+                : result.assets[0]
+                  ? { lat: result.assets[0].lat, lng: result.assets[0].lng, zoom: 11.6 }
+                  : null,
+              label,
+              collapseSheet: true,
+            })
+          }
         />
       ) : (
         <form onSubmit={run} className="space-y-4">
           <header className="space-y-0.5">
             <h2 className="text-sm font-semibold tracking-[-0.01em] text-slate-900">
-              {activeHotspot
-                ? `Simulasi Dampak · ${activeHotspot.name}`
-                : "Simulasi Dampak Jalur Putus"}
+              Latihan Simulasi Posko (4 Bencana Geologi)
             </h2>
             <p className="text-xs leading-relaxed text-slate-500">
-              {activeHotspot
-                ? `Pilih jembatan/ruas sekitar ${activeHotspot.name} yang diasumsikan putus untuk menghitung dampak posko dan kebutuhan logistik.`
-                : "Pilih jembatan/ruas yang diasumsikan putus untuk menghitung desa terisolasi dan kebutuhan pengungsian."}
+              Pilih jenis bencana, wilayah di seluruh Indonesia, dan ruas yang diasumsikan terganggu untuk memetakan prioritas P1, rute pengalihan, dan logistik latihan.
             </p>
           </header>
 
-          {/* Dropdown Skenario Compact */}
-          <div className="space-y-1.5">
-            <label htmlFor={selectId} className="block text-xs font-medium text-slate-700">
-              Skenario
-            </label>
-            <Select
-              id={selectId}
-              value={scenario}
-              options={contextualScenarioOptions}
-              disabled={busy}
-              ariaLabel="Skenario simulasi"
-              onValueChange={(next) => {
-                setScenario(next);
-                clearOutput();
-              }}
-            />
+          {/* LANGKAH 1: PILIH 1 DARI 4 BENCANA GEOLOGI */}
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[10.5px] font-bold text-white tabular-nums">
+                1
+              </span>
+              <span className="text-xs font-semibold text-slate-900">Pilih Jenis Bencana</span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2" role="group" aria-label="Pilih jenis bencana simulasi">
+              {HAZARD_PILLARS.map((pillar) => {
+                const selected = activePillar === pillar.id;
+                return (
+                  <button
+                    key={pillar.id}
+                    type="button"
+                    disabled={busy}
+                    aria-pressed={selected}
+                    onClick={() => handleSelectPillar(pillar.id)}
+                    className={`flex min-h-12 flex-col items-start justify-center rounded-xl border px-3 py-2 text-left transition-colors ${focus} ${
+                      selected
+                        ? "border-slate-900 bg-slate-900 text-white"
+                        : "border-slate-200 bg-white text-slate-800 hover:bg-slate-50"
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${selected ? "bg-white" : pillar.accentDot}`}
+                        aria-hidden="true"
+                      />
+                      <HazardPillarIcon
+                        type={pillar.id}
+                        className={`h-3.5 w-3.5 ${selected ? "text-white" : "text-slate-500"}`}
+                      />
+                      <span className="text-xs font-semibold">{pillar.label}</span>
+                    </div>
+                    <span className={`mt-0.5 text-[10.5px] ${selected ? "text-slate-300" : "text-slate-500"}`}>
+                      {pillar.subtitle}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="rounded-lg border border-slate-200 bg-slate-50/75 px-3 py-2 text-[11px] leading-snug text-slate-600">
+              <span className="font-semibold text-slate-900">{activePillarProfile.operationalFocus}: </span>
+              {activePillarProfile.evacuationGuidance}
+            </p>
           </div>
 
-          {/* Daftar Ruas/Jembatan Ditutup — Compact divide-y List (sama rata untuk Semeru & seluruh hotspot nasional) */}
-          {scenario === "bridge_cut" && (
+          {/* LANGKAH 2: WILAYAH, SKENARIO & DURASI LOGISTIK */}
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[10.5px] font-bold text-white tabular-nums">
+                2
+              </span>
+              <span className="text-xs font-semibold text-slate-900">Wilayah &amp; Parameter Skenario</span>
+            </div>
+
+            {nationalHotspots && nationalHotspots.length > 0 && onSelectRegion ? (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor={regionSelectId} className="text-xs font-medium text-slate-700">
+                    Wilayah Latihan ({nationalHotspots.length + 1} wilayah aktif)
+                  </label>
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                    {activeHotspot ? "Radius Bahaya MAGMA" : "Graf Jalan Penuh"}
+                  </span>
+                </div>
+                <div className="relative">
+                  <MapPin
+                    className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                  <select
+                    id={regionSelectId}
+                    disabled={busy}
+                    value={activeHotspot?.id ?? "volcano_SMR"}
+                    onChange={(e) => handleRegionDropdownChange(e.target.value)}
+                    className={`block min-h-11 w-full rounded-xl border border-slate-200 bg-white py-2 pr-3 pl-8 text-xs font-medium text-slate-900 transition-colors hover:border-slate-300 focus:border-slate-900 focus:outline-none ${focus}`}
+                  >
+                    <optgroup label={`Gunung Api (${groupedRegions.volcanoes.length + 1})`}>
+                      <option value="volcano_SMR">
+                        Koridor Gunung Semeru · Graf Jalan Penuh (40 aset, 10 desa)
+                      </option>
+                      {groupedRegions.volcanoes.map((hs) => (
+                        <option key={hs.id} value={hs.id}>
+                          {hs.name} · {hs.status_text}
+                        </option>
+                      ))}
+                    </optgroup>
+                    {groupedRegions.quakes.length > 0 && (
+                      <optgroup label={`Gempa Bumi & Pesisir Tsunami (${groupedRegions.quakes.length})`}>
+                        {groupedRegions.quakes.map((hs) => (
+                          <option key={hs.id} value={hs.id}>
+                            {hs.name}
+                            {hs.hazard_type === "tsunami" ? " · Pesisir Tsunami" : ""}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    {groupedRegions.landslides.length > 0 && (
+                      <optgroup label={`Gerakan Tanah / Longsor (${groupedRegions.landslides.length})`}>
+                        {groupedRegions.landslides.map((hs) => (
+                          <option key={hs.id} value={hs.id}>
+                            {hs.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                  </select>
+                </div>
+                {activeHotspot && onJumpToFullGraph && (
+                  <button
+                    type="button"
+                    onClick={onJumpToFullGraph}
+                    className="text-[11px] font-medium text-slate-600 underline decoration-slate-300 underline-offset-2 hover:text-slate-950"
+                  >
+                    Coba Simulasi di Koridor Graf Penuh (G. Semeru)
+                  </button>
+                )}
+              </div>
+            ) : activeHotspot ? (
+              <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50/75 px-3 py-2.5 text-xs text-slate-700">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-900">{activeHotspot.name}</span>
+                  <span className="shrink-0 rounded-full bg-slate-200/80 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                    Radius Bahaya MAGMA
+                  </span>
+                </div>
+                {onJumpToFullGraph && (
+                  <button
+                    type="button"
+                    onClick={onJumpToFullGraph}
+                    className="inline-flex min-h-9 w-full items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-[11.5px] font-semibold text-slate-900 transition-colors hover:bg-slate-100"
+                  >
+                    Coba Simulasi di Koridor Graf Penuh (G. Semeru)
+                  </button>
+                )}
+              </div>
+            ) : null}
+
+            {/* Dropdown Skenario Detail */}
+            <div className="space-y-1.5">
+              <label htmlFor={selectId} className="block text-xs font-medium text-slate-700">
+                Detail Skenario
+              </label>
+              <Select
+                id={selectId}
+                value={scenario}
+                options={contextualScenarioOptions}
+                disabled={busy}
+                ariaLabel="Skenario simulasi"
+                onValueChange={(next) => {
+                  setScenario(next);
+                  clearOutput();
+                }}
+              />
+            </div>
+
+            {/* Durasi Kebutuhan Logistik Simulasi */}
+            <div className="space-y-1.5">
+              <span className="block text-xs font-medium text-slate-700">Durasi Perencanaan Logistik</span>
+              <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="Durasi logistik simulasi">
+                {LOGISTICS_DURATION_OPTIONS.map((opt) => {
+                  const active = durationDays === opt.days;
+                  return (
+                    <button
+                      key={opt.days}
+                      type="button"
+                      disabled={busy}
+                      aria-pressed={active}
+                      onClick={() => setDurationDays(opt.days)}
+                      className={`min-h-9 rounded-lg border px-2 text-[11px] font-semibold tabular-nums transition-colors ${focus} ${
+                        active
+                          ? "border-slate-900 bg-slate-900 text-white"
+                          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                      }`}
+                    >
+                      {opt.shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* LANGKAH 3: PILIH RUAS / JEMBATAN DITUTUP */}
+          {showBridgePicker && (
             <fieldset disabled={busy} className="min-w-0 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <legend className="text-xs font-medium text-slate-700">
-                  Pilih Ruas/Jembatan Ditutup
-                </legend>
+                <div className="flex items-center gap-2">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[10.5px] font-bold text-white tabular-nums">
+                    3
+                  </span>
+                  <legend className="text-xs font-semibold text-slate-900">
+                    {scenario === "bridge_cut"
+                      ? "Pilih Ruas/Jembatan Ditutup"
+                      : "Ruas/Jembatan Terdampak (Opsional)"}
+                  </legend>
+                </div>
                 <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 tabular-nums">
                   {cuts.length} dipilih
                 </span>
@@ -574,13 +1132,13 @@ export function WhatIfPanel({ assets, activeHotspot, hotspotAssets, onJumpToFull
                 </div>
               ) : (
                 <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-600">
-                  Simulasi akan menghitung dampak radius bahaya, rute posko, dan kebutuhan logistik wilayah {activeHotspot?.name}.
+                  Simulasi otomatis menilai dampak radius bahaya, rute posko aman, dan logistik wilayah {activeHotspot?.name}.
                 </p>
               )}
             </fieldset>
           )}
 
-          {/* 1 Tombol Hitam Tegas */}
+          {/* Tombol Utama Hitung Dampak */}
           <Button
             type="submit"
             variant="default"
@@ -588,7 +1146,7 @@ export function WhatIfPanel({ assets, activeHotspot, hotspotAssets, onJumpToFull
             className="w-full"
           >
             <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-            <span>{busy ? "Menghitung dampak..." : "Hitung Dampak Simulasi"}</span>
+            <span>{busy ? "Menghitung dampak simulasi..." : "Jalankan Simulasi Dampak"}</span>
           </Button>
         </form>
       )}

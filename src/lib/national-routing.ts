@@ -20,6 +20,16 @@ import type {
   ShelterSupplyRoutePayload,
 } from "@/components/types";
 import type { NationalHotspotDataset, RawHotspotFacilityRecord, RawHotspotRecord } from "./national-facilities";
+import {
+  buildWhatIfNarrative,
+  resolveScenarioHazardType,
+  type WhatIfScenarioId,
+} from "./hazard-profiles";
+import {
+  computeDisasterLogistics,
+  type LogisticsDurationDays,
+  type LogisticsPlanResult,
+} from "./logistics-engine";
 import { haversineKmPure } from "./national-hazards";
 import { classifyPriority, computeMinLogistics } from "./scoring-engine";
 
@@ -925,15 +935,23 @@ export function analyzeNationalFacilityRouteAndImpact(
 }
 
 /**
- * Deterministic What-If simulation for ANY active national hotspot outside Semeru.
+ * Deterministic 4-Disaster What-If simulation for ANY active national hotspot outside Semeru.
  */
 export function simulateNationalHotspotWhatIf(
   hotspotId: string,
   cutAssetIds: string[],
   scoredAssets: PriorityAssetItem[],
   allShelters: ShelterItem[],
+  scenario: WhatIfScenarioId = "bridge_cut",
+  durationDays: LogisticsDurationDays = 3,
 ): {
   hotspot: RawHotspotRecord;
+  hazard_type: "volcano" | "earthquake" | "tsunami" | "landslide";
+  region_name: string;
+  analysis_mode: "hazard_radius";
+  scenario_label: string;
+  scenario_summary: string;
+  action_checklist: string[];
   cut_asset_ids: string[];
   assets: PriorityAssetItem[];
   human_impact: {
@@ -949,19 +967,94 @@ export function simulateNationalHotspotWhatIf(
     }[];
   };
   min_logistics: MinLogisticsEstimate;
+  logistics_plan: LogisticsPlanResult;
+  primary_sim_route: RoutePayload | null;
+  zone_entry: {
+    in_hazard_zone: boolean;
+    matched_zones: Array<{ id: string; name: string }>;
+    escape_route: RoutePayload | null;
+  } | null;
 } | null {
   const hotspot = getNationalHotspotRecord(hotspotId);
   if (!hotspot) return null;
 
   const hotspotAssets = scoredAssets.filter((a) => a.hotspot_id === hotspotId);
   const hotspotShelters = allShelters.filter((s) => s.hotspot_id === hotspotId);
-  const cutSet = new Set(cutAssetIds);
+  const zones = getHotspotHazardZones(hotspot);
+  const coreRadiusKm = zones[0]?.radiusKm ?? 5;
+  const resolvedHazard = resolveScenarioHazardType(scenario, hotspot.hazard_type);
 
-  // Boost cut assets and nearby facilities deterministically
+  // If landslide or bridge_cut has no manual cuts selected, auto-cut the nearest arterial bridge in this hotspot
+  const effectiveCuts =
+    cutAssetIds.length > 0
+      ? cutAssetIds
+      : scenario === "landslide_piket_nol" || scenario === "bridge_cut"
+        ? hotspotAssets
+            .filter((a) => a.sector === "pu_bridge")
+            .sort((a, b) => (a.distance_to_hazard_km ?? 99) - (b.distance_to_hazard_km ?? 99))
+            .slice(0, 1)
+            .map((a) => a.asset_id)
+        : [];
+  const cutSet = new Set(effectiveCuts);
+
+  // Deterministic hazard-specific sector & exposure boosts (0% AI/LLM)
   const simulatedAssets: PriorityAssetItem[] = hotspotAssets
     .map((asset) => {
       const isCut = cutSet.has(asset.asset_id);
-      const bonus = isCut ? 14 : cutSet.size > 0 ? Math.min(8, cutSet.size * 4) : 4;
+      const dist = asset.distance_to_hazard_km ?? 10;
+      let bonus = 0;
+
+      if (scenario === "vona_red_west") {
+        bonus =
+          asset.sector === "rail_airport"
+            ? 24
+            : asset.sector === "health_facility"
+              ? 14
+              : asset.sector === "pln_substation"
+                ? 10
+                : asset.sector === "evacuation_point"
+                  ? 8
+                  : 6;
+      } else if (scenario === "quake_m65") {
+        bonus =
+          asset.sector === "health_facility"
+            ? 22
+            : asset.sector === "pu_bridge"
+              ? 18
+              : asset.sector === "pln_substation"
+                ? 16
+                : asset.sector === "rail_airport"
+                  ? 12
+                  : 8;
+        if (isCut) bonus += 12;
+      } else if (scenario === "tsunami_coastal") {
+        bonus =
+          asset.sector === "pu_bridge"
+            ? 22
+            : asset.sector === "rail_airport"
+              ? 20
+              : asset.sector === "evacuation_point"
+                ? 16
+                : asset.sector === "health_facility"
+                  ? 14
+                  : 10;
+        if (isCut) bonus += 12;
+      } else if (scenario === "landslide_piket_nol") {
+        bonus = isCut
+          ? 22
+          : asset.sector === "pu_bridge"
+            ? 16
+            : asset.sector === "pln_substation"
+              ? 12
+              : asset.sector === "health_facility"
+                ? 8
+                : 5;
+      } else if (scenario === "zone_entry_semeru") {
+        bonus = dist <= coreRadiusKm ? 16 : asset.sector === "evacuation_point" ? 12 : 4;
+      } else {
+        bonus = isCut ? 18 : asset.sector === "pu_bridge" ? 10 : cutSet.size > 0 ? Math.min(8, cutSet.size * 4) : 4;
+      }
+
       const total = Math.min(100, asset.total_score + bonus);
       const tier = classifyPriority(total);
       return {
@@ -974,29 +1067,39 @@ export function simulateNationalHotspotWhatIf(
     })
     .sort((a, b) => b.total_score - a.total_score || a.name.localeCompare(b.name));
 
-  // Evaluate shelter & hospital routing under assumed bridge cuts
-  const evac = findHotspotEvacuationRoutes(hotspotId, hotspotShelters, cutAssetIds);
+  // Evaluate shelter & hospital routing under assumed cuts
+  const evac = findHotspotEvacuationRoutes(hotspotId, hotspotShelters, effectiveCuts);
   const baseEvac = findHotspotEvacuationRoutes(hotspotId, hotspotShelters, []);
 
-  // Estimate affected population from actual shelter evacuees + deterministic hotspot severity baseline
+  // Deterministic affected population scaled realistically by scenario severity
   const actualEvacuees = hotspotShelters.reduce((sum, s) => sum + s.current_evacuees, 0);
   const baselineRegionPop =
     hotspot.severity_level >= 4 ? 18_500 : hotspot.severity_level === 3 ? 12_400 : 6_800;
-  const affectedPop = Math.max(actualEvacuees, Math.round(baselineRegionPop * (cutSet.size > 0 ? 0.55 : 0.35)));
+  const scenarioMultiplier =
+    scenario === "tsunami_coastal"
+      ? 0.72
+      : scenario === "quake_m65"
+        ? 0.65
+        : scenario === "vona_red_west"
+          ? 0.58
+          : cutSet.size > 0
+            ? 0.55
+            : 0.35;
+  const affectedPop = Math.max(actualEvacuees, Math.round(baselineRegionPop * scenarioMultiplier));
 
   const hotspotVillages = getNationalHotspotVillages(hotspotId);
   const villageRows =
     hotspotVillages.length > 0
       ? hotspotVillages.map((nv) => {
           const origin = { id: nv.id, lat: nv.lat, lng: nv.lng, label: nv.name };
-          const nvCut = findHotspotEvacuationRoutes(hotspotId, hotspotShelters, cutAssetIds, origin);
+          const nvCut = findHotspotEvacuationRoutes(hotspotId, hotspotShelters, effectiveCuts, origin);
           const reachable = Boolean(nvCut?.shelterRoute?.reachable || nvCut?.hospitalRoute?.reachable);
           const delta = nvCut?.detourDeltaKm ?? 0;
           const status = !reachable
             ? ("strictly_disconnected" as const)
             : delta >= 5
               ? ("corridor_isolated" as const)
-              : delta > 0.5 || cutSet.size > 0 && nv.distance_to_hotspot_km <= 8
+              : delta > 0.5 || (cutSet.size > 0 && nv.distance_to_hotspot_km <= 8)
                 ? ("detour_minor" as const)
                 : ("normal" as const);
           return {
@@ -1007,7 +1110,7 @@ export function simulateNationalHotspotWhatIf(
           };
         })
       : hotspotShelters.map((shelter) => {
-          const supply = findHotspotSupplyRoute(shelter, hotspotShelters, cutAssetIds);
+          const supply = findHotspotSupplyRoute(shelter, hotspotShelters, effectiveCuts);
           const reachable = Boolean(supply?.route?.reachable);
           const delta = supply?.detour_delta_km ?? 0;
           const status = !reachable
@@ -1026,22 +1129,64 @@ export function simulateNationalHotspotWhatIf(
         });
 
   const strictlyDisconnected = villageRows.filter((v) => v.status === "strictly_disconnected").map((v) => v.name);
-  const affectedNames = villageRows
-    .filter((v) => v.status !== "normal")
-    .map((v) => v.name);
+  const affectedNames = villageRows.filter((v) => v.status !== "normal").map((v) => v.name);
   const maxDetour = Math.max(
     evac?.detourDeltaKm ?? 0,
-    ...(villageRows.map((v) =>
+    ...villageRows.map((v) =>
       v.primary_route?.distance_km && baseEvac?.shelterRoute?.distance_km
         ? Math.max(0, Number((v.primary_route.distance_km - baseEvac.shelterRoute.distance_km).toFixed(1)))
         : 0,
-    )),
+    ),
   );
 
-  const minLogistics = computeMinLogistics(affectedPop, hotspot.hazard_type === "volcano");
+  const zoneEntry =
+    scenario === "zone_entry_semeru" || scenario === "tsunami_coastal"
+      ? {
+          in_hazard_zone: true,
+          matched_zones: zones.slice(0, 1).map((z) => ({ id: z.id, name: z.name })),
+          escape_route: evac?.shelterRoute ?? evac?.hospitalRoute ?? null,
+        }
+      : null;
+
+  const minLogistics = computeMinLogistics(affectedPop, resolvedHazard === "volcano");
+  const logisticsPlan = computeDisasterLogistics({
+    hazardType: resolvedHazard,
+    affectedPopulation: affectedPop,
+    durationDays,
+    vonaActive: scenario === "vona_red_west" || resolvedHazard === "volcano",
+  });
+
+  const cutLabels = effectiveCuts.map(
+    (id) => hotspotAssets.find((a) => a.asset_id === id)?.name ?? id,
+  );
+  const p1Count = simulatedAssets.filter((a) => a.priority === "P1").length;
+  const narrative = buildWhatIfNarrative({
+    scenario,
+    hazardType: resolvedHazard,
+    regionName: hotspot.name,
+    cutLabels,
+    topAssetName: simulatedAssets[0]?.name ?? null,
+    p1Count,
+    disconnectedCount: strictlyDisconnected.length,
+    affectedCount: affectedPop,
+    maxDetourKm: Number(maxDetour.toFixed(1)),
+  });
+
+  const primarySimRoute =
+    zoneEntry?.escape_route ??
+    evac?.shelterRoute ??
+    evac?.hospitalRoute ??
+    villageRows.find((v) => v.primary_route?.reachable)?.primary_route ??
+    null;
 
   return {
     hotspot,
+    hazard_type: resolvedHazard,
+    region_name: hotspot.name,
+    analysis_mode: "hazard_radius",
+    scenario_label: narrative.scenarioLabel,
+    scenario_summary: narrative.summary,
+    action_checklist: narrative.checklist,
     cut_asset_ids: [...cutSet],
     assets: simulatedAssets,
     human_impact: {
@@ -1057,6 +1202,9 @@ export function simulateNationalHotspotWhatIf(
       villages: villageRows,
     },
     min_logistics: minLogistics,
+    logistics_plan: logisticsPlan,
+    primary_sim_route: primarySimRoute,
+    zone_entry: zoneEntry,
   };
 }
 

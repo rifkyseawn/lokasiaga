@@ -1,5 +1,13 @@
 export type GeologicalHazardType = "volcano" | "quake" | "tsunami" | "landslide";
 
+export type WhatIfScenarioId =
+  | "bridge_cut"
+  | "vona_red_west"
+  | "quake_m65"
+  | "tsunami_coastal"
+  | "landslide_piket_nol"
+  | "zone_entry_semeru";
+
 export interface GeologicalHazardProfile {
   type: GeologicalHazardType;
   label: string;
@@ -13,7 +21,7 @@ export interface GeologicalHazardProfile {
   zoneOuterColor: string;
   zoneCoreLabel: string;
   zoneOuterLabel: string;
-  defaultWhatIfScenario: "bridge_cut" | "vona_red_west" | "quake_m65" | "landslide_piket_nol";
+  defaultWhatIfScenario: WhatIfScenarioId;
 }
 
 export const GEOLOGICAL_HAZARD_PROFILES: Record<GeologicalHazardType, GeologicalHazardProfile> = {
@@ -63,7 +71,7 @@ export const GEOLOGICAL_HAZARD_PROFILES: Record<GeologicalHazardType, Geological
     zoneOuterColor: "#0369A1",
     zoneCoreLabel: "Zona Waspada Pesisir / Tsunami",
     zoneOuterLabel: "Koridor Evakuasi Dataran Tinggi",
-    defaultWhatIfScenario: "quake_m65",
+    defaultWhatIfScenario: "tsunami_coastal",
   },
   landslide: {
     type: "landslide",
@@ -86,8 +94,134 @@ export const GEOLOGICAL_HAZARD_PROFILES: Record<GeologicalHazardType, Geological
 export function getGeologicalHazardProfile(
   hazardType: GeologicalHazardType | string | null | undefined,
 ): GeologicalHazardProfile {
-  if (hazardType === "quake" || hazardType === "tsunami" || hazardType === "landslide" || hazardType === "volcano") {
+  if (hazardType === "quake" || hazardType === "earthquake") {
+    return GEOLOGICAL_HAZARD_PROFILES.quake;
+  }
+  if (hazardType === "tsunami" || hazardType === "landslide" || hazardType === "volcano") {
     return GEOLOGICAL_HAZARD_PROFILES[hazardType];
   }
   return GEOLOGICAL_HAZARD_PROFILES.volcano;
+}
+
+export function resolveScenarioHazardType(
+  scenario: WhatIfScenarioId,
+  regionHazardType?: GeologicalHazardType | string | null,
+): "volcano" | "earthquake" | "tsunami" | "landslide" {
+  switch (scenario) {
+    case "vona_red_west":
+      return "volcano";
+    case "quake_m65":
+      return "earthquake";
+    case "tsunami_coastal":
+      return "tsunami";
+    case "landslide_piket_nol":
+      return "landslide";
+    case "bridge_cut":
+    case "zone_entry_semeru":
+    default: {
+      if (regionHazardType === "quake" || regionHazardType === "earthquake") return "earthquake";
+      if (regionHazardType === "tsunami") return "tsunami";
+      if (regionHazardType === "landslide") return "landslide";
+      return "volcano";
+    }
+  }
+}
+
+export function buildWhatIfNarrative(params: {
+  scenario: WhatIfScenarioId;
+  hazardType: "volcano" | "earthquake" | "tsunami" | "landslide";
+  regionName: string;
+  cutLabels: string[];
+  topAssetName: string | null;
+  p1Count: number;
+  disconnectedCount: number;
+  affectedCount: number;
+  maxDetourKm: number;
+}): {
+  scenarioLabel: string;
+  summary: string;
+  checklist: string[];
+} {
+  const { scenario, hazardType, regionName, cutLabels, topAssetName, p1Count, disconnectedCount, affectedCount, maxDetourKm } = params;
+  const profile = getGeologicalHazardProfile(hazardType);
+  const topTarget = topAssetName ?? `aset P1 utama wilayah ${regionName}`;
+  const cutSummary = cutLabels.length > 0 ? cutLabels.join(", ") : "koridor utama";
+
+  if (scenario === "vona_red_west") {
+    return {
+      scenarioLabel: `Gunung Api · VONA RED & Sebaran Abu (${regionName})`,
+      summary: `Simulasi eskalasi abu vulkanik VONA RED di ${regionName}: paparan abu meningkatkan urgensi bandara/stasiun, faskes, dan masker N95.`,
+      checklist: [
+        `Inspeksi segera dampak abu pada ${topTarget} dan ${p1Count} aset prioritas P1 lintas koridor.`,
+        `Koordinasikan peringatan operasional penerbangan/transportasi dan kesiapan IGD gangguan pernapasan di sekitar ${regionName}.`,
+        `Siapkan distribusi masker N95 & kacamata pelindung abu ke ${profile.shelterRole} untuk estimasi ${affectedCount.toLocaleString("id-ID")} warga terdampak.`,
+      ],
+    };
+  }
+
+  if (scenario === "quake_m65" || hazardType === "earthquake") {
+    return {
+      scenarioLabel: `Gempa Bumi · Guncangan Kuat M 6,5+ (${regionName})`,
+      summary: `Simulasi guncangan gempa kuat M 6,5 di ${regionName}${cutLabels.length > 0 ? ` dengan penutupan ${cutSummary}` : ""}: fokus cek struktur jembatan, RS trauma, dan gardu PLN.`,
+      checklist: [
+        `Kerahkan tim inspeksi struktur cepat ke ${topTarget} (total ${p1Count} aset P1: RS rujukan, jembatan arteri, dan gardu PLN).`,
+        disconnectedCount > 0
+          ? `Aktifkan jalur suplai darurat untuk ${disconnectedCount} desa/titik yang aksesnya terputus dalam model.`
+          : `Buka ${profile.shelterRole} di ruang terbuka aman jauh dari bangunan retak (tambahan jarak maks +${maxDetourKm.toFixed(1)} km).`,
+        `Siapkan paket logistik pasca-gempa (tenda keluarga, selimut, P3K/trauma kit, hygiene kit) di posko penampung.`,
+      ],
+    };
+  }
+
+  if (scenario === "tsunami_coastal" || hazardType === "tsunami") {
+    return {
+      scenarioLabel: `Tsunami · Evakuasi Pesisir ke Dataran Tinggi / TEA (${regionName})`,
+      summary: `Simulasi ancaman tsunami pesisir di ${regionName}${cutLabels.length > 0 ? ` dengan hambatan ${cutSummary}` : ""}: wajib evakuasi cepat menjauhi garis pantai menuju TEA dataran tinggi.`,
+      checklist: [
+        `Amankan kelancaran koridor naik menuju ${profile.shelterRole} dan cek jembatan pesisir kritis (${topTarget}).`,
+        disconnectedCount > 0
+          ? `Siapkan evakuasi vertikal/jalur darurat bagi ${disconnectedCount} titik pesisir yang koridor keluarnya terputus.`
+          : `Kosongkan zona pantai/muara sungai dan arahkan warga mengikuti rute aman menjauh dari pesisir (${p1Count} aset P1 dipantau).`,
+        `Prioritaskan logistik tanggap tsunami: pakaian kering, selimut, air minum darurat siap konsumsi, dan P3K di lokasi dataran tinggi.`,
+      ],
+    };
+  }
+
+  if (scenario === "landslide_piket_nol" || hazardType === "landslide") {
+    return {
+      scenarioLabel: `Gerakan Tanah / Longsor · Hujan Lebat (${regionName})`,
+      summary: `Simulasi hujan deras (+22 mm/jam) pemicu longsor lereng di ${regionName}${cutLabels.length > 0 ? ` yang memutus ${cutSummary}` : ""}: cek tebing, jalur arteri, dan relokasi area datar.`,
+      checklist: [
+        `Tutup sementara ruas lereng rawan (${cutSummary}) dan prioritaskan inspeksi teknis di ${topTarget} (${p1Count} aset P1).`,
+        disconnectedCount > 0
+          ? `Mobilisasi alat berat/jalur memutar untuk membuka kembali isolasi ${disconnectedCount} desa/titik terdampak.`
+          : `Alihkan lalu lintas & ambulans melalui koridor stabil (tambahan jarak maks +${maxDetourKm.toFixed(1)} km).`,
+        `Siapkan terpal penutup retakan mahkota lereng, selimut, dan perlengkapan evakuasi ringan di ${profile.shelterRole}.`,
+      ],
+    };
+  }
+
+  if (scenario === "zone_entry_semeru") {
+    return {
+      scenarioLabel: `Uji Masuk Zona Rawan & Rute Evakuasi (${regionName})`,
+      summary: `Simulasi deteksi posisi di dalam zona inti bahaya ${regionName} untuk menguji alarm geofence dan rute keluar menuju ${profile.shelterRole}.`,
+      checklist: [
+        `Pastikan rute keluar dari zona inti menuju ${profile.shelterRole} bebas hambatan di lapangan.`,
+        `Siagakan petugas pemantau di simpul akses utama (${topTarget}) untuk mengarahkan warga keluar zona.`,
+        `Cocokkan kesiapan daya tampung posko tujuan sebelum membuka evakuasi bertahap.`,
+      ],
+    };
+  }
+
+  return {
+    scenarioLabel: `Gunung Api · Lahar & Putus Jembatan (${regionName})`,
+    summary: `Simulasi banjir lahar / penutupan ${cutSummary} di ${regionName}: menghitung isolasi warga, tambahan jarak pengalihan, dan prioritas inspeksi koridor.`,
+    checklist: [
+      `Verifikasi kondisi jembatan & tanggul alur lahar pada ${topTarget} (${p1Count} aset naik/bertahan di P1).`,
+      disconnectedCount > 0
+        ? `Prioritaskan akses darurat untuk ${disconnectedCount} desa terputus total dalam model graf.`
+        : `Aktifkan rute pengalihan keluar menuju ${profile.shelterRole} (tambahan jarak maks +${maxDetourKm.toFixed(1)} km).`,
+      `Siapkan kebutuhan dasar + masker abu vulkanik di posko luar KRB untuk estimasi ${affectedCount.toLocaleString("id-ID")} warga terdampak.`,
+    ],
+  };
 }

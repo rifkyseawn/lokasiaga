@@ -7,7 +7,7 @@ import { extractPoskoEvidence, type EvidenceFeed, type EvidenceField } from "./p
 import type { ApiMeta, NationalHotspotSummary, PriorityAssetItem } from "./types";
 import { CheckboxField } from "./ui/checkbox";
 import { Tabs } from "./ui/tabs";
-import { WhatIfPanel } from "./WhatIfPanel";
+import { WhatIfPanel, type WhatIfMapPreviewPayload } from "./WhatIfPanel";
 
 interface EvidenceProps {
   overview: Record<string, unknown> | null;
@@ -22,9 +22,14 @@ export interface PoskoPanelProps extends EvidenceProps {
   activeTab?: PoskoTabKey;
   onTabChange?: (next: PoskoTabKey) => void;
   assets?: PriorityAssetItem[];
+  nationalHotspots?: NationalHotspotSummary[];
   hotspotAssets?: PriorityAssetItem[];
+  onSelectRegion?: (regionId: string | null) => void;
   /** Pintasan satu klik ke wilayah graf jalan penuh (G. Semeru) dari tab What-If saat berada di wilayah Radius Bahaya MAGMA */
   onJumpToFullGraph?: () => void;
+  onFocusSimAsset?: (asset: PriorityAssetItem) => void;
+  onSimulationPreview?: (preview: WhatIfMapPreviewPayload) => void;
+  onClearSimulationPreview?: () => void;
 }
 
 export type PoskoTabKey = "priority" | "shelters" | "evidence" | "what-if";
@@ -858,8 +863,13 @@ export function PoskoPanel({
   overviewMeta,
   assets,
   activeHotspot,
+  nationalHotspots,
   hotspotAssets,
+  onSelectRegion,
   onJumpToFullGraph,
+  onFocusSimAsset,
+  onSimulationPreview,
+  onClearSimulationPreview,
 }: PoskoPanelProps) {
   const [internalActive, setInternalActive] = useState<PoskoTabKey>("priority");
   const effectiveTabs = shelters ? fullTabs : baseTabs;
@@ -917,8 +927,13 @@ export function PoskoPanel({
               <WhatIfPanel
                 assets={assets}
                 activeHotspot={activeHotspot}
+                nationalHotspots={nationalHotspots}
                 hotspotAssets={hotspotAssets}
+                onSelectRegion={onSelectRegion}
                 onJumpToFullGraph={onJumpToFullGraph}
+                onFocusAsset={onFocusSimAsset}
+                onSimulationPreview={onSimulationPreview}
+                onClearSimulationPreview={onClearSimulationPreview}
               />
             )}
           </div>
